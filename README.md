@@ -27,7 +27,7 @@ config folder (`~/.claude-personal`), and this counts toward that plan's usage. 
 
 ## Controls
 WASD move or drive, Shift run, Space jump or handbrake, E get in or out, T autodrive to the next stop, F photo, V real street photo,
-H horn, R retry a failed stop, drag (or J and L) to look, M sound on or off (also the button at the top right), Esc menu. Touch buttons appear on phones; a gamepad should work but is untested.
+H horn, R retry a failed stop, drag (or J and L) to look, M sound on or off (a button shows at the start for a few seconds; later it is in the Esc menu), Esc menu. Touch buttons appear on phones; a gamepad should work but is untested.
 
 ## Beirut standoff
 

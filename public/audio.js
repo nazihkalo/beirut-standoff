@@ -5,7 +5,7 @@ export class Audio {
     if (this.ctx) return this.ctx.resume();
     const c = this.ctx = new AudioContext(), G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.connect(c.destination);
-    this.out = G(this.volume * 0.8, comp); this.sfx = G(1, this.out); this.amb = G(0.55, this.out); this.music = G(0, this.out); this.muffle = this.filter('lowpass', 20000, 0.5, this.amb);
+    this.out = G(this.on ? this.volume * 0.8 : 0, comp); this.sfx = G(1, this.out); this.amb = G(0.55, this.out); this.music = G(0, this.out); this.muffle = this.filter('lowpass', 20000, 0.5, this.amb);
     // A short impulse of decaying noise gives every sound the same street-canyon echo.
     const L = c.sampleRate * 1.1, ir = c.createBuffer(2, L, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / L) ** 3.5; }
     this.rev = c.createConvolver(); this.rev.buffer = ir; this.rev.connect(G(0.22, this.out)); this.sfx.connect(this.rev);

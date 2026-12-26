@@ -18,7 +18,10 @@ let game = null, talk = null, missionNo = 0, loadNo = 0, jobs = 0;
 const keep = { get(k, d) { try { return JSON.parse(localStorage.getItem('turf:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('turf:' + k, JSON.stringify(v)); } catch {} } };
 const settings = Object.assign({ quality: 'auto', sens: 1, volume: 0.7, invert: false, lock: true }, keep.get('settings', {})); audio.volume = settings.volume; audio.on = !settings.muted;
 /** The sound button, the M key and the volume slider all end up here. */
-audio.changed = (on) => { settings.muted = !on; keep.set('settings', settings); const b = $('sound'); b.setAttribute('aria-pressed', String(!on)); b.querySelector('span').textContent = on ? 'Sound on' : 'Muted'; };
+audio.changed = (on) => { settings.muted = !on; keep.set('settings', settings); const b = $('sound'); b.setAttribute('aria-pressed', String(!on)); b.querySelector('span').textContent = on ? 'Sound on' : 'Muted'; $('set-sound').checked = on; if (!b.hidden) hintSound(2.5); };
+/** The sound button is a hint: it shows for a few seconds, then leaves the picture. After that it is the M key, or Sound in the pause menu. */
+let soundT = 0;
+function hintSound(secs) { const b = $('sound'); b.classList.remove('gone'); show('sound', true); clearTimeout(soundT); soundT = setTimeout(() => { b.classList.add('gone'); soundT = setTimeout(() => show('sound', false), 500); }, secs * 1000); }
 
 const show = (id, on) => { $(id).hidden = !on; };
 const status = (text, bad = false) => { $('status').textContent = text; $('status').classList.toggle('bad', bad); };
@@ -66,7 +69,7 @@ async function load(standoff = null) { // the side to play, or nothing for a dri
     status('');
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
     ui.toast((g.cars[0].color === first ? 'Your ride is the orange one' : 'Your car is parked beside you') + '. Walk up to it and press E' + (shopNote ? `. ${shopNote}` : ''));
-    jobs = 0; newMission(); window.gameReady = true;
+    hintSound(5); jobs = 0; newMission(); window.gameReady = true;
   } catch (err) { if (id === loadNo) { loadingDone(true); status(err.message, true); } }
   if (id === loadNo) busy(false);
 }
@@ -88,7 +91,7 @@ function brief(side) {
 const ALL = ['protest', 'forces', 'driver'];
 $('b-back').addEventListener('click', () => brief(ALL[(ALL.indexOf(chosen) + 1) % 3]));
 for (const side of ALL) $('v-' + side).addEventListener('click', () => brief(side));
-$('b-go').addEventListener('click', () => { const side = chosen; modal('brief', false); ui.reset(); ui.side = side; document.body.classList.add('standoff'); document.body.classList.toggle('stuck', side === 'driver'); for (const i of ['job', 'done', 'phone', 'objective']) show(i, false); for (const i of ['front', 'kit', 'goals']) show(i, true); game.standoff.begin(side); game.paused = false; document.activeElement?.blur(); });
+$('b-go').addEventListener('click', () => { const side = chosen; modal('brief', false); ui.reset(); ui.side = side; document.body.classList.add('standoff'); document.body.classList.toggle('stuck', side === 'driver'); for (const i of ['job', 'done', 'phone', 'objective']) show(i, false); for (const i of ['front', 'kit', 'goals']) show(i, true); game.standoff.begin(side); game.paused = false; if (!game.hinted) { game.hinted = true; hintSound(5); } document.activeElement?.blur(); });
 $('v-leave').addEventListener('click', () => { modal('sides', false); $('leave').click(); });
 $('s-protest').addEventListener('click', () => load('protest')); $('s-forces').addEventListener('click', () => load('forces')); $('s-driver').addEventListener('click', () => load('driver')); $('s-drive').addEventListener('click', () => load());
 for (const r of document.querySelectorAll('[name=place]')) { r.checked = r.value === (new URLSearchParams(location.search).get('place') || keep.get('place', 'downtown')); r.addEventListener('change', () => keep.set('place', r.value)); }
@@ -127,7 +130,8 @@ $('leave').addEventListener('click', () => { if (LITE) return restart(); ++missi
 /** While a dialog is open the rest of the page cannot be focused or clicked. */
 function modal(id, on) { show(id, on); const open = ['credits', 'pause', 'sides', 'brief'].find((i) => !$(i).hidden); for (const i of ['start', 'hud', 'pause', 'credits', 'sides', 'brief']) $(i).inert = !!open && i !== open; document.querySelector('footer').inert = !!open; }
 audio.changed(audio.on); $('sound').addEventListener('click', (e) => { audio.toggle(); if (e.detail) $('sound').blur(); }); // after a mouse click, Space belongs to the game again
-new MutationObserver(() => show('sound', !$('hud').hidden)).observe($('hud'), { attributes: true, attributeFilter: ['hidden'] });
+$('set-sound').addEventListener('change', (e) => audio.toggle(e.target.checked));
+new MutationObserver(() => { if ($('hud').hidden) show('sound', false); }).observe($('hud'), { attributes: true, attributeFilter: ['hidden'] });
 let opener = null;
 function credits(on) { if (on) opener = document.activeElement; modal('credits', on); if (on) { $('credits').scrollTop = 0; $('c-close').focus(); } else opener?.focus(); }
 for (const i of ['s-credits', 'p-credits']) $(i).addEventListener('click', () => credits(true));

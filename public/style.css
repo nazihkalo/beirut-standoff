@@ -157,10 +157,10 @@ body.touching:has(#hud:not([hidden])) footer a{pointer-events:none}
 .stuck #k-worn{display:none!important}.touching.standoff.stuck.driving .in-car[data-k=KeyH],.touching.standoff.stuck.driving .in-car[data-k=KeyQ]{display:block}.touching.standoff.stuck .riot{display:none}.touching.standoff.stuck.driving #pads{grid-template-columns:repeat(2,66px)}
 .touching.stuck #speed{display:none}.touching.stuck #pads #p-photo,.touching.stuck.driving #pads [data-k=KeyH]{background:var(--amber);color:#1c1408;border-color:var(--amber)}
 @media(max-height:520px){.touching.standoff.stuck.driving #pads{grid-template-columns:repeat(3,66px)}}
-/* sound on or off: always in the same corner, and loud about being off */
+/* sound on or off: a hint for the first seconds, and loud about being off */
 #sound{position:fixed;right:var(--r);top:var(--t);z-index:2;display:flex;align-items:center;gap:8px;height:46px;padding:0 13px 0 10px;background:var(--glass);color:#fff;border-color:#fff9}#sound:hover{background:#24323b}#sound svg{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#sound .box{fill:currentColor}#sound kbd{margin:0;border-color:#fff8}
 #sound[aria-pressed=false] .off,#sound[aria-pressed=true] .waves{display:none}#sound[aria-pressed=true]{background:#b3261e;border-color:#fff}#sound[aria-pressed=true]:hover{background:#c73a31}
-body:has(#pause:not([hidden])) #sound{z-index:7}
-body:not(.touching):not(.standoff) #wallet{right:calc(var(--r) + 168px)}
+#sound{transition:opacity .45s;animation:fade .3s}#sound.gone{opacity:0;pointer-events:none}body:has(#pause:not([hidden])) #sound{display:none}
+body:not(.touching):not(.standoff):has(#sound:not([hidden])) #wallet{right:calc(var(--r) + 168px)}
 .touching #sound{width:58px;height:44px;padding:0;justify-content:center;right:calc(max(12px,env(safe-area-inset-right)) + 160px);top:max(12px,env(safe-area-inset-top));touch-action:manipulation}.touching #sound :is(span,kbd){display:none}
 @media(orientation:landscape){.touching.standoff #sound{right:max(12px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 52px);width:76px}}

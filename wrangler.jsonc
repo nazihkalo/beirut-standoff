@@ -1,0 +1,15 @@
+{
+  // Online version on Cloudflare Workers. Publish with: npm run deploy
+  "name": "home-turf",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "beirutstandoff.app", "custom_domain": true }, { "pattern": "www.beirutstandoff.app", "custom_domain": true }],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "cloudflare/dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "kv_namespaces": [{ "binding": "MAPS", "id": "7a8de176af4f4a69829ab1f8abab3e09" }],
+  "ratelimits": [
+    { "name": "MAP_LIMIT", "namespace_id": "4101", "simple": { "limit": 30, "period": 60 } },
+    { "name": "PHOTO_LIMIT", "namespace_id": "4102", "simple": { "limit": 150, "period": 60 } }
+  ]
+}

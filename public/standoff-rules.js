@@ -1,0 +1,87 @@
+// The rules of the street standoff. Pure functions, no rendering.
+// The street is a line: 0 is the protesters' end, LENGTH the security forces' end, and the front sits in between.
+import { clamp } from './play.js';
+
+export const LENGTH = 120, GAP = 15, MATCH = 300, END = LENGTH - GAP; // END: the front reaches the forces' last cordon
+
+/** A long, straight, wide stretch of road near the middle of the map: { x, z, h, half } with h pointing at the forces' end. */
+export function chooseStreet(world, road, reach = LENGTH / 2 + 22) {
+  let best = null;
+  for (const r of world.roads) {
+    if (!r.drivable || r.kind === 'service' || r.width < 7) continue;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az); if (L < 12) continue; const dx = (bx - ax) / L, dz = (bz - az) / L;
+      for (let k = 6; k < L; k += 14) {
+        const x = ax + dx * k, z = az + dz * k; let half = 12, open = 0, n = 0; if (Math.hypot(x, z) > 480) continue;
+        for (let s = -reach; s <= reach && half >= 4; s += 6) {
+          const px = x + dx * s, pz = z + dz * s; n++; let w = 0;
+          for (const q of [1, -1]) { let m = 0; while (m < 12 && road(px - dz * m * q, pz + dx * m * q) && !world.walls.resolve(px - dz * m * q, pz + dx * m * q, 0.6).hit) m += 1; w += m; if (m < half) half = m; }
+          open += Math.min(20, w);
+        }
+        if (half < 4) continue; const score = half * 3 + open / n - Math.hypot(x, z) / 60; if (!best || score > best.score) best = { x, z, h: Math.atan2(dx, dz), half, score, name: r.name, latin: r.latin, wide: open / n };
+      }
+    }
+  }
+  return best;
+}
+
+/** A street the place itself asks for: { at: [x, z], to: [x, z] } runs from the middle of the street towards the forces' end. `half` is the open ground people can fill, measured unless the place says so, and `kerb` the tarmac. */
+export function pinStreet({ at: [x, z], to, half: ask }, world, road, reach = LENGTH / 2) {
+  const h = Math.atan2(to[0] - x, to[1] - z), dx = Math.sin(h), dz = Math.cos(h), open = (px, pz) => !world.walls.resolve(px, pz, 0.6).hit;
+  const usual = (free) => Math.min(...[1, -1].map((q) => { const all = []; for (let s = -reach; s <= reach; s += 6) { let m = 0; while (m < 9 && free(x + dx * s - dz * m * q, z + dz * s + dx * m * q)) m += 1; all.push(m); } return all.sort((a, b) => a - b)[Math.floor(all.length / 4)]; })); // a kiosk or a tree at one point should not narrow the whole street
+  const kerb = usual((px, pz) => road(px, pz) && open(px, pz)), half = ask || usual(open); return kerb < 3 || half < 4 ? null : { x, z, h, half, kerb };
+}
+
+/** How fast the front moves, in metres a second. Each side's push is its average nerve (0 to 1) plus what its player and vehicles add. */
+export const frontSpeed = (crowd, forces) => clamp((crowd - forces) * 2.2, -1.5, 1.5);
+
+/** Standing barricades hold the forces back: the front cannot fall past the nearest one behind it. */
+export function moveFront(front, speed, dt, barricades) {
+  let to = front + speed * dt; if (speed < 0) for (const b of barricades) if (b.s <= front + 0.01 && to < b.s) to = b.s; return clamp(to, 0, END);
+}
+
+/** Who has won, if anyone: 'protest', 'forces' or null. When time runs out the side holding more than half the street wins. */
+export function winner(front, left) { return front >= END - 1 ? 'protest' : front <= 1 ? 'forces' : left > 0 ? null : front >= END / 2 ? 'protest' : 'forces'; }
+
+/** Place n of a crowd: rows across the street, loosely spaced. `u` is sideways, `d` metres behind the front. */
+export function slot(n, half, loose = 1, rand = Math.random) {
+  const across = Math.max(3, Math.floor(half * 2 / (1.5 * loose))), row = Math.floor(n / across), k = n % across; return { u: ((k + 0.5) / across * 2 - 1) * half + (rand() - 0.5) * loose, d: row * 2 * loose + rand() * loose };
+}
+
+/** What an agent in a fire or a gas cloud loses each second. Masks stop nearly all of the gas. */
+export const harm = (kind, masked) => (kind === 'gas' ? (masked ? 0.02 : 0.42) : 0.6);
+
+/** What each side is asked to do, in order. The last goal is the front itself. */
+export const GOALS = {
+  protest: [
+    { id: 'build', key: 'R', need: 2, text: 'Build two burning tyre barricades', brief: 'Build barricades', done: 'The road is blocked' },
+    { id: 'rocket', key: 'Q', need: 3, text: 'Fire three rounds of fireworks at the cordon', brief: 'Fire at the cordon', done: 'The cordon is rattled' },
+    { id: 'burn', key: 'F', need: 2, text: 'Stop the carrier and the tank with Molotovs', brief: 'Burn their vehicles', done: 'Their armour is stuck' },
+    { id: 'front', need: 1, text: 'Push the front line all the way to the cordon', brief: 'Push to the cordon' },
+  ],
+  driver: [
+    { id: 'honk', key: 'H', need: 5, text: 'Honk. It has never helped, but honk', brief: 'Honk', done: 'Nothing happened' },
+    { id: 'yell', key: 'F', need: 3, text: 'Yell at people who are not listening', brief: 'Yell', done: 'You feel a bit better' },
+    { id: 'crowd', key: 'W', need: 1, text: 'Squeeze out of the queue and up to the protest', brief: 'Reach the protest', done: 'Now yell, and they may make room' },
+    { id: 'front', need: 1, text: 'Get through both sides and out the other end', brief: 'Get to the other end' },
+  ],
+  forces: [
+    { id: 'gas', key: 'F', need: 3, text: 'Fire three rounds of tear gas into the crowd', brief: 'Fire tear gas', done: 'The crowd is wavering' },
+    { id: 'drive', key: 'E', need: 1, text: 'Get into the carrier or the tank', brief: 'Get in a vehicle', done: 'You have the armour' },
+    { id: 'clear', key: 'W', need: 5, text: 'Drive through five barricades', brief: 'Ram barricades', done: 'The road is opening' },
+    { id: 'front', need: 1, text: 'Push the front line back to the far end of the street', brief: 'Push them back' },
+  ],
+};
+export const TITLE = { protest: 'Your mission: reach the cordon', forces: 'Your mission: open the road', driver: 'Your mission: get home' };
+export const BRIEF = {
+  protest: 'The army has closed the road ahead. Block it on your side, stop their vehicles, and move the crowd up the street until you reach the cordon.',
+  driver: 'You only went out for bread. Now there is a protest in front of you, an army behind it, and thirty people honking behind you. Get to the other end of the road.',
+  forces: 'Protesters have blocked the road with burning tyres. Break up the crowd, clear the barricades, and push the line back until the road is open.',
+};
+export const WIN = {
+  protest: 'take the whole street, or hold more than half of it when the five minutes are up. If your nerve runs out, your side pulls you back and you carry on.',
+  driver: 'get past both sides before the five minutes are up. Yelling calms you down. If you run out of patience, you lose your place in the queue.',
+};
+WIN.forces = WIN.protest;
+/** The first goal still open, or the last one. */
+export const nextGoal = (side, tally) => GOALS[side].find((g) => (tally[g.id] || 0) < g.need) || GOALS[side].at(-1);

@@ -1,0 +1,1 @@
+- sky.webp: from "Kloofendal 38d Partly Cloudy (Pure Sky)", https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky, by Greg Zaal (original) and Jarod Guest (sky edits), CC0. Upper half, sun rotated to the centre, range-compressed (value = sqrt(radiance / 2.5)).

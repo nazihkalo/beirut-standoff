@@ -1,0 +1,102 @@
+# Beirut Standoff
+
+**Play it: [beirutstandoff.app](https://beirutstandoff.app)**
+
+[![Protesters and security forces face off on a street in Beirut, then a taxi passes the Al-Amin Mosque](docs/preview.gif)](docs/film.mp4)
+
+*Click the preview for the full film (55 seconds, no sound).*
+
+A third-person browser game on the real streets of central Beirut. Join the protesters or the security forces in a street standoff, try to get home as a driver stuck in the traffic behind it, or skip all that and drive around the city.
+
+The game is inspired by the protests of December 2026. The people, the battle and its outcome are invented.
+
+| Downtown, beside the Al-Amin Mosque | The road up to the Grand Serail |
+| --- | --- |
+| ![Protesters behind burning barricades beside the mosque](docs/downtown.jpg) | ![Protesters facing the Grand Serail](docs/serail.jpg) |
+
+It is made with three.js and plain JavaScript modules, with no build step. The map ships with the game (OpenStreetMap, ODbL; shop names from Overture Maps).
+
+## Run it yourself
+
+    npm install
+    npm start        # then open http://localhost:4173
+    npm test
+
+Needs Node 22 or newer. When you drive around the city, delivery jobs can be written by Claude through a signed-in Claude Code command line, using its own
+config folder (`~/.claude-personal`), and this counts toward that plan's usage. Without it, the game uses built-in jobs. Set `MISSION_MODEL` to change the model (default: haiku).
+
+## Controls
+WASD move or drive, Shift run, Space jump or handbrake, E get in or out, T autodrive to the next stop, F photo, V real street photo,
+H horn, R retry a failed stop, drag (or J and L) to look, M sound on or off (also the button at the top right), Esc menu. Touch buttons appear on phones; a gamepad should work but is untested.
+
+## Beirut standoff
+
+The start screen offers both sides of the standoff: a five-minute contest over one street in central Beirut, inspired by the protests of December 2026. You join the protesters or the security forces and push the front line to the other side's end, or hold more than half the street when time runs out. A briefing lists four goals for your side, and an orange arrow marks the next one.
+
+| Key | Protester | Security forces |
+| --- | --- | --- |
+| F or click | Throw a Molotov | Fire tear gas |
+| Q | Fire a round of fireworks | |
+| R | Burn tyres as a barricade | Shove with the shield |
+| G | Gas mask | Gas mask |
+| E | Throw a gas canister back | Get in or out of the carrier or tank |
+
+The people, the battle and its outcome are invented. People who lose their nerve fall back and return. People who are run over or hit fall down, without blood. The yellow flags use an invented green wreath, not the movement's emblem. `standoff-rules.js` has the rules, `standoff.js` runs the match, and `standoff-models.js` has the outfits, vehicles, fire and smoke.
+
+## Where things are
+- `server.mjs`, `fetchkit.mjs`: address search, map download, mission writer. Only reachable from this computer.
+- `shops.mjs`, `public/shops.js`, `public/storefronts.js`: real business names, which wall each goes on, and how it looks.
+- `public/world.js`: map data to buildings, roads, routes and collisions.
+- `public/scenery.js` puts the 3D world together from `facades.js`, `facadekit.js`, `ground.js`, `bigroads.js`, `props.js`, `horizon.js`.
+- `public/landmarks/`: hand-built models of real Beirut landmarks (the Mohammad Al-Amin Mosque, cathedrals, Martyrs' Square, the Egg and more).
+- `public/places/beirut.js`: what real photos show about 250 Beirut buildings: style, colour, floors.
+- `public/people.js`, `cars.js`, `crowd.js`: people, cars, and what they do. `public/render.js`: light, sky, shadows, quality levels.
+- `public/game.js`, `play.js`, `mission.js`, `screens.js`, `hud.js`: driving, walking, traffic, patrols, jobs, garage, screens.
+- `tools/`: scripts that made some of the assets, kept for reference. Paths starting with BUILD/ and the source downloads are not included; the CREDITS.md files say where from.
+
+## Privacy
+The address goes to OpenStreetMap's Nominatim search, and its coordinates to public Overpass map servers.
+Business names are read from Overture's public files, which only sees which part of the file was read.
+Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordinates in the file names; delete that folder to clear them.
+
+## Real street photos
+Press V (Real on a phone) for the closest real photo, from Mapillary. It needs `MAPILLARY_ACCESS_TOKEN` in `.env`, here or one folder up. The token
+stays on the local server, photos are not saved to disk, and nothing is sent to Mapillary until the view is first opened. Photos are CC BY-SA: keep the credit line.
+
+## Buildings
+Shapes come from OpenStreetMap: footprints, mapped heights, and detailed 3D parts where volunteers have added them. In central Beirut,
+about 250 buildings also take their style, colour and floors from Mapillary street photos, and the main landmarks are modelled by hand.
+Heights without a mapped value are estimates. Anywhere else, buildings get a plausible look, not their real one.
+
+Google's 3D map is not used: it has no 3D coverage in Lebanon, and its terms do not allow turning its content into game models.
+
+## Storefronts
+Names come from OpenStreetMap and Overture Maps (an open business list). Overture entries below 60% confidence, marked closed, or pinned
+to a generic city point are skipped, and offices, schools and clinics get no storefront. The name and rough spot are real; which wall it
+hangs on, and the look of the storefront, are chosen by the game. Lists can be out of date.
+
+## Known limits
+- Ground is flat: hills and the raised ring road are not modelled. The world is about 1.1 km across.
+- Other cities work, but look generic: only central Beirut has been matched to photos.
+- The public map servers are often busy and are not meant for a launched product.
+- Map data © OpenStreetMap contributors, ODbL.
+- Asset sources and licences: `public/assets/*/CREDITS.md`, and Credits in the game.
+
+## Standoff: places and roles
+
+Three places ship with the game (`public/places/index.js`): downtown, in front of the Al-Amin Mosque; the Grand Serail, from Riad al-Solh Square up to the palace (`public/landmarks/serail.js`); and the airport road just north of the airport roundabout (`public/places/airport.js` adds the raised highway bridge, the sign and the planes). A place can pin its street (`street`), otherwise the game picks the widest straight one. Three roles: protester, security forces, and a driver stuck in the traffic behind them (`public/jam.js`). A link can go straight in: `/?side=protest|forces|driver&place=downtown|serail|airport`.
+
+## Phones
+
+Touch devices get a lighter game (`public/device.js`): half-size pictures from `public/assets-s`, smaller shadows, and no second copies in memory. Run `npm run small` after changing a picture. Add `?lite=1` or `?lite=0` to the address to force either version.
+
+## Online version (Cloudflare Workers)
+
+Live at https://beirutstandoff.app. The domain's HTTP/3 setting should stay off: on some Lebanese networks it downloads about eight times slower than HTTP/2.
+`npm run deploy` builds and publishes the game after `npx wrangler@4 login`. `npm run photo-key` stores the Mapillary token as a secret, and `npm run seed-maps` copies
+the maps saved in `.cache` online, so those places load even when the free map servers are down. The code is in `cloudflare/`; `sources.mjs` is shared with the local server.
+Differences: missions are the built-in ones (the writer needs a Claude login on the computer that runs the game), and Overture shop names cover central Beirut only.
+
+## Credits and rights
+
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Business names from [Overture Maps](https://docs.overturemaps.org/attribution/). The mosque's calligraphy and carved inscription are edited from a [Mapillary photo](https://www.mapillary.com/app/?pKey=4384105954957090) by kaartcam and stay under CC BY-SA 4.0, as do pictures that show them. Other sources and licences are listed in `public/assets/*/CREDITS.md`.

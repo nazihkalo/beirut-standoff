@@ -6,6 +6,7 @@ import { clamp, damp, wrap } from './play.js';
 import { END, LENGTH, GAP, MATCH, frontSpeed, moveFront, winner, slot, harm, GOALS, nextGoal } from './standoff-rules.js';
 import { streetFor } from './places/index.js';
 import { Jam } from './jam.js';
+import { Trip } from './traveller.js';
 import { LITE } from './device.js';
 import { AirportRoad } from './places/airport.js';
 import { dress, setMask, makeShield, makeBottle, makeCanister, makeFlag, makeBarricade, makeArmour, makeRocket, makePointer, Billows, blow } from './standoff-models.js';
@@ -34,6 +35,7 @@ export class Standoff {
     this.patrol = (LITE ? [[95, 1], [104, -1]] : [[95, 1], [104, -1], [112, 1], [119, -1]]).map(([s, k]) => ({ s, u: k * (Math.min(this.half, this.at.kerb ?? 99) - 1.4), turn: -0.32 * k })).filter((p) => [-2, 0, 2].every((d) => { const q = this.world(p.s + d, p.u); return g.road(q.x, q.z) && !g.world.walls.resolve(q.x, q.z, 0.6).hit; })).map((p) => Object.assign(g.addCar(0, 0, 0, 0, 'parked', true), { spot: p })); // police cars at the kerb behind the forces, lights on
     this.jam = new Jam(this); this.looks.driver = this.jam.look; if (!this.looks.driver) delete this.looks.driver;
     this.extra = g.world.place?.id === 'airport' ? new AirportRoad(this) : null;
+    this.trip = this.extra && this.looks.driver ? new Trip(this) : null; if (this.trip) this.looks.landed = this.looks.flight = this.looks.driver;
     this.reset(); const a = this.world(this.front - 9, 2); Object.assign(g.me, { x: a.x, z: a.z, h, gx: undefined }); g.yaw = h; for (let i = 0; i < 90; i++) this.step(1 / 30); this.reset(true); // smoke and people are in place when the curtain rises
   }
   /** Along and across the street to map position, and back. */
@@ -43,7 +45,7 @@ export class Standoff {
 
   reset(keep) {
     const g = this.g; this.front = END / 2; this.left = MATCH; this.drift = 0; this.over = null; this.push = 0; this.nerve = 1; this.mask = false; this.filter = 1; this.busy = null; this.rescue = null; this.tally = {}; this.goal = null; this.barrage = 0; this.g.me.down = null; for (const s of this.shots) if (s.m) s.m.visible = false; for (const c of this.clouds) if (c.m) c.m.visible = false;
-    this.stock = { protest: { throw: 3, build: 3, rocket: 4 }, forces: { throw: 4, build: 1 }, driver: { throw: 0, build: 0, rocket: 0 } }; this.jam?.reset(); this.wait = { crowd: 3, forces: 5, armour: this.side === 'forces' ? 60 : 22 }; for (const r of this.rows) for (const b of r.items) g.scene.remove(b.m);
+    this.stock = { protest: { throw: 3, build: 3, rocket: 4 }, forces: { throw: 4, build: 1 }, driver: { throw: 0, build: 0, rocket: 0 } }; this.stock.landed = this.stock.flight = this.stock.driver; this.jam?.reset(); this.trip?.reset(); this.wait = { crowd: 3, forces: 5, armour: this.side === 'forces' ? 60 : 22 }; for (const r of this.rows) for (const b of r.items) g.scene.remove(b.m);
     this.rows = []; this.shots = []; this.clouds = []; if (!keep) this.fires = []; this.fires = [];
     this.buildRow(this.front - 1.5, ['tyres', 'barrel', 'tyres', 'mound', 'barrel', 'tyres', 'tyres']); this.buildRow(this.front - 27, ['barrel', 'tyres', 'mound', 'tyres', 'barrel']); if (keep) return;
     for (const a of this.agents) { const t = this.post(a), q = this.world(t.s, t.u); a.p.root.rotation.x = 0; if (a.flag) a.flag.visible = true; Object.assign(a, { down: null, throwing: null, x: q.x, z: q.z, h: a.side === 'protest' ? this.h : this.h + Math.PI, nerve: 1, out: 0, act: 0, speed: 0 }); }
@@ -61,22 +63,25 @@ export class Standoff {
   /** How much of the street the crowd holds, 0 to 1. */
   get share() { return this.front / END; }
   /** How far the stuck driver has come, 0 to 1. */
-  get progress() { const a = this.jam.ride?.home, from = a ? this.street(a.x, a.z).s : 0, to = Math.max(LENGTH, this.front + GAP + 26) + 8; return clamp((this.street(this.g.me.x, this.g.me.z).s - from) / (to - from), 0, 1); }
+  get progress() { if (this.trip?.on) return this.trip.progress; const a = this.jam.ride?.home, from = a ? this.street(a.x, a.z).s : 0, to = Math.max(LENGTH, this.front + GAP + 26) + 8; return clamp((this.street(this.g.me.x, this.g.me.z).s - from) / (to - from), 0, 1); }
   get blocks() { return this.rows.flatMap((r) => r.items); }
 
   /** The player picks a side. */
   begin(side) {
     const g = this.g, me = g.me; this.side = side; if (g.car) { g.car.mode = 'armour'; g.car = null; g.ui.car(false); } this.reset(); for (const c of this.armour) c.cop = side !== 'forces'; // protesters find them locked
     if (me.root.parent) me.root.parent.remove(me.root); const p = this.looks[side]; for (const k in this.looks) this.looks[k].root.visible = k === side; g.scene.add(p.root); p.root.scale.setScalar(1); Object.assign(me, { root: p.root, rig: p.rig, wear: p.wear, state: 'foot' }); setMask(p, false);
-    this.live = true; if (side !== 'driver') { this.jam.seat(false); g.ui.car(false); } this.home(); p.root.rotation.x = 0; this.goal = nextGoal(side, this.tally);
+    this.looks[side].root.visible = true; this.live = true; if (side !== 'driver') { this.jam.seat(false); g.ui.car(false); } this.home(); p.root.rotation.x = 0; this.goal = nextGoal(side, this.tally);
   }
-  home() { if (this.side === 'driver') { this.nerve = 1; this.g.me.down = null; this.jam.reset(); return this.jam.seat(true); } const g = this.g, own = this.side === 'protest', q = this.world(own ? this.front - 8 : this.front + GAP + 2, 0); Object.assign(g.me, { x: q.x, z: q.z, y: 0, vy: 0, speed: 0, state: 'foot', h: own ? this.h : this.h + Math.PI, gx: undefined, gy: undefined }); g.yaw = wrap(own ? this.h + (g.world.place?.street?.look || 0) : this.h + Math.PI); g.pitch = 0.16; g.focus = null; this.nerve = 1; g.me.down = null; g.me.root.rotation.x = 0; }
+  /** Someone who belongs to neither side: the stuck driver, or a traveller. */
+  get civil() { return this.side === 'driver' || !!this.trip?.on; }
+  pace(want) { return this.live && this.trip?.on ? this.trip.pace(want) : want; }
+  home() { if (this.trip?.on) return this.trip.begin(); if (this.side === 'driver') { this.nerve = 1; this.g.me.down = null; this.jam.reset(); return this.jam.seat(true); } const g = this.g, own = this.side === 'protest', q = this.world(own ? this.front - 8 : this.front + GAP + 2, 0); Object.assign(g.me, { x: q.x, z: q.z, y: 0, vy: 0, speed: 0, state: 'foot', h: own ? this.h : this.h + Math.PI, gx: undefined, gy: undefined }); g.yaw = wrap(own ? this.h + (g.world.place?.street?.look || 0) : this.h + Math.PI); g.pitch = 0.16; g.focus = null; this.nerve = 1; g.me.down = null; g.me.root.rotation.x = 0; }
   post(a) { return a.side === 'protest' ? { s: this.front - 3.2 - a.at.d, u: a.at.u } : { s: this.front + GAP + a.at.d, u: a.at.u }; }
 
   // ---------- what the player can do ----------
   /** Returns true when the key belonged to the standoff. */
   press(code) {
-    if (!this.live || this.g.me.down) return true; if (this.side === 'driver') { if (code === 'KeyH') this.jam.honk(); else if (code === 'KeyF') this.jam.yell(); return !['KeyE', 'KeyQ', 'KeyM', 'Space'].includes(code); }
+    if (!this.live || this.g.me.down) return true; if (this.trip?.on) return this.trip.press(code); if (this.side === 'driver') { if (code === 'KeyH') this.jam.honk(); else if (code === 'KeyF') this.jam.yell(); return !['KeyE', 'KeyQ', 'KeyM', 'Space'].includes(code); }
     const f = { KeyF: 'throwIt', KeyR: 'build', KeyG: 'swapMask', KeyQ: 'rockets' }[code]; if (f) { this[f](); return true; }
     if (code === 'KeyE' && this.side === 'protest') { this.throwBack(); return true; } return ['KeyT', 'KeyQ', 'Digit1', 'Digit2'].includes(code);
   }
@@ -104,11 +109,11 @@ export class Standoff {
   /** Counts towards the player's goals. */
   mark(id, n = 1) {
     if (!this.live || this.over) return; const list = GOALS[this.side], q = list.find((x) => x.id === id); if (!q || (this.tally[id] || 0) >= q.need) return; this.tally[id] = (this.tally[id] || 0) + n; if (this.tally[id] < q.need) return;
-    this.goal = nextGoal(this.side, this.tally); if (id === 'front') return; this.g.audio.chime(); this.g.ui.toast(this.side === 'driver' ? q.done : `${q.done}. Your side takes heart`); if (this.side !== 'driver') for (const a of this.agents) if (a.side === this.side) a.nerve = 1; else this.shake(a, 0.08);
+    this.goal = nextGoal(this.side, this.tally); if (id === 'front') return; this.g.audio.chime(); this.g.ui.toast(this.civil ? q.done : `${q.done}. Your side takes heart`); if (!this.civil) for (const a of this.agents) if (a.side === this.side) a.nerve = 1; else this.shake(a, 0.08);
   }
   /** Where the arrow points for the current goal. */
   target() {
-    const g = this.g, q = this.goal, near = (list) => list.slice().sort((a, b) => Math.hypot(a.x - g.me.x, a.z - g.me.z) - Math.hypot(b.x - g.me.x, b.z - g.me.z))[0]; if (!q || g.me.state === 'entering') return null; const up = (o, y) => o && { x: o.x, z: o.z, y }; if (this.side === 'driver') return q.id === 'crowd' ? up(this.world(this.front - 14, 0), 3.4) : q.id === 'front' ? up(this.world(LENGTH + 10, 0), 4) : null;
+    const g = this.g, q = this.goal, near = (list) => list.slice().sort((a, b) => Math.hypot(a.x - g.me.x, a.z - g.me.z) - Math.hypot(b.x - g.me.x, b.z - g.me.z))[0]; if (!q || g.me.state === 'entering') return null; if (this.trip?.on) return this.trip.target(); const up = (o, y) => o && { x: o.x, z: o.z, y }; if (this.side === 'driver') return q.id === 'crowd' ? up(this.world(this.front - 14, 0), 3.4) : q.id === 'front' ? up(this.world(LENGTH + 10, 0), 4) : null;
     if (q.id === 'burn') return up(near(this.armour.filter((c) => !c.hitOnce)), 3.6); if (q.id === 'drive') return up(near(this.armour), 3.6); if (q.id === 'clear') return up(near(this.blocks), 2.4); if (q.id === 'build') return up(this.world(this.front - 4, 0), 1.6); if (q.id === 'front') return up(this.world(this.side === 'protest' ? this.front + GAP : this.front, 0), 3.2); return up(this.world(q.id === 'gas' ? this.front - 5 : this.front + GAP + 2, 0), 3.4);
   }
   throwBack() { const g = this.g, c = this.clouds.find((q) => Math.hypot(q.x - g.me.x, q.z - g.me.z) < 2.6); if (!c) return g.ui.toast(this.clouds.length ? 'Get closer to the canister' : 'No gas canister to throw back'); c.t = 0; const t = this.world(this.front + GAP + 3, R(8)); g.me.h = this.h; this.busy = { t: 0, long: 0.5, fire: () => this.launch('gas', g.me, t, 1.7, true) }; }
@@ -147,14 +152,14 @@ export class Standoff {
   /** Runs someone over: they stay on the ground until carried off, and those beside them flinch. */
   runOver(a, c) { this.g.knock(a, c.vx, c.vz, 24 + Math.random() * 8); a.carried = true; a.throwing = null; for (const o of this.agents) if (o !== a && o.side === a.side && Math.hypot(o.x - a.x, o.z - a.z) < 5) this.shake(o, 0.2); }
   /** The player's own nerve. At zero they are helped back to their own line. */
-  hurt(n) { if (this.side === 'driver') { this.nerve -= n * 0.5; return; } if (!this.live || this.over || this.g.dark || this.rescue) return; this.nerve -= n; if (this.nerve > 0) return; this.nerve = 0; const g = this.g, own = this.side; g.audio.fail(); if (g.me.state === 'foot' && !g.me.down) { g.knock(g.me, -Math.sin(g.me.h) * 3, -Math.cos(g.me.h) * 3, 9); } for (const a of this.agents) if (a.side === own) this.shake(a, 0.1); g.ui.toast(own === 'protest' ? 'Friends pull you back' : 'Your unit pulls you back'); this.rescue = { t: g.me.down ? 1.5 : 0, fn: () => { if (g.car) { g.car.mode = 'armour'; g.car.vx = g.car.vz = 0; g.car = null; g.scene.add(g.me.root); g.me.root.scale.setScalar(1); g.ui.car(false); } this.home(); } }; }
+  hurt(n) { if (this.civil) { this.nerve -= n * 0.5; return; } if (!this.live || this.over || this.g.dark || this.rescue) return; this.nerve -= n; if (this.nerve > 0) return; this.nerve = 0; const g = this.g, own = this.side; g.audio.fail(); if (g.me.state === 'foot' && !g.me.down) { g.knock(g.me, -Math.sin(g.me.h) * 3, -Math.cos(g.me.h) * 3, 9); } for (const a of this.agents) if (a.side === own) this.shake(a, 0.1); g.ui.toast(own === 'protest' ? 'Friends pull you back' : 'Your unit pulls you back'); this.rescue = { t: g.me.down ? 1.5 : 0, fn: () => { if (g.car) { g.car.mode = 'armour'; g.car.vx = g.car.vz = 0; g.car = null; g.scene.add(g.me.root); g.me.root.scale.setScalar(1); g.ui.car(false); } this.home(); } }; }
   stepMe(dt) {
-    if (this.side === 'driver') { this.ring.visible = this.bottle.visible = false; return; }
+    if (this.civil) { this.ring.visible = this.bottle.visible = false; const me = this.g.me; if (me.down) this.lieDown(me, dt); return; }
     if (this.rescue && (this.rescue.t -= dt) <= 0) { this.g.blink(this.rescue.fn); this.rescue = null; }
     const g = this.g, me = g.me, foot = me.state === 'foot', s = this.stock[this.side], kit = KIT[this.side]; for (const k in kit) s[k] = Math.min(kit[k][0], s[k] + dt / kit[k][1]);
     this.filter = clamp(this.filter + (this.mask ? -dt / 45 : dt / 25), 0, 1); if (this.mask && !this.filter) { this.swapMask(); g.ui.toast('Your filter is spent. Get out of the gas'); }
     if (foot && !me.down && this.side === 'protest') for (const c of this.armour) if (g.struck(me, c, 1.8)) { g.knock(me, c.vx * 1.6, c.vz * 1.6, 9); this.busy = null; this.hurt(1); g.ui.toast('A vehicle knocked you down'); break; }
-    if (me.down) { this.bottle.visible = this.ring.visible = false; g.stepDown(me, 0); me.down.age += dt; me.down.t -= dt; const k = Math.exp(-3.2 * dt); me.x += me.down.vx * dt; me.z += me.down.vz * dt; me.down.vx *= k; me.down.vz *= k; return; }
+    if (me.down) { this.bottle.visible = this.ring.visible = false; return this.lieDown(me, dt); }
     if (this.barrage && (this.next -= dt) <= 0) { this.next = 0.22; this.barrage--; const p = g.pitch, far = clamp(50 - p * 90, 9, 60); this.shootRocket(me, g.yaw + R(0.05), p < 0.02 ? 0.3 + (0.02 - p) * 2.4 : Math.atan2(-0.5, far) + 0.03, true); }
     let hit = 0; this.inGas = false; if (foot) { for (const c of this.clouds) if (Math.hypot(c.x - me.x, c.z - me.z) < c.r) { this.inGas = true; hit += harm('gas', this.mask) * 0.4; } for (const f of this.fires) if (Math.hypot(f.x - me.x, f.z - me.z) < f.r) hit += harm('fire') * 0.7; }
     if (foot) { const them = this.agents.filter((a) => a.side !== this.side && !a.out && !a.down && Math.hypot(a.x - me.x, a.z - me.z) < 3).length; hit += Math.min(3, them) * 0.09; }
@@ -165,8 +170,9 @@ export class Standoff {
     this.ring.visible = this.live && s.throw >= 1 && (foot || me.state === 'car'); if (this.ring.visible) { const t = this.aim(); this.ring.position.set(t.x, g.y(t.x, t.z) + 0.08, t.z); }
     for (const b of this.blocks) this.around(me, b, 0.95);
   }
+  lieDown(me, dt) { const d = me.down; this.g.stepDown(me, 0); d.age += dt; d.t -= dt; const k = Math.exp(-3.2 * dt); me.x += d.vx * dt; me.z += d.vz * dt; d.vx *= k; d.vz *= k; }
   /** How the player's arms are held, for the walker's animation. */
-  hold() { const b = this.busy; if (!b) return this.side === 'protest' && this.stock.protest.throw >= 1 ? { r: [-0.3, 0.92, 0.22] } : this.side === 'forces' ? { l: [0.13, 1.05, 0.44] } : null; if (b.low) return { r: [-0.15, 0.6, 0.45], l: [0.15, 0.6, 0.45] }; if (b.shove) return { r: [-0.16, 1.3, 0.55], l: [0.16, 1.3, 0.55] }; return { r: b.t < b.long * 0.55 ? [-0.3, 1.72, -0.12] : [-0.2, 1.45, 0.5], ...(this.side === 'forces' && { l: [0.13, 1.05, 0.44] }) }; }
+  hold() { if (this.trip?.on) return this.trip.hold(); const b = this.busy; if (!b) return this.side === 'protest' && this.stock.protest.throw >= 1 ? { r: [-0.3, 0.92, 0.22] } : this.side === 'forces' ? { l: [0.13, 1.05, 0.44] } : null; if (b.low) return { r: [-0.15, 0.6, 0.45], l: [0.15, 0.6, 0.45] }; if (b.shove) return { r: [-0.16, 1.3, 0.55], l: [0.16, 1.3, 0.55] }; return { r: b.t < b.long * 0.55 ? [-0.3, 1.72, -0.12] : [-0.2, 1.45, 0.5], ...(this.side === 'forces' && { l: [0.13, 1.05, 0.44] }) }; }
   around(o, b, r) { const dx = o.x - b.x, dz = o.z - b.z, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { o.x += dx / d * (r - d); o.z += dz / d * (r - d); } }
 
   stepAgent(a, dt) {
@@ -177,7 +183,7 @@ export class Standoff {
     const t = this.post(a); a.wander += dt * 0.35; let s = t.s, u = t.u + Math.sin(a.wander) * 0.5; if (a.out) s += own ? -20 : 14; s = clamp(s, -14, LENGTH + 16); const q = this.world(s, u); let dx = q.x - a.x, dz = q.z - a.z; const d = Math.hypot(dx, dz);
     let want = d < 0.45 ? 0 : a.out || (gas && !a.masked) ? 4.6 : clamp(d * 0.9, 0.8, 3.4) * a.pace; if (gas && !a.masked && !a.out) { dx -= this.sx * 9; dz -= this.cz * 9; } if (hot) { dx = a.x - hot.x; dz = a.z - hot.z; want = 4.5; }
     for (const c of this.armour) { const v = Math.hypot(c.vx, c.vz); if (v < 1 || !(own || c === g.car)) continue; const rx = a.x - c.x, rz = a.z - c.z, along = (rx * c.vx + rz * c.vz) / v, side = (rx * c.vz - rz * c.vx) / v; if (along > -3 && along < (a.slow && c === g.car ? 3.2 : 5 + v * 1.6) && Math.abs(side) < 2.9) { const k = Math.sign(side) || 1; dx = c.vz * k; dz = -c.vx * k; want = 6.5; } } // everyone gets out of the way in time
-    const room = this.jam.dodge(a, dt); if (room) { [dx, dz] = room; want = dx || dz ? 3.4 : 0; }
+    const room = this.trip?.on ? this.trip.dodge(a) : this.jam.dodge(a, dt); if (room) { [dx, dz] = room; want = dx || dz ? 3.4 : 0; }
     a.speed = damp(a.speed, want, 7, dt); if (a.speed < 0.1 && !want) a.speed = 0; const face = want > 0.9 && a.act <= 0 && !(d < 2.5 && !a.out && !hot) ? Math.atan2(dx, dz) : own ? this.h + Math.sin(a.wander * 0.7) * 0.25 : this.h + Math.PI; a.h = wrap(a.h + wrap(face - a.h) * (1 - Math.exp(-7 * dt)));
     const x0 = a.x, z0 = a.z, L = Math.hypot(dx, dz) || 1; if (a.speed) { a.x += dx / L * a.speed * dt; a.z += dz / L * a.speed * dt; } if (a.kx || a.kz) { a.x += a.kx * dt; a.z += a.kz * dt; const k = Math.exp(-6 * dt); a.kx *= k; a.kz *= k; }
     for (const o of this.agents) if (o !== a && !o.down) { const ox = a.x - o.x, oz = a.z - o.z; if (Math.abs(ox) < 0.8 && Math.abs(oz) < 0.8) { const r = Math.hypot(ox, oz) || 0.01; if (r < 0.8) { a.x += ox / r * (0.8 - r) * 0.3; a.z += oz / r * (0.8 - r) * 0.3; } } }
@@ -206,20 +212,20 @@ export class Standoff {
   }
   stepFront(dt) {
     const nerve = (side) => { let n = 0, k = 0; for (const a of this.agents) if (a.side === side && !(a.down && a.carried)) { k++; if (!a.out) n += a.nerve; } return n / k; }, me = this.street(this.g.me.x, this.g.me.z), near = this.live && this.g.me.state !== 'exiting' && Math.abs(me.s - this.front) < GAP + 10 ? 0.05 : 0;
-    const steel = this.armour.filter((c) => !c.burn).length * 0.02, crowd = nerve('protest') + (this.side === 'protest' ? near : 0.17), forces = nerve('forces') + steel + (this.side === 'forces' ? near : this.side === 'driver' ? 0.1 : 0.06); // the other side is a little bolder, so standing still loses
+    const steel = this.armour.filter((c) => !c.burn).length * 0.02, crowd = nerve('protest') + (this.side === 'protest' ? near : 0.17), forces = nerve('forces') + steel + (this.side === 'forces' ? near : this.civil ? 0.1 : 0.06); // the other side is a little bolder, so standing still loses
     this.power = { crowd, forces }; this.drift = damp(this.drift, frontSpeed(crowd, forces), 1.5, dt); const held = this.holding(), to = moveFront(this.front, this.drift, dt, held);
-    const stop = this.drift < 0 && to > this.front + this.drift * dt + 1e-6 && held.find((r) => Math.abs(r.s - to) < 0.05); this.front = this.side === 'driver' ? clamp(to, 34, 72) : to; if (stop && (stop.work += dt * Math.min(1, -this.drift * 3)) > 7) { stop.work = 0; this.clear(stop, pick(stop.items)); } // on foot it takes them a while
+    const stop = this.drift < 0 && to > this.front + this.drift * dt + 1e-6 && held.find((r) => Math.abs(r.s - to) < 0.05); this.front = this.civil ? clamp(to, 34, 72) : to; if (stop && (stop.work += dt * Math.min(1, -this.drift * 3)) > 7) { stop.work = 0; this.clear(stop, pick(stop.items)); } // on foot it takes them a while
   }
   step(dt) {
     if (!this.at || (this.over && !this.live)) return; const g = this.g; if (this.live) this.extra?.step(dt); blow(g.t); const eye = g.camera.position;
     if (this.live && !this.over) { this.left -= dt; this.stepBots(dt); this.stepFront(dt); }
     if (this.live && g.car && this.side === 'forces') this.mark('drive');
     const aim = this.live && !this.over ? this.target() : null; this.pointer.visible = !!aim; if (aim) { this.pointer.position.set(aim.x, g.y(aim.x, aim.z) + aim.y + Math.sin(g.t * 3) * 0.15, aim.z); this.pointer.rotation.y = g.t * 1.5; this.pointer.scale.setScalar(clamp(Math.hypot(aim.x - eye.x, aim.z - eye.z) / 14, 0.8, 2.6)); }
-    if (this.live) this.stepMe(dt); else this.ring.visible = this.bottle.visible = false; this.stepShots(dt); this.stepArmour(dt); this.jam.step(dt); for (const a of this.agents) this.stepAgent(a, dt);
+    if (this.live) this.stepMe(dt); else this.ring.visible = this.bottle.visible = false; this.stepShots(dt); this.stepArmour(dt); this.jam.step(dt); this.trip?.step(dt); for (const a of this.agents) this.stepAgent(a, dt);
     const far = (o) => Math.hypot(o.x - eye.x, o.z - eye.z); for (const b of this.blocks) if (b.fire > 0) { b.fire -= dt; this.fx.burn(b.x, g.y(b.x, b.z) + 0.1, b.z, 1.5, dt, 1, far(b)); }
     this.fires = this.fires.filter((f) => { this.fx.burn(f.x, g.y(f.x, f.z), f.z, 2.6, dt, 0.35, far(f)); return (f.t -= dt) > 0; }); this.clouds = this.clouds.filter((c) => { c.r = Math.min(5.2, c.r + dt * 1.6); c.t -= dt; if (c.t > 2) this.fx.gas(c.x, g.y(c.x, c.z), c.z, c.r, dt); if (c.t > 0) return true; if (c.m) c.m.visible = false; return false; });
     this.loose = (this.loose || []).filter((l) => { l.t -= dt; l.m.position.x += l.vx * dt; l.m.position.z += l.vz * dt; l.m.rotation.z += dt * 1.4; l.m.position.y -= dt * 0.35; if (l.t > 0) return true; g.scene.remove(l.m); return false; });
     this.fx.step(dt, eye); if (g.audio.ctx && g.t > (this.roar || 0)) { this.roar = g.t + 0.7; const d = this.world(this.front - 6, 0), k = Math.hypot(d.x - g.me.x, d.z - g.me.z); g.audio.hiss('bandpass', 420 + Math.random() * 260, 1.1, 0, 1.3, 0.16 / (1 + k / 22)); }
-    if (this.live && !this.over && (this.over = this.side === 'driver' ? (this.jam.through() ? 'driver' : this.left > 0 ? null : 'nobody') : winner(this.front, this.left))) { this.ring.visible = false; if (this.over === this.side) this.tally.front = 1; const won = this.over === this.side; g.audio[won ? 'win' : 'fail'](); this.done?.(won, this.over); }
+    if (this.live && !this.over && (this.over = this.trip?.on ? (this.trip.done() ? this.side : this.left > 0 ? null : 'nobody') : this.side === 'driver' ? (this.jam.through() ? 'driver' : this.left > 0 ? null : 'nobody') : winner(this.front, this.left))) { this.ring.visible = false; if (this.over === this.side) this.tally.front = 1; const won = this.over === this.side; g.audio[won ? 'win' : 'fail'](); this.done?.(won, this.over); }
   }
 }

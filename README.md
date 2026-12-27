@@ -6,7 +6,7 @@
 
 *Click the preview for the full film (55 seconds, no sound).*
 
-A third-person browser game on the real streets of central Beirut. Join the protesters or the security forces in a street standoff, try to get home as a driver stuck in the traffic behind it, or skip all that and drive around the city.
+A third-person browser game on the real streets of central Beirut. Join the protesters or the security forces in a street standoff, try to get home as a driver stuck in the traffic behind it, get a suitcase to or from the airport, or skip all that and drive around the city.
 
 The game is inspired by the protests of December 2026. The people, the battle and its outcome are invented.
 
@@ -84,7 +84,7 @@ hangs on, and the look of the storefront, are chosen by the game. Lists can be o
 
 ## Standoff: places and roles
 
-Three places ship with the game (`public/places/index.js`): downtown, in front of the Al-Amin Mosque; the Grand Serail, from Riad al-Solh Square up to the palace (`public/landmarks/serail.js`); and the airport road just north of the airport roundabout (`public/places/airport.js` adds the raised highway bridge, the sign and the planes). A place can pin its street (`street`), otherwise the game picks the widest straight one. Three roles: protester, security forces, and a driver stuck in the traffic behind them (`public/jam.js`). A link can go straight in: `/?side=protest|forces|driver&place=downtown|serail|airport`.
+Three places ship with the game (`public/places/index.js`): downtown, in front of the Al-Amin Mosque; the Grand Serail, from Riad al-Solh Square up to the palace (`public/landmarks/serail.js`); and the airport road just north of the airport roundabout (`public/places/airport.js` adds the raised highway bridge, the sign and the planes). A place can pin its street (`street`), otherwise the game picks the widest straight one. Three roles everywhere: protester, security forces, and a driver stuck in the traffic behind them (`public/jam.js`). Airport Road has two more, one each way between the airport and the city: moped, suitcase through both lines on foot, getaway car (`public/traveller.js`, models in `public/traveller-models.js`). A link can go straight in: `/?side=protest|forces|driver|landed|flight&place=downtown|serail|airport`.
 
 ## Phones
 

@@ -164,3 +164,6 @@ body.touching:has(#hud:not([hidden])) footer a{pointer-events:none}
 body:not(.touching):not(.standoff):has(#sound:not([hidden])) #wallet{right:calc(var(--r) + 168px)}
 .touching #sound{width:58px;height:44px;padding:0;justify-content:center;right:calc(max(12px,env(safe-area-inset-right)) + 160px);top:max(12px,env(safe-area-inset-top));touch-action:manipulation}.touching #sound :is(span,kbd){display:none}
 @media(orientation:landscape){.touching.standoff #sound{right:max(12px,env(safe-area-inset-right));top:calc(max(12px,env(safe-area-inset-top)) + 52px);width:76px}}
+.case-i{display:none}.travel .case-i{display:inline}.travel .mask-i{display:none}.travel.stuck #k-worn{display:grid!important}.touching.travel.stuck #k-worn{display:block!important}
+.touching.standoff.travel.driving #p-photo,.touching.standoff.stuck.travel.driving .in-car[data-k=KeyQ],.touching.travel:not(.driving) #p-space{display:none}#s-away[hidden],#v-away[hidden]{display:none}#v-away{margin-top:12px}#start #s-away{margin-top:10px}#start #s-away button{background:#0d1419b8;border:1px solid #fff6;color:#fff}#start #s-away button:hover{background:#1c2830}#start #s-away b{font-size:17px}
+.travel #p-car.faint{opacity:.45}@media(max-width:1100px){.stuck #speed{display:none}}

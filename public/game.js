@@ -186,8 +186,8 @@ export class Game {
     c.vx = fx * f + fz * s; c.vz = fz * f - fx * s;
     c.x += c.vx * dt; c.z += c.vz * dt;
     let bump = 0;
-    for (const e of [1.2, -1.2]) {
-      const nx = Math.sin(c.h), nz = Math.cos(c.h), px = c.x + nx * e, pz = c.z + nz * e, r = this.world.walls.resolve(px, pz, 0.95, this.t < (c.brush || 0));
+    const slim = c.m.slim; for (const e of slim ? [0.62, -0.62] : [1.2, -1.2]) {
+      const nx = Math.sin(c.h), nz = Math.cos(c.h), px = c.x + nx * e, pz = c.z + nz * e, r = this.world.walls.resolve(px, pz, slim ? 0.42 : 0.95, this.t < (c.brush || 0));
       if (!r.hit) continue;
       const dx = r.x - px, dz = r.z - pz; c.x += dx; c.z += dz; c.h += clamp((dx * nz - dz * nx) / e, -0.12, 0.12) * 0.5;
       const vn = c.vx * r.hit[0] + c.vz * r.hit[1];
@@ -204,7 +204,7 @@ export class Game {
     const gy = this.y(c.x, c.z), fwx = Math.sin(c.h), fwz = Math.cos(c.h);
     if (bump > 2.5 && this.near(c, 70)) { const x = c.x + fwx * 1.9 * Math.sign(f0 || 1), z = c.z + fwz * 1.9 * Math.sign(f0 || 1); this.fx.sparks(x, gy, z, Math.min(26, bump * 2.2), c.vx, c.vz); if (bump > 5) this.fx.dust(x, gy, z, 5); if (c === this.car) this.crash(bump); }
     // Tyre smoke and rubber on the road
-    const sliding = this.near(c, 80) && (Math.abs(slip) > 3.6 || (hand && Math.abs(f) > 7 && c.mode !== 'parked')), rear = [1, -1].map((k) => ({ x: c.x - fwx * 1.3 + fwz * 0.78 * k, z: c.z - fwz * 1.3 - fwx * 0.78 * k }));
+    const sliding = this.near(c, 80) && (Math.abs(slip) > 3.6 || (hand && Math.abs(f) > 7 && c.mode !== 'parked')), rear = (slim ? [0] : [1, -1]).map((k) => ({ x: c.x - fwx * (slim ? 0.62 : 1.3) + fwz * 0.78 * k, z: c.z - fwz * (slim ? 0.62 : 1.3) - fwx * 0.78 * k }));
     if (sliding) { if (c.rubber) rear.forEach((w, i) => this.fx.skid(c.rubber[i], w, (q) => this.y(q.x, q.z))); if (Math.random() < dt * 45) { const w = pick(rear); this.fx.smoke(w.x, gy, w.z, clamp(Math.abs(slip) / 8, 0.4, 1)); } }
     c.rubber = sliding ? rear : null;
   }
@@ -316,13 +316,13 @@ export class Game {
     for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) {
       const a = this.cars[i], b = this.cars[j]; let dx = b.x - a.x, dz = b.z - a.z;
       if (dx * dx + dz * dz > 30 || (a.mode === 'traffic' && b.mode === 'traffic')) continue;
-      let best = null; // each car is three circles along its length
-      for (const p of [-1.35, 0, 1.35]) for (const q of [-1.35, 0, 1.35]) {
+      let best = null; const row = (c) => (c.m.slim ? [-0.6, 0, 0.6] : [-1.35, 0, 1.35]), room = (a.m.slim ? 0.4 : 0.925) + (b.m.slim ? 0.4 : 0.925); // each car is three circles along its length
+      for (const p of row(a)) for (const q of row(b)) {
         const x = b.x + Math.sin(b.h) * q - a.x - Math.sin(a.h) * p, z = b.z + Math.cos(b.h) * q - a.z - Math.cos(a.h) * p, d = Math.hypot(x, z);
-        if (d < 1.85 && (!best || d < best.d)) best = { d, nx: x / (d || 1), nz: z / (d || 1) };
+        if (d < room && (!best || d < best.d)) best = { d, nx: x / (d || 1), nz: z / (d || 1) };
       }
       if (!best) continue;
-      const push = (1.85 - best.d) / 2; a.x -= best.nx * push; a.z -= best.nz * push; b.x += best.nx * push; b.z += best.nz * push;
+      const push = (room - best.d) / 2; a.x -= best.nx * push; a.z -= best.nz * push; b.x += best.nx * push; b.z += best.nz * push;
       const rel = (b.vx - a.vx) * best.nx + (b.vz - a.vz) * best.nz;
       if (rel >= 0) continue;
       const J = -rel * (a.cop || b.cop ? 0.3 : 0.6), torque = clamp(-rel * 0.035, 0, 0.4); for (const [c, k] of [[a, -1], [b, 1]]) c.h = wrap(c.h + (best.nx * Math.cos(c.h) - best.nz * Math.sin(c.h)) * k * torque * 0.35); // a side hit spins the car a little
@@ -421,7 +421,7 @@ export class Game {
   }
 
   // ---------- police ----------
-  addHeat(n) { const was = Math.ceil(this.heat); this.heat = clamp(Math.max(this.heat, 0) + n, 0, 3); if (Math.ceil(this.heat) > was) { this.ui.toast('The neighbourhood patrol wants a word'); this.calm = 0; } }
+  addHeat(n) { if (this.standoff) return; const was = Math.ceil(this.heat); this.heat = clamp(Math.max(this.heat, 0) + n, 0, 3); if (Math.ceil(this.heat) > was) { this.ui.toast('The neighbourhood patrol wants a word'); this.calm = 0; } }
   stepPolice(dt) {
     const stars = Math.ceil(this.heat), me = this.car || this.me;
     while (this.cops.length < stars) {
@@ -480,7 +480,7 @@ export class Game {
     let [ix, iz] = this.arrest || me.down ? [0, 0] : this.axis(); if (this.arrest && this.car) { this.car.vx *= Math.exp(-4 * dt); this.car.vz *= Math.exp(-4 * dt); }
     let mode = 'move', turn = 0;
     if (me.state === 'foot') {
-      const run = this.down('ShiftLeft', 'ShiftRight') || this.pad.run || this.touch.run, len = Math.min(1, Math.hypot(ix, iz)); let want = len * (run ? 9 : 5);
+      const run = this.down('ShiftLeft', 'ShiftRight') || this.pad.run || this.touch.run, len = Math.min(1, Math.hypot(ix, iz)); let want = len * (run ? 9 : 5); if (this.standoff) want = this.standoff.pace(want);
       if (len > 0.05) { const h = this.yaw + Math.atan2(-ix, iz), diff = wrap(h - me.h); want *= clamp(0.35 + 0.65 * Math.cos(diff), 0.12, 1); me.h = wrap(me.h + clamp(diff * (1 - Math.exp(-10 * dt)), -9 * dt, 9 * dt)); turn = clamp(diff, -1, 1); }
       me.speed += clamp(want - me.speed, -(want < 0.1 ? 26 : 20) * dt, (me.speed < 3 ? 22 : 12) * dt); if (me.speed < 0.05 && !want) me.speed = 0;
       const ox = me.x, oz = me.z; me.x += Math.sin(me.h) * me.speed * dt; me.z += Math.cos(me.h) * me.speed * dt;
@@ -502,10 +502,10 @@ export class Game {
       const seat = this.doorPoint(c, me.via, 0.36); c.door = me.via > 0 && me.anim > 0.4 && me.anim < 1.15 ? 1 : 0;
       const x0 = me.x; const z0 = me.z;
       me.x = me.sx + (d.x - me.sx) * k + (seat.x - d.x) * q; me.z = me.sz + (d.z - me.sz) * k + (seat.z - d.z) * q; me.y = 0.15 * q;
-      if (k < 1) { me.speed = Math.hypot(me.x - x0, me.z - z0) / dt; if (me.speed > 0.5) me.h = Math.atan2(d.x - me.sx, d.z - me.sz); } else { me.h = wrap(me.h + wrap(c.h - me.h) * (1 - Math.exp(-9 * dt))); mode = q > 0.15 ? 'sit' : 'reach'; }
+      if (k < 1) { me.speed = Math.hypot(me.x - x0, me.z - z0) / dt; if (me.speed > 0.5) me.h = Math.atan2(d.x - me.sx, d.z - me.sz); } else { me.h = wrap(me.h + wrap(c.h - me.h) * (1 - Math.exp(-9 * dt))); mode = q > 0.15 ? c.m.pose || 'sit' : 'reach'; }
       if (me.anim > 1.2) { me.state = 'car'; this.car = c; c.mode = 'player'; c.door = 0; c.m.seat.add(me.root); me.root.scale.setScalar(0.9); this.audio.door(); this.ui.car(true); }
     } else if (me.state === 'exiting') {
-      const c = this.car; me.anim += dt; c.door = me.anim < 0.75 && me.exit > 0 ? 1 : 0; this.drive(c, { gas: clamp(-c.f, -1, 1) }, dt); mode = me.anim < 0.3 ? 'sit' : 'reach';
+      const c = this.car; me.anim += dt; c.door = me.anim < 0.75 && me.exit > 0 ? 1 : 0; this.drive(c, { gas: clamp(-c.f, -1, 1) }, dt); mode = me.anim < 0.3 ? c.m.pose || 'sit' : 'reach';
       if (me.root.parent !== this.scene) { this.scene.add(me.root); me.root.scale.setScalar(1); }
       const seat = this.doorPoint(c, me.exit, 0.36), d = this.doorPoint(c, me.exit), q = clamp((me.anim - 0.25) / 0.45, 0, 1); me.h = c.h;
       me.x = seat.x + (d.x - seat.x) * q; me.z = seat.z + (d.z - seat.z) * q; me.y = 0.15 * (1 - q);
@@ -520,7 +520,7 @@ export class Game {
       }
       if (path && this.auto) this.follow(c, [...path, this.targetNode], dt, this.clearAhead(c, { escape: 24, race: 22 }[this.run?.kind] || 18), true); else this.drive(c, { gas: iz, steer: -ix, hand: this.down('Space') || this.pad.hand > 0.5 || this.touch.hand, top: c.top }, dt);
       Object.assign(c, gearbox(c.f, c.gear)); if (c.slip > 5 && Math.abs(c.f) > 6) { c.drift = (c.drift || 0) + dt; } else { if (c.drift > 1.2) { const n = Math.round(c.drift * 20); this.cash += n; this.ui.toast(`Drift! +$${n}`); } c.drift = 0; }
-      me.x = c.x; me.z = c.z; mode = 'sit'; turn = -c.steer * -1;
+      me.x = c.x; me.z = c.z; mode = c.m.pose || 'sit'; turn = -c.steer * -1;
       me.root.position.set(0, -0.38, 0); me.root.rotation.y = 0;
     }
     if (me.state !== 'car' && !me.down) { me.root.position.set(me.x, this.footY(me, dt) + me.y, me.z); me.root.rotation.y = me.h; }
@@ -657,7 +657,7 @@ export class Game {
     this.collideCars(dt);
     for (const c of this.cars) if (c.mode !== 'traffic') this.guard(c);
     if (this.me.state === 'foot') this.guard(this.me);
-    for (const c of this.cars) { this.placeCar(c, dt); c.m.root.visible = c === this.car || this.near(c, 320); if (c.m.armour) c.m.animate(dt, c); else if (c.m.root.visible) animateCar(c.m, dt, { speed: c.f, steer: c.steer, lateral: c.lat, accel: c.acc, brake: c.brake, open: c.door, t: this.t }); }
+    for (const c of this.cars) { this.placeCar(c, dt); c.m.root.visible = c === this.car || this.near(c, 320); if (c.m.animate) c.m.animate(dt, c); else if (c.m.root.visible) animateCar(c.m, dt, { speed: c.f, steer: c.steer, lateral: c.lat, accel: c.acc, brake: c.brake, open: c.door, t: this.t }); }
     for (const p of [...this.peds]) this.stepPed(p, dt);
     this.crowd.step(dt);
     this.stepArrest(dt); this.stepBlink(dt); this.stepGarage(); this.screens.bust(this.arrest ? 0 : this.bust / 3);

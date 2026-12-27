@@ -133,7 +133,7 @@ function reachTo(rig, up, goal) {
 const UPRIGHT = { idle: [1, 1, -22, 21, -1], talk: [0, 2, -22, 21, -1], walk: [-2, 4, -23, 22, -6], jog: [-2, -6, -32, 29, 2], sprint: [-9, -2, -32, 25, 8], jump: [4, 0, -31, 17, -12] };
 /** Lies someone down: k is 0 standing to 1 flat on their back. */
 export function layDown(p, k) { p.root.rotation.order = 'YXZ'; p.root.rotation.x = -Math.PI / 2 * k; p.root.position.y += 0.13 * k; }
-const REST = { down: 'idle', stand: 'idle', phone: 'idle', talk: 'talk', bench: 'bench', benchtalk: 'benchtalk', sit: 'sit', jump: 'jump', reach: 'reach' };
+const REST = { down: 'idle', stand: 'idle', phone: 'idle', talk: 'talk', bench: 'bench', benchtalk: 'benchtalk', sit: 'sit', ride: 'sit', jump: 'jump', reach: 'reach' };
 export const POSES = Object.keys(REST);
 export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold = null } = {}) {
   const r = p.rig, L = r.look, d = r.view.d, rest = REST[mode]; r.mesh.geometry = L.geo[r.hero ? (d > 25 ? 1 : 0) : d > 24 ? 2 : d > 9 ? 1 : 0]; r.mesh.castShadow = d < 50;
@@ -159,8 +159,10 @@ export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, tread
   r.mesh.updateWorldMatrix(true, true);
   spin(r.bones[6], ey, (ph ? 0.15 : 0.55) * Math.sin(r.t * 0.55) * Math.sin(r.t * 0.23 + 1) * still + r.turn * 0.35, r.mesh);
   if (!sit && !ph) spin(r.bones[6], ex, -0.13, r.mesh); // eyes on the street, not the ground
-  if (sit) for (const l of [15, 19]) { spin(r.bones[l], ex, -0.16 * sit, r.mesh); spin(r.bones[l + 1], ex, -0.95 * sit, r.mesh); spin(r.bones[l + 2], ex, 0.5 * sit, r.mesh); } // legs out towards the pedals: a car floor is higher than a chair's
+  if (mode === 'ride') { for (const l of [15, 19]) { spin(r.bones[l], ex, 0.12 * sit, r.mesh); spin(r.bones[l + 1], ex, 0.1 * sit, r.mesh); } } // a moped: upright, feet flat on the floorboard
+  else if (sit) for (const l of [15, 19]) { spin(r.bones[l], ex, -0.16 * sit, r.mesh); spin(r.bones[l + 1], ex, -0.95 * sit, r.mesh); spin(r.bones[l + 2], ex, 0.5 * sit, r.mesh); } // legs out towards the pedals: a car floor is higher than a chair's
   if (sit) { spin(r.bones[2], ex, -0.16 * sit, r.mesh); spin(r.bones[4], ex, -0.06 * sit, r.mesh); spin(r.bones[6], ex, 0.2 * sit, r.mesh); }
+  if (mode === 'ride' && d < 25) for (const s of [1, -1]) reachTo(r, s > 0 ? 8 : 12, vh.set(s * 0.33, 0.77, 0.53));
   if (mode === 'sit' && d < 25) for (const s of [1, -1]) { const a = s * 1.25 - r.turn * 0.9; reachTo(r, s > 0 ? 8 : 12, new THREE.Vector3(Math.sin(a) * 0.19, 0.87 + Math.cos(a) * 0.17, 0.47 + Math.cos(a) * -0.07)); }
   if (mode === 'bench' && d < 25) for (const s of [1, -1]) reachTo(r, s > 0 ? 8 : 12, vh.set(s * 0.15, 0.665 * r.mesh.scale.y, -0.03));
   if (ph) {

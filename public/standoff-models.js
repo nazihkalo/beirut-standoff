@@ -6,7 +6,7 @@ const HEAD = 6, CHEST = 4, F = Math.PI / 2; // F: the front, as a sphere angle
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 /** Several coloured shapes as one: [geometry, colour, x, y, z, rx, ry, rz]. */
-function merge(parts) {
+export function merge(parts) {
   const P = [], N = [], C = [], c = new THREE.Color(), m = new THREE.Matrix4(), e = new THREE.Euler();
   for (const [geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0] of parts) {
     const g = (geo.index ? geo.toNonIndexed() : geo.clone()).applyMatrix4(m.makeRotationFromEuler(e.set(rx, ry, rz)).setPosition(x, y, z)); c.set(color);
@@ -14,16 +14,16 @@ function merge(parts) {
   }
   const g = new THREE.BufferGeometry(); for (const [k, v] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, 3)); return g;
 }
-const box = (a, b, c) => new THREE.BoxGeometry(a, b, c), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n);
+export const box = (a, b, c) => new THREE.BoxGeometry(a, b, c), tube = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n);
 const shell = (r, t0, t1, p0 = 0, p1 = Math.PI * 2) => new THREE.SphereGeometry(1, 22, 12, p0, p1, t0, t1 - t0).scale(...r);
 
 // ---------- people ----------
 let M = null;
-function materials() {
+export function materials() {
   if (M) return M; const paint = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, ...o });
   return M = { cloth: paint({ roughness: 0.9 }), hard: paint({ roughness: 0.38 }), metal: paint({ roughness: 0.72, metalness: 0.15 }), clear: new THREE.MeshStandardMaterial({ color: 0xdfe9ee, transparent: true, opacity: 0.24, roughness: 0.08, side: THREE.DoubleSide, depthWrite: false }), wood: new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 0.8 }) };
 }
-const kept = new Map(), once = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
+const kept = new Map(); export const once = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
 const HOOD = 0xe4e7ea, BLACK = 0x111214, OLIVE = 0x4a4c37;
 /** Head and chest pieces, fitted to one body shape. */
 function gear(kind, L, color = 0) {

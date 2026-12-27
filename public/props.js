@@ -132,7 +132,7 @@ class Spots {
 /** `ground` may give marked parking bays [x, z, heading] and heightAt(x, z), because streets lie a little below the pavement. */
 export function buildProps(scene, w, { bays = [], crossings = [], heightAt = () => 0 } = {}) {
   const field = new Field(scene, heightAt), hard = hardMaterial(), F = furniture(), warm = Math.abs(w.lat ?? 34) < 40;
-  const drivable = w.roads.filter((r) => r.drivable), near = roadIndex(drivable), blocked = onRoad(w.roads), used = new Spots(), walls = w.walls;
+  const drivable = w.roads.filter((r) => r.drivable), near = roadIndex(drivable), tarmac = onRoad(w.roads), kept = (x, z) => (w.clear || []).some((c) => x > c[0] && x < c[1] && z > c[2] && z < c[3]), blocked = (x, z) => tarmac(x, z) || kept(x, z), used = new Spots(), walls = w.walls;
   const wet = w.areas.filter((a) => a.kind === 'water'), inWater = (x, z) => wet.some((a) => inRing(x, z, a.pts) && !a.holes.some((h) => inRing(x, z, h)));
   const inBuilding = (x, z) => w.buildings.some((b) => b.minH < 3 && Math.abs(b.pts[0][0] - x) < 220 && Math.abs(b.pts[0][1] - z) < 220 && inRing(x, z, b.pts));
   const roomy = (x, z, r) => !walls.resolve(x, z, r).hit && !inBuilding(x, z);
@@ -152,7 +152,7 @@ export function buildProps(scene, w, { bays = [], crossings = [], heightAt = () 
   // Beirut's unmapped ground really is empty lots. Elsewhere it may be a square nobody drew, so only mapped car parks and dirt get cars, heaps and fences.
   const isLot = (x, z) => home || /^(parking|dirt)$/.test(areaAt(x, z) || '');
   const groundAt = (x, z) => { // 'bare', 'green' or null
-    if (Math.hypot(x, z) > WORLD_R + 30 || (etoile && Math.hypot(x - etoile[0], z - etoile[1]) < 137)) return null;
+    if (Math.hypot(x, z) > WORLD_R + 30 || kept(x, z) || (etoile && Math.hypot(x - etoile[0], z - etoile[1]) < 137)) return null;
     if (near.near(x, z, 13).some(({ r, d }) => d < r.width / 2 + (r.kind === 'service' ? 6 : 2.8)) || walks.near(x, z, 5).some(({ r, d }) => d < r.width / 2 + 0.4)) return null;
     const on = areaAt(x, z);
     if (square && on !== 'parking' && on !== 'dirt' && Math.hypot(x - square[0] - 30, z - square[1] - 25) < 106) return null; if (on === 'water' || on === 'cemetery' || on === 'plaza' || on === 'pitch' || inBuilding(x, z)) return null; if (on === 'grass' || on === 'wood') return 'green';

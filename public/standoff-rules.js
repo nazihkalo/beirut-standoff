@@ -65,6 +65,19 @@ export const GOALS = {
     { id: 'crowd', key: 'W', need: 1, text: 'Squeeze out of the queue and up to the protest', brief: 'Reach the protest', done: 'Now yell, and they may make room' },
     { id: 'front', need: 1, text: 'Get through both sides and out the other end', brief: 'Get to the other end' },
   ],
+  landed: [
+    { id: 'moped', key: 'E', need: 1, text: 'Get on the moped outside the airport', brief: 'Get on the moped', done: 'The suitcase is on the back. Go' },
+    { id: 'ride', key: 'W', need: 1, text: 'Ride up the airport road to the army cordon', brief: 'Ride to the cordon', done: 'No vehicles past here. Get off and walk' },
+    { id: 'cross', key: 'F', need: 1, text: 'Pull your suitcase through both lines. Lift it over the barricade', brief: 'Walk through with your bag', done: 'You are through. Find your cousin' },
+    { id: 'car', key: 'E', need: 1, text: 'Get into the getaway car behind the traffic', brief: 'Get in the getaway car', done: 'Yalla, drive' },
+    { id: 'front', need: 1, text: 'Drive away, into the city', brief: 'Drive away' },
+  ],
+  flight: [
+    { id: 'car', key: 'W', need: 1, text: 'Drive to the back of the traffic', brief: 'Drive to the traffic', done: 'This is as close as it gets. Get out' },
+    { id: 'cross', key: 'F', need: 1, text: 'Pull your suitcase through both lines. Lift it over the barricade', brief: 'Walk through with your bag', done: 'You are through. Find the moped' },
+    { id: 'moped', key: 'E', need: 1, text: 'Get on the moped behind the army', brief: 'Get on the moped', done: 'The suitcase is on the back. Go' },
+    { id: 'front', need: 1, text: 'Ride to the airport entrance', brief: 'Ride to the airport' },
+  ],
   forces: [
     { id: 'gas', key: 'F', need: 3, text: 'Fire three rounds of tear gas into the crowd', brief: 'Fire tear gas', done: 'The crowd is wavering' },
     { id: 'drive', key: 'E', need: 1, text: 'Get into the carrier or the tank', brief: 'Get in a vehicle', done: 'You have the armour' },
@@ -72,10 +85,12 @@ export const GOALS = {
     { id: 'front', need: 1, text: 'Push the front line back to the far end of the street', brief: 'Push them back' },
   ],
 };
-export const TITLE = { protest: 'Your mission: reach the cordon', forces: 'Your mission: open the road', driver: 'Your mission: get home' };
+export const TITLE = { protest: 'Your mission: reach the cordon', forces: 'Your mission: open the road', driver: 'Your mission: get home', landed: 'Your mission: get into town', flight: 'Your mission: catch your flight' };
 export const BRIEF = {
   protest: 'The army has closed the road ahead. Block it on your side, stop their vehicles, and move the crowd up the street until you reach the cordon.',
   driver: 'You only went out for bread. Now there is a protest in front of you, an army behind it, and thirty people honking behind you. Get to the other end of the road.',
+  landed: 'You just landed, and the road out of the airport is closed. Take a moped to the cordon, pull your suitcase through the army and the protest on foot, and find your cousin in the getaway car.',
+  flight: 'Your flight leaves soon, and the airport road is closed. Your cousin gets you as far as the traffic. Pull your suitcase through the protest and the army on foot, then take a moped to the airport.',
   forces: 'Protesters have blocked the road with burning tyres. Break up the crowd, clear the barricades, and push the line back until the road is open.',
 };
 export const WIN = {
@@ -83,5 +98,7 @@ export const WIN = {
   driver: 'get past both sides before the five minutes are up. Yelling calms you down. If you run out of patience, you lose your place in the queue.',
 };
 WIN.forces = WIN.protest;
+WIN.landed = 'drive away with your suitcase before the five minutes are up. Tear gas and fire wear you down. If you run into people, your suitcase tips over.';
+WIN.flight = 'reach the airport entrance with your suitcase before the five minutes are up. Tear gas and fire wear you down. If you run into people, your suitcase tips over.';
 /** The first goal still open, or the last one. */
 export const nextGoal = (side, tally) => GOALS[side].find((g) => (tally[g.id] || 0) < g.need) || GOALS[side].at(-1);

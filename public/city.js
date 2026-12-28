@@ -10,6 +10,7 @@ import { makeMoped } from './traveller-models.js';
 import { stepSeconds } from './mission.js';
 import { LITE } from './device.js';
 import { RAISE } from './war.js';
+import { GirlDay } from './girl-day.js';
 import { FACTIONS, SIDES, JOBS, CONTACTS, EVENTS, SHIFT, DRIFT, CityRun, tidy, rank, earn, join, leave, price, settle, counter, roadside, spread } from './city-rules.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), money = (n) => '$' + n.toLocaleString('en');
@@ -30,13 +31,13 @@ export class City {
     this.turf = spread(w, g.road, CORNERS.length, 150, hqs).map((at, i) => ({ ...at, id: 't' + i, kind: 'turf', name: CORNERS[i], owner: this.s.turf['t' + i] || null }));
     const people = spread(w, g.road, CONTACTS.length, 95, [...hqs, ...this.turf, ...(g.garage ? [g.garage] : [])]).map((at, i) => ({ ...at, id: 'c:' + CONTACTS[i].id, kind: 'contact', contact: CONTACTS[i], name: CONTACTS[i].name, colour: 0xffffff }));
     this.posts = [...hqs, ...people]; for (const p of this.posts) this.mark(p); for (const t of this.turf) this.flag(t); for (const h of hqs) this.park(h);
-    this.pointer = makePointer(); this.pointer.visible = false; g.scene.add(this.pointer); this.man(true); this.dressUp();
+    this.pointer = makePointer(); this.pointer.visible = false; g.scene.add(this.pointer); this.man(true); this.dressUp(); this.day = g.me.girl ? new GirlDay(this) : null;
   }
   get faction() { return this.s.faction; }
   /** The patrol loses interest faster when a crowd hides you. */
   get cool() { return this.faction === 'protest' ? 2 : 1; }
   /** Which side to paint the player's name in, and how they rank there. */
-  get title() { const f = this.faction; return f ? `${FACTIONS[f].ranks[rank(this.s.standing[f])]}, ${FACTIONS[f].name.replace('The ', '')}` : 'Works for nobody'; }
+  get title() { const f = this.faction; return this.day ? 'Fashionably late' : f ? `${FACTIONS[f].ranks[rank(this.s.standing[f])]}, ${FACTIONS[f].name.replace('The ', '')}` : 'Works for nobody'; }
   hq(f) { return this.posts.find((p) => p.id === 'hq:' + f); }
   save() { const m = this.g.car || this.g.me, at = this.begun ? [Math.round(m.x), Math.round(m.z)] : this.last; return { ...this.s, ...(at && { at }), turf: Object.fromEntries(this.turf.filter((t) => t.owner).map((t) => [t.id, t.owner])) }; }
 
@@ -62,7 +63,7 @@ export class City {
   park(h) { h.fleet = []; for (const type of FLEET[h.faction]) { const at = this.kerb(h.node); if (at) { const c = this.vehicle(type, at); c.home = h.faction; c.spot = at; h.fleet.push(c); } } }
   /** People stand at every post. Whoever was scared off is replaced once nobody is looking. */
   man(now) {
-    const g = this.g; for (const p of this.posts) { p.crew ||= []; const n = p.kind === 'hq' ? CREW : 1; for (let i = 0; i < n; i++) {
+    const g = this.g; for (const p of this.posts) { if (p.self) continue; p.crew ||= []; const n = p.kind === 'hq' ? CREW : 1; for (let i = 0; i < n; i++) {
       const q = p.crew[i]; if (q?.stay && g.peds.includes(q) && !q.down) continue; if (!now && (g.near(p, 45) && g.onScreen(p) || g.near(p, 25))) continue; if (q && g.peds.includes(q) && !q.down) q.keep = false;
       const look = p.kind !== 'hq' ? makePerson({ look: g.crowd.outfit(p.x, p.z) }) : p.faction === 'protest' ? dress(i % 2 ? 'plain' : 'overall', { masked: i === 2 }) : p.faction === 'forces' ? dress(i % 2 ? 'riot' : 'army', {}) : makePerson({ look: 'white' });
       const a = p.h + (i - (n - 1) / 2) * 1.1, x = p.x - Math.sin(a) * (n > 1 ? 1.5 : 0.7), z = p.z - Math.cos(a) * (n > 1 ? 1.5 : 0.7), w = g.world.walls.resolve(x, z, 0.4), o = { ...look, y: 0, vy: 0 }; g.scene.add(o.root); g.peds.push(o); g.spawnPed(o, w); p.crew[i] = this.stand(o, { x: w.x, z: w.z }, a, n > 1 ? 'talk' : 'stand');
@@ -71,7 +72,7 @@ export class City {
   stand(o, at, h, mode) { Object.assign(o, { x: at.x, z: at.z, h, fear: 0, keep: true, lost: 0, stay: { h, mode, lift: 0, s: { on: [o], x: at.x, z: at.z } } }); return o; }
   /** Your clothes show who you are with. */
   dressUp() {
-    const g = this.g, me = g.me, f = this.faction; if (this.worn === f || me.state !== 'foot') return; const p = f ? this.looks[f] ||= f === 'valet' ? makePerson({ look: 'white' }) : dress(f === 'protest' ? 'overall' : 'army', { player: true }) : this.plain;
+    const g = this.g, me = g.me, f = me.girl ? null : this.faction; if (this.worn === f || me.state !== 'foot') return; const p = f ? this.looks[f] ||= f === 'valet' ? makePerson({ look: 'white' }) : dress(f === 'protest' ? 'overall' : 'army', { player: true }) : this.plain;
     if (f && f !== 'valet') setMask(p, false); me.root.parent?.remove(me.root); g.scene.add(p.root); p.root.scale.setScalar(1); Object.assign(me, { root: p.root, rig: p.rig, wear: p.wear }); this.worn = f;
   }
 
@@ -82,7 +83,8 @@ export class City {
   offer(p) {
     const g = this.g, busy = !!this.run, act = (label, run, note = '', off = false) => ({ label, note, off, run: () => { this.close(); run(); } });
     if (p.kind === 'event') return { at: p, who: p.name, title: p.event.yes, text: p.event.text, options: [act(p.event.yes, () => { this.endEvent(); this.start(p.event.job, p); }, money(p.event.job.pay))] };
-    if (p.kind === 'contact') { const c = p.contact; return { at: p, who: c.name, title: c.title, text: c.text, options: [act(busy ? 'Drop what I am doing and start' : 'I am in', () => { this.drop(); if (c.id === 'service') this.start(SHIFT); else if (c.id === 'drift') this.start(DRIFT); else this.on.chore(c.id); })] }; }
+    if (p.kind === 'contact') { const c = p.contact; return { at: p, who: c.name, title: c.title, text: c.text, options: [act(busy ? 'Drop what I am doing and start' : 'I am in', () => { this.drop(); if (c.id === 'girl') this.day.start(); else if (c.id === 'service') this.start(SHIFT); else if (c.id === 'drift') this.start(DRIFT); else this.on.chore(c.id); })] }; }
+    if (this.day) return { at: p, who: FACTIONS[p.faction].boss, title: FACTIONS[p.faction].name, colour: FACTIONS[p.faction].colour, text: 'With those nails? No. But I love the bag.', options: [] };
     const f = p.faction, F = FACTIONS[f], s = this.s, options = [], cost = price(s, f), mine = this.faction === f;
     if (!busy && !cost) for (const j of this.board(f)) options.push(act(j.title, () => this.start(j), money(j.pay)));
     if (mine) options.push(act('Walk away from them', () => this.quit())); else options.push(act(cost ? 'Make peace and join' : this.faction ? 'Switch sides and join' : 'Join them', () => this.enlist(f), cost ? money(cost) : '', g.cash < cost));
@@ -106,12 +108,12 @@ export class City {
 
   // ---------- jobs ----------
   get run() { const r = this.g.run; return r && r.state !== 'complete' ? r : null; }
-  drop() { if (!this.run) return; this.clearRider(); this.g.dropMission(); this.stop(); }
+  drop() { this.day?.cancel(); if (!this.run) return; this.clearRider(); this.g.dropMission(); this.stop(); }
   start(job, here = null) { this.drop(); this.on.begun?.(); const g = this.g; this.here = here; this.used = []; g.run = new CityRun(job); g.auto = false; this.begin(); if (job.intro) g.ui.line(job.giver, job.intro); }
   /** Guides the player to any spot on the map. */
   guide(p) { this.drop(); this.here = p; this.g.run = new CityRun({ id: 'way', by: null, title: 'Your marker', giver: '', pay: 0, outro: '', steps: [{ do: 'go', at: 'here', text: p.name }] }, { quiet: true }); this.begin(); }
   place(far = 150) { const g = this.g, all = g.world.places.filter((p) => p.mission && !this.used.includes(p.id)), ok = all.filter((p) => D(p, g.me) > far && D(p, g.me) < 620), p = pick(ok.length ? ok : all.length ? all : g.world.places); this.used.push(p.id); const n = g.g.nodes[p.node]; return { x: n.x, z: n.z, node: p.node, name: p.name }; }
-  spot(at) { if (at === 'here') return this.here; if (at.startsWith('hq:')) return this.hq(at.slice(3)); return this.place(); }
+  spot(at) { if (at === 'here') return this.here; if (this.day?.at[at]) return this.day.at[at]; if (at.startsWith('hq:')) return this.hq(at.slice(3)); return this.place(); }
   /** Starts the current step, or starts it again. */
   begin(retry = false) {
     const g = this.g, r = g.run, s = r.step; r.near = 0; r.slide = 0; if (!retry || !r.goal) r.goal = s.do === 'go' ? this.spot(s.at) : s.do === 'raise' ? this.corner(r) : s.do === 'take' ? this.find(s) : null;
@@ -136,12 +138,13 @@ export class City {
     this.pointer.visible = car && g.car !== o; if (car) { this.pointer.position.set(o.x, g.y(o.x, o.z) + (o.m.armour ? 3.8 : 2.5) + Math.sin(g.t * 3) * 0.15, o.z); this.pointer.rotation.y = g.t * 1.5; }
   }
   stepRun(dt) {
-    const g = this.g, r = g.run, s = r.step, me = g.me, car = me.state === 'car' ? g.car : null; if (!s) return; this.aim(); if (r.target) { g.distance = D(me, this.goal); g.reroute(); }
+    const g = this.g, r = g.run, s = r.step, me = g.me, car = me.state === 'car' ? g.car : null; if (!s || this.day?.scene) return; this.aim(); if (r.target) { g.distance = D(me, this.goal); g.reroute(); }
     if (r.state !== 'active') return; const was = Math.ceil(r.time); if (r.tick(dt) === 'failed') { return g.missionFailed(); } if (r.full && r.time < 10 && Math.ceil(r.time) < was) g.audio.tick();
     if (s.do === 'take') { const c = r.goal.car; if (car && (car === c || car.m.type === s.what && (!s.from || car.home === s.from))) { r.ride = car; return this.advance(); } if (!g.cars.includes(c)) { r.goal = this.find(s); this.aim(true); } return; }
     if (s.do === 'lose') { if (!g.heat) this.advance(); return; }
     if (s.do === 'drift') { if (car && car.slip > 5 && Math.abs(car.f) > 6) r.slide += dt; const n = Math.floor(r.slide); if (n !== r.near) { r.near = n; r.label = `${s.text}: ${n} of ${s.need}`; g.ui.objective(r); } if (r.slide >= s.need) this.advance(); return; }
     if (s.do === 'raise' && r.goal?.owner === r.job.by) { r.goal = null; return this.begin(); } // somebody else on that side got there first
+    if (s.scene) { const d = D(me, r.goal); if (d > 14) r.told = false; else if (car && !r.told) { r.told = true; g.ui.toast('Leave the car. The valet can worry about it'); } if (me.state === 'foot' && !me.down && !me.y && d < 3.4) { g.beacon.visible = false; this.day.play(s.scene, r.goal); } return; }
     if (s.do !== 'go') return; const d = D(me, r.goal), quiet = r.job.id === 'way'; if (d > (quiet && !car ? 5 : 11)) return void (r.told = false); if (s.ride && r.ride && car !== r.ride) return; // the ride is somewhere else: the marker is already on it
     if (s.wheels && !car) { if (!r.told) { r.told = true; g.ui.toast('Come back with a car'); } return; } if (s.wheels && car.m.slim) { if (!r.told) { r.told = true; g.ui.toast('They want a car, not a moped'); } return; } if ((s.ride || s.wheels) && Math.abs(car.f) > 5) { if (g.auto) { g.auto = false; } if (!r.told) { r.told = true; g.ui.toast('Slow down and stop here'); } return; }
     if (s.rider === 'in') this.pickUp(car); if (s.rider === 'out') this.alight(car); this.advance();
@@ -238,7 +241,7 @@ export class City {
   step(dt) {
     const g = this.g, me = g.me, car = me.state === 'car' ? g.car : null; this.dressUp(); if (car?.m.turret) car.m.turret.rotation.y += wrap(wrap(g.yaw - car.h) - car.m.turret.rotation.y) * (1 - Math.exp(-3 * dt));
     for (const p of this.posts) { p.m.tick(g.t); p.m.visible = g.near(p, 200); g.fitText(p.sign, p.kind === 'hq' ? 150 : 70); }
-    this.stepTurf(dt); this.stepLife(dt); if (this.panel?.choice || g.arrest) return;
+    this.stepTurf(dt); this.stepLife(dt); this.day?.step(dt); if (this.panel?.choice || g.arrest) return;
     const still = me.state === 'foot' || (car && Math.abs(car.f) < 3), at = still && !g.atGarage ? this.posts.filter((p) => D(p, me) < (car ? HERE + 4 : HERE)).sort((a, b) => D(a, me) - D(b, me))[0] : null;
     if (this.shut && this.shut !== at) { if (!at || D(this.shut, me) > 10) this.shut = null; } const show = at && at !== this.shut && !g.dark ? at : null; if (show !== (this.panel?.at || null)) this.show(show ? this.offer(show) : null);
   }

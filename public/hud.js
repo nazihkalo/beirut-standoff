@@ -51,7 +51,7 @@ export function makeHud(audio, pause) {
     hideJob() { show('objective', false); streetT = 0; lastRun = null; },
     finished(run, cash, note) { ui.hideJob(); ui.line(run.m.giver, run.m.outro, cash); if (note) ui.toast(note); },
     /** The bar while a flag goes up. Null hides it. */
-    raise(k, name = '') { show('raise', k !== null); if (k === null) return; put('r-name', `Raising your flag at ${name}`); $('r-bar').style.transform = `scaleX(${k.toFixed(3)})`; },
+    raise(k, name = '', text = '') { show('raise', k !== null); if (k === null) return; put('r-name', text || `Raising your flag at ${name}`); $('r-bar').style.transform = `scaleX(${k.toFixed(3)})`; },
     /** Somebody to talk to: { who, title, text, options }, or null when you walk away. */
     meet(p) {
       const el = $('meet'); show('meet', !!p); streetT = 0; if (!p) return; put('e-who', p.who); put('e-title', p.title); put('e-text', p.text); el.style.setProperty('--side', p.colour || 'var(--amber)'); show('e-close', !!p.close); $('e-close').onclick = () => { $('e-close').blur(); p.close(); };

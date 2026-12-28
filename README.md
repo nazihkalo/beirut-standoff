@@ -55,6 +55,8 @@ When one side holds five corners or more, its rivals sometimes send a street cre
 `public/war.js` has the rules, used by both the page and the server. To try it on your own computer: `node cloudflare/build.mjs && npx wrangler dev --local --host localhost:8787`.
 The share window offers ten pictures (`public/share.js`, `public/assets/cards/`). Each has its own link, such as `/c/mosque`, so WhatsApp or X shows the chosen picture; `cloudflare/build.mjs` makes those pages.
 On foot, press I for an IQOS break (`public/iqos.js`): load the stick, wait for the lights, two puffs. It is only a joke and changes nothing in the game. Drivers and travellers can do it too; protesters and security forces in a standoff cannot.
+
+The start page also has an It girl. She plays in the open city, but with a day of her own (`public/girl-rules.js` for the words and places, `public/girl-day.js` for the scenes): hold a pose at Pilates, order a matcha, then gossip with two friends at a table in Saifi Village. Her looks are in `public/girl.js`, and her make-up and clothes are painted in the shader of `public/people.js` (suit 5). She is invented, and so are the studio and the matcha bar. Her bag carries no brand. Her visits save no money or standing, so they never touch your own game.
 `city-rules.js` has the rules and the jobs, `city.js` runs them, and `atlas.js` is the map.
 
 ## Sharing

@@ -4,6 +4,15 @@ import { clamp } from './play.js';
 
 export const LENGTH = 120, GAP = 15, MATCH = 300, END = LENGTH - GAP; // END: the front reaches the forces' last cordon
 
+/** What each side shouts: recordings in assets/sound. Add a file here and it joins the others. */
+export const LINES = { protest: ['protest-1.mp3'], forces: [] }, voice = (file) => `assets/sound/${file}`;
+/** The army's anthem behind the security forces: soft for their first 20 seconds, then fainter, and only near their armour. `t` is seconds since the mission began, `d` metres to the closest vehicle. */
+export const ANTHEM = voice('army-anthem.mp3'), anthem = (t, d) => Math.max(0.4 * clamp((26 - t) / 6, 0, 1), 0.25 * clamp((28 - d) / 20, 0, 1));
+/** How loud a shout is from `d` metres: full up to 4, gone at EARSHOT. The two lines stand 15 apart, so nobody hears the other side from their own. */
+export const EARSHOT = 12, loudness = (d) => clamp((EARSHOT - d) / (EARSHOT - 4), 0, 1);
+/** Who shouts next: one of the few closest to the player who are still on their feet and holding, so it can be heard and seen. */
+export const shouter = (agents, side, me, roll = Math.random()) => { const d = (a) => Math.hypot(a.x - me.x, a.z - me.z), near = agents.filter((a) => a.side === side && !a.out && !a.down && d(a) < EARSHOT).sort((a, b) => d(a) - d(b)).slice(0, 7); return near[Math.floor(roll * near.length)] || null; };
+
 /** A long, straight, wide stretch of road near the middle of the map: { x, z, h, half } with h pointing at the forces' end. */
 export function chooseStreet(world, road, reach = LENGTH / 2 + 22) {
   let best = null;

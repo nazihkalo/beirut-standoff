@@ -38,3 +38,21 @@ test('after the result the player can stay, and only then', async () => {
   assert.equal(s.carryOn(), false, 'not while the match is on'); s.hurt(0.1); assert.equal(s.nerve, 0.9);
   s.over = 'protest'; s.hurt(0.1); assert.equal(s.nerve, 0.9, 'nothing hurts behind the end screen'); assert.equal(s.carryOn(), true); s.hurt(0.1); assert.ok(s.nerve < 0.81); s.mark('build'); assert.deepEqual(s.tally, {}, 'the goals are closed');
 });
+test('every line of speech has its recording, and the shouter is someone near who is still standing', async () => {
+  const { LINES, voice, shouter, loudness } = await import('../public/standoff-rules.js'), { access } = await import('node:fs/promises');
+  assert.ok(LINES.protest.length); for (const f of Object.values(LINES).flat()) await access(new URL('../public/' + voice(f), import.meta.url));
+  const at = (x, o) => ({ side: 'protest', x, z: 0, out: 0, down: null, ...o }), me = { x: 0, z: 0 }, near = at(5), crowd = [at(1, { down: {} }), at(2, { out: 1 }), at(3, { side: 'forces' }), at(80), near];
+  for (const roll of [0, 0.5, 0.999]) assert.equal(shouter(crowd, 'protest', me, roll), near); assert.equal(shouter([at(80)], 'protest', me), null);
+  assert.equal(shouter([at(GAP)], 'protest', me), null, 'the other line is out of earshot'); assert.equal(loudness(3), 1); assert.ok(loudness(8) > 0 && loudness(8) < 1); assert.equal(loudness(GAP), 0);
+  const many = Array.from({ length: 20 }, (_, i) => at(i + 1)); assert.equal(shouter(many, 'protest', me, 0.999).x, 7, 'only the closest few');
+});
+test('a recording that fails to load is tried again, and makes no sound until it is there', async () => {
+  const { Audio } = await import('../public/audio.js'), a = new Audio(), real = globalThis.fetch; let n = 0; assert.equal(a.say('x.mp3'), 0, 'silent before sound starts');
+  try { globalThis.fetch = async () => { n++; return n === 1 ? { ok: false, status: 503 } : { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }; }; a.ctx = { decodeAudioData: async () => ({ duration: 2 }) };
+    a.load(['x.mp3']); a.load(['x.mp3']); assert.equal(n, 1); await new Promise((r) => setTimeout(r, 5)); assert.equal(a.say('x.mp3'), 0); await new Promise((r) => setTimeout(r, 5)); assert.equal(n, 2); assert.equal(a.clips.get('x.mp3').duration, 2);
+  } finally { globalThis.fetch = real; }
+});
+test('the anthem is soft at the start, fainter near the armour later, and silent far away', async () => {
+  const { anthem, ANTHEM } = await import('../public/standoff-rules.js'), { access } = await import('node:fs/promises'); await access(new URL('../public/' + ANTHEM, import.meta.url));
+  assert.equal(anthem(5, 99), 0.4); assert.equal(anthem(60, 5), 0.25); assert.equal(anthem(60, 40), 0); assert.ok(anthem(60, 18) > 0 && anthem(60, 18) < 0.25); assert.ok(anthem(23, 99) < 0.4);
+});

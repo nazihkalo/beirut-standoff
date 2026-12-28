@@ -15,7 +15,9 @@ import { count, startStats, matchLog } from './stats.js';
 import { City } from './city.js';
 import { Atlas } from './atlas.js';
 import { makeShare, readDare } from './share.js';
-import { live, clock, crowdText, scoreText, BOARDS, TOP } from './today.js';
+import { live, clock, crowdText, scoreText, warText, BOARDS, TOP } from './today.js';
+import { count as countWar } from './war.js';
+import { FACTIONS } from './city-rules.js';
 
 const $ = (id) => document.getElementById(id);
 const match = matchLog(); let played = 0;
@@ -24,13 +26,19 @@ const score = (g) => { const s = g.standoff, list = GOALS[s.side]; return { seco
 const quit = (leaving) => { if (game?.standoff?.side && GOALS[game.standoff.side]) match.quit(score(game), leaving); };
 /** How many people are here, and the score everyone shares. Only the online version has them. */
 let mine = false, best = null, time = null, shown = 'protest'; // time: the player's last win before the clock ran out, { r, ms, rank }
+let war = null, ahead = 0; // the shared war for the corners, and how far the server's clock is ahead of ours
+const warNow = () => war && countWar(war, Date.now() + ahead);
+function drawWar(no) {
+  const o = war.o; $('s-flags').replaceChildren(...Array.from({ length: 8 }, (_, i) => o['t' + i]).sort((a, b) => (a || 'z').localeCompare(b || 'z')).map((f) => { const u = document.createElement('u'); if (f) u.style.setProperty('--c', FACTIONS[f].colour); return u; }));
+  $('s-lead').textContent = warText(o); $('s-war').classList.remove('wait'); game?.city?.sync(war, no); if (game?.city?.begun && !game.paused) game.city.prize(war.won); if (!$('atlas').hidden) atlas.drawWar();
+}
 const crowd = $('today').dataset.live === undefined ? null : live((d) => {
-  if (d?.b) { best = d.b; drawBoard(); drawTop(); } if (d?.run && time) { Object.assign(time, d.run); drawTime(); } if (d?.signed) signed(d.signed);
+  if (d?.now) ahead = d.now - Date.now(); if (d?.w) { war = d.w; drawWar(d.no); } if (d?.b) { best = d.b; drawBoard(); drawTop(); } if (d?.run && time) { Object.assign(time, d.run); drawTime(); } if (d?.signed) signed(d.signed);
   if (d?.mine) mine = true; const c = d && crowdText(d); $('today').classList.toggle('on', !!d); show('t-here', !!c); show('v-today', !!d && mine); if (!d) return; const s = scoreText(d.d);
   if (c) $('t-here').textContent = c.here; $('t-doing').textContent = c?.doing ? `Right now: ${c.doing}.` : '';
   $('t-who').textContent = s.who; $('t-from').textContent = s.from; $('today').style.setProperty('--at', s.at + '%'); $('v-today').textContent = `Your mission counts. ${s.who}.`;
 });
-if (crowd) $('today').hidden = $('top').hidden = $('v-board').hidden = false; // its space is kept from the start, so the buttons do not move under a thumb
+if (crowd) $('s-war').classList.add('wait'); if (crowd) $('s-war').hidden = $('today').hidden = $('top').hidden = $('v-board').hidden = false; // its space is kept from the start, so the buttons do not move under a thumb
 const audio = new Audio();
 let game = null, talk = null, missionNo = 0, loadNo = 0;
 const keep = { get(k, d) { try { return JSON.parse(localStorage.getItem('turf:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('turf:' + k, JSON.stringify(v)); } catch {} } };
@@ -84,14 +92,14 @@ async function load(standoff = null) { // the side to play, or nothing for a dri
     const g = new Game(canvas, stage, world, p.country, ui, audio, settings), place = `found:${(+p.lat).toFixed(3)},${(+p.lon).toFixed(3)}`; game = window.game = g; window.advance = advance; if (settings.quality !== 'auto') g.setQuality(settings.quality);
     g.found = new Set(keep.get(place, [])); g.onFound = () => keep.set(place, [...g.found]); const first = g.cars[0].color; g.restore(standoff ? null : keep.get(place + ':money', null)); let saved = ''; g.persist = () => { if (standoff) return; const now = JSON.stringify(g.save()); if (now !== saved) { saved = now; keep.set(place + ':money', g.save()); } if (g.city) keep.set(place + ':city', g.city.save()); }; const t = setInterval(() => (g.dead ? clearInterval(t) : g.persist()), 1500);
     if (standoff) { loading(0.88, 'Filling the street'); await paint(); g.standoff = new Standoff(g); if (!g.standoff.at) throw new Error('No street here is wide enough for the standoff.'); g.standoff.done = (won) => { const sc = score(g), ms = Math.round(sc.seconds * 1000); match.finish(sc, won); time = won && g.standoff.left > 0 ? { r: g.standoff.side, ms } : null; crowd?.finish(won, time?.ms); setTimeout(() => { if (g === game) { const s = g.standoff, list = GOALS[s.side], n = list.filter((q) => (s.tally[q.id] || 0) >= q.need).length; const again = `You finished ${n} of ${list.length} goals. Stay as long as you like.`; if (s.side === 'landed') return sides(won ? 'Welcome home' : 'Still at the airport', `${won ? 'You are out, and so is your suitcase. Lunch is getting cold.' : 'Five minutes, and your cousin had to move the car.'} ${again}`); if (s.side === 'flight') return sides(won ? 'You made it' : 'You missed your flight', `${won ? 'You are at the airport on time. The flight is delayed, of course.' : 'The gate has closed. There is another flight tomorrow, inshallah.'} ${again}`); if (s.side === 'driver') return sides(won ? 'You made it' : 'Still stuck', `${won ? p.id === 'airport' ? 'You are through, and only a little late. The plane is even later.' : 'You are through. The bakery closed ten minutes ago.' : 'Five minutes, and you can still see where you started.'} ${again}`); sides(won ? 'Mission complete' : 'Mission failed', `${s.over === 'protest' ? 'The protesters hold the street.' : 'The security forces have reopened the road.'} ${again}`); } }, 1800); }; }
-    else { loading(0.88, 'Filling the streets'); await paint(); g.city = new City(g, keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, changed: () => g.persist() }); }
+    else { loading(0.88, 'Filling the streets'); await paint(); g.city = new City(g, keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, raised: (c, f) => crowd?.flag(c, f), war: warNow, changed: () => g.persist() }); if (war) g.city.sync(war); }
     loading(0.92, 'Polishing the light'); await paint(); try { await g.view.warm?.(); } catch (e) { console.warn('warm-up skipped:', e.message); }
     show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; const chosenSpot = standoff ? null : new Promise((go) => atlas.ask((p) => { g.city.arrive(p); go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
     status(''); count('game_loaded', { ...what, seconds: Math.round((performance.now() - from) / 100) / 10 });
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
     crowd?.enter('drive'); window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
     ui.toast((home === first ? 'Your ride is the orange one' : 'Your car is parked nearby') + '. Press N for the map' + (shopNote ? `. ${shopNote}` : ''));
-    hintSound(5); if (!g.city.faction) ui.moment('begin', 'Beirut is open', 'Go anywhere, take anything', 'Three sides want you. The coloured dots on the map show where', 6500);
+    hintSound(5); if (!g.city.faction) ui.moment('begin', 'Beirut is open', 'Go anywhere, take anything', 'Three sides want you. The coloured dots on the map show where', 6500); g.city.prize(warNow()?.won);
   } catch (err) { if (id === loadNo) { loadingDone(true); status(err.message, true); count('load_failed', { ...what, reason: String(err.message).slice(0, 160) }); } }
   if (id === loadNo) busy(false);
 }

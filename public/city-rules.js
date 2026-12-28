@@ -15,7 +15,7 @@ export const fresh = () => ({ faction: null, standing: { protest: 0, forces: 0, 
 export function tidy(d) {
   const s = fresh(); if (!d || typeof d !== 'object') return s; if (SIDES.includes(d.faction)) s.faction = d.faction;
   for (const f of SIDES) if (Number.isFinite(d.standing?.[f])) s.standing[f] = clamp(d.standing[f], -100, 100);
-  for (const [k, v] of Object.entries(d.turf || {})) if (SIDES.includes(v)) s.turf[k] = v; for (const [k, v] of Object.entries(d.done || {})) if (v > 0) s.done[k] = v | 0; if (Array.isArray(d.at) && d.at.length === 2 && d.at.every((n) => Number.isFinite(n) && Math.abs(n) < 560)) s.at = [...d.at]; return s;
+  for (const [k, v] of Object.entries(d.turf || {})) if (SIDES.includes(v)) s.turf[k] = v; for (const [k, v] of Object.entries(d.done || {})) if (v > 0) s.done[k] = v | 0; if (Array.isArray(d.at) && d.at.length === 2 && d.at.every((n) => Number.isFinite(n) && Math.abs(n) < 560)) s.at = [...d.at]; if (typeof d.paid === 'string') s.paid = d.paid.slice(0, 10); return s;
 }
 export const rank = (n) => (n >= 60 ? 2 : n >= 25 ? 1 : 0);
 const shift = (s, f, n) => { s.standing[f] = clamp(s.standing[f] + n, -100, 100); };

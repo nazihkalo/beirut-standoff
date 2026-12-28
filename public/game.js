@@ -1,7 +1,8 @@
 // The simulation: player, cars, traffic, pedestrians, police and missions.
 import * as THREE from 'three';
 import { heightAt } from './ground.js';
-import { nearestNode, route, onRoad, inRing, buildGraph, WORLD_R } from './world.js';
+import { nearestNode, nodesNear, route, onRoad, inRing, buildGraph, WORLD_R } from './world.js';
+import { addRoads } from './wide/graph.js';
 import { buildScenery, textSprite, paintMap } from './scenery.js';
 import { View, BEST } from './render.js';
 import { buildStorefronts } from './storefronts.js';
@@ -21,7 +22,7 @@ const YELPS = ['Hey!', 'Watch it!', 'Whoa!', 'My coffee!', 'Not again!'], TAKEN 
 export class Game {
   /** The city and its view, made before the game itself. */
   static async stage(canvas, world, rest) {
-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1400), view = new View(canvas, scene, camera, world);
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, world.wide ? 0.15 : 0.1, world.wide ? 7000 : 1400), view = new View(canvas, scene, camera, world);
     sendWaiting(view.renderer); await rest(); const step = () => settle(view.renderer, scene, rest); await buildScenery(scene, world, step);
     buildStorefronts(scene, world.fronts || []); await step(); return { scene, camera, view };
   }
@@ -56,7 +57,7 @@ export class Game {
       const k = best.d > 3 ? 1.5 / best.d : 0; this.homeAt = { x: best.x, z: best.z }; this.homeSign.position.set(best.x + (s.x - best.x) * k, 4.4, best.z + (s.z - best.z) * k); this.scene.add(this.homeSign);
     }
     this.beacon = makeBeacon(); this.beacon.visible = false; this.scene.add(this.beacon);
-    this.scene.add(makeRoadworks(world.roads, WORLD_R + 1, (x, z) => this.y(x, z))); this.leaving = []; this.screens = new Screens(); this.placeGarage();
+    if (!world.wide) this.scene.add(makeRoadworks(world.roads, WORLD_R + 1, (x, z) => this.y(x, z))); this.leaving = []; this.screens = new Screens(); this.placeGarage();
     this.resize(); this.bind();
   }
 
@@ -89,10 +90,17 @@ export class Game {
     if (b(9) > 0.5 && !p.start) this.ui.pause?.(true); p.start = b(9) > 0.5;
   }
   axis() { const c = (v) => clamp(v, -1, 1); return [c(this.down('KeyD', 'ArrowRight') - this.down('KeyA', 'ArrowLeft') + this.pad.x + this.touch.x), c(this.down('KeyW', 'ArrowUp') - this.down('KeyS', 'ArrowDown') + (this.car ? this.pad.gas : this.pad.z) + this.touch.z)]; }
-  /** Ground height. The world may be flat. */
-  y(x, z) { return (this.world.heightAt || heightAt)(x, z) || 0; }
+  /** Ground height. The world may be flat. `from` is the height something is at now: on a bridge, or on the street under it. */
+  y(x, z, from) { const w = this.world.wide; return (w ? w.y(x, z, from) : (this.world.heightAt || heightAt)(x, z)) || 0; }
+  /** A square of the wide city arrived or left: people may walk its streets, or no longer. */
+  tileIn(t) {
+    const W = this.world.wide, seen = this.walked ||= new Set(), roads = t.roads.filter((r) => !seen.has(r.id)); for (const r of roads) { seen.add(r.id); if (!W.coreRoads.has(r.id)) this.road.add(r); }
+    const from = this.pg.edges.length, fresh = addRoads(this.pg, roads.map((r) => ({ ...r, drivable: true, cut: null })), W.coreRoads, this.world.walls); for (const i of fresh) if (this.pg.nodes[i].adj.length) this.pg.main.push(i);
+    this.crowd.widen(this.pg.edges.slice(from), t); t.lawns = t.areas.filter((a) => /^(grass|wood|dirt|sand)$/.test(a.kind)); this.lawns.push(...t.lawns);
+  }
+  tileOut(t) { this.crowd.narrow(t); if (t.lawns) this.lawns = this.lawns.filter((a) => !t.lawns.includes(a)); }
   /** Ground height under a walker, eased so a kerb is a step and not a jolt. */
-  footY(o, dt) { const y = this.y(o.x, o.z); return o.gy = o.gy === undefined || Math.abs(y - o.gy) > 0.6 ? y : damp(o.gy, y, 16, dt); }
+  footY(o, dt) { const y = this.y(o.x, o.z, o.gy); return o.gy = o.gy === undefined || Math.abs(y - o.gy) > 0.6 ? y : damp(o.gy, y, 16, dt); }
   press(code) {
     if (this.arrest || this.standoff?.press(code) || this.city?.press(code)) return;
     const f = { KeyE: 'useCar', KeyT: 'toggleAuto', KeyH: 'horn', KeyM: 'toggleSound', KeyF: 'photo', KeyQ: 'toggleRadio', KeyR: this.run?.state === 'failed' ? 'retry' : 'backOnRoad', Space: 'jump', Digit1: 'buy1', Digit2: 'buy2' }[code]; if (f) this[f]();
@@ -107,7 +115,7 @@ export class Game {
   backOnRoad() { if (this.me.state !== 'car') return; if (Math.abs(this.car.f) > 3) return this.ui.toast('Slow down first'); this.blink(() => { if (this.car && this.toRoad(this.car, this.targetNode)) { this.reroute(true); this.ui.toast('Back on the road'); } }); }
   /** Fade to black, do something the player should not see, fade back. */
   blink(fn) { if (!this.dark) this.dark = { t: 0, fn }; }
-  stepBlink(dt) { const d = this.dark; if (!d) return; d.t += dt; if (d.t > 0.35 && d.fn) { d.fn(); d.fn = null; } this.screens.fade(d.t < 0.35 ? d.t / 0.35 : clamp(1 - (d.t - 0.5) / 0.4, 0, 1)); if (d.t > 0.9) { this.dark = null; this.screens.fade(0); } }
+  stepBlink(dt) { const d = this.dark; if (!d) return; d.t += dt; if (d.t > 0.35 && d.fn) { d.fn(); d.fn = null; } if (d.t > 0.45 && this.world.wide && !this.world.wide.ready(this.me.x, this.me.z, 120)) d.t = 0.45; /* stay dark until the new place stands */ this.screens.fade(d.t < 0.35 ? d.t / 0.35 : clamp(1 - (d.t - 0.5) / 0.4, 0, 1)); if (d.t > 0.9) { this.dark = null; this.screens.fade(0); } }
 
   // ---------- garage: somewhere to spend the money ----------
   placeGarage() {
@@ -159,8 +167,8 @@ export class Game {
   }
   /** Each wheel finds its own ground, so a car climbs a kerb one corner at a time. Springs smooth the step. */
   placeCar(c, dt = 0) {
-    const fx = Math.sin(c.h), fz = Math.cos(c.h), at = (l, a) => this.y(c.x + fz * l + fx * a, c.z - fx * l + fz * a), r = c.m.root; let y, tilt = 0, roll = 0;
-    if (this.me && !this.near(c, 90)) y = this.y(c.x, c.z);
+    const fx = Math.sin(c.h), fz = Math.cos(c.h), at = (l, a) => this.y(c.x + fz * l + fx * a, c.z - fx * l + fz * a, c.gy), r = c.m.root; let y, tilt = 0, roll = 0;
+    if (this.me && !this.near(c, 90)) y = this.y(c.x, c.z, c.gy);
     else { const a = at(0.8, 1.3), b = at(-0.8, 1.3), p = at(0.8, -1.3), q = at(-0.8, -1.3); y = (a + b + p + q) / 4; tilt = (p + q - a - b) / 5.2; roll = (a + p - b - q) / 3.2; }
     if (!dt || c.gy === undefined || Math.abs(y - c.gy) > 0.6) { c.gy = y; c.tilt = tilt; c.roll = roll; } else { c.gy = damp(c.gy, y, 18, dt); c.tilt = damp(c.tilt, tilt, 14, dt); c.roll = damp(c.roll, roll, 14, dt); }
     r.rotation.order = 'YXZ'; r.position.set(c.x, c.gy, c.z); r.rotation.set(c.tilt, c.h, c.roll);
@@ -193,7 +201,8 @@ export class Game {
       const vn = c.vx * r.hit[0] + c.vz * r.hit[1];
       if (vn < 0) { c.vx -= r.hit[0] * vn * 1.25; c.vz -= r.hit[1] * vn * 1.25; c.vx *= 0.985; c.vz *= 0.985; bump = Math.max(bump, -vn); }
     }
-    const d = Math.hypot(c.x, c.z), EDGE = WORLD_R - 3; // the last 25 m slow you down gently, up to the roadworks
+    const wide = this.world.wide; if (wide) { if (wide.closed(c.x, c.z)) { if (c.ox !== undefined) { c.x = c.ox; c.z = c.oz; } c.vx *= -0.2; c.vz *= -0.2; if (c === this.car && this.t > (this.edgeT || 0)) { this.edgeT = this.t + 8; this.ui.toast(wide.terrain.inside(c.x, c.z, 60) ? 'The Mediterranean starts here' : 'Beirut ends here, for now'); } } else { c.ox = c.x; c.oz = c.z; } }
+    const d = wide ? 0 : Math.hypot(c.x, c.z), EDGE = WORLD_R - 3; // the last 25 m slow you down gently, up to the roadworks
     if (d > EDGE - 25) {
       const ox = c.x / d, oz = c.z / d, out = c.vx * ox + c.vz * oz, max = 1.2 * Math.sqrt(Math.max(0, EDGE - d) * 9); if (out > max) { const cut = out - max; c.vx -= ox * cut; c.vz -= oz * cut; }
       if (d > EDGE) { c.x = ox * EDGE; c.z = oz * EDGE; }
@@ -201,7 +210,7 @@ export class Game {
     }
     c.f = c.vx * Math.sin(c.h) + c.vz * Math.cos(c.h); c.lat = slip * 1.5 + c.steer * f * 0.45; c.acc = (f - f0) / dt; c.brake = braking || !!hand;
     c.slip = Math.abs(slip);
-    const gy = this.y(c.x, c.z), fwx = Math.sin(c.h), fwz = Math.cos(c.h);
+    const gy = c.gy ?? this.y(c.x, c.z), fwx = Math.sin(c.h), fwz = Math.cos(c.h);
     if (bump > 2.5 && this.near(c, 70)) { const x = c.x + fwx * 1.9 * Math.sign(f0 || 1), z = c.z + fwz * 1.9 * Math.sign(f0 || 1); this.fx.sparks(x, gy, z, Math.min(26, bump * 2.2), c.vx, c.vz); if (bump > 5) this.fx.dust(x, gy, z, 5); if (c === this.car) this.crash(bump); }
     // Tyre smoke and rubber on the road
     const sliding = this.near(c, 80) && (Math.abs(slip) > 3.6 || (hand && Math.abs(f) > 7 && c.mode !== 'parked')), rear = (slim ? [0] : [1, -1]).map((k) => ({ x: c.x - fwx * (slim ? 0.62 : 1.3) + fwz * 0.78 * k, z: c.z - fwz * (slim ? 0.62 : 1.3) - fwx * 0.78 * k }));
@@ -245,7 +254,7 @@ export class Game {
 
   /** Lift a wedged car back onto the nearest free stretch of road, facing where it wants to go. */
   toRoad(c, goal) {
-    const near = this.g.main.map((i) => ({ i, d: Math.hypot(this.g.nodes[i].x - c.x, this.g.nodes[i].z - c.z) })).sort((a, b) => a.d - b.d).slice(0, 25);
+    const near = (this.world.wide ? nodesNear(this.g, c.x, c.z, 250) : this.g.main).map((i) => ({ i, d: Math.hypot(this.g.nodes[i].x - c.x, this.g.nodes[i].z - c.z) })).sort((a, b) => a.d - b.d).slice(0, 25);
     for (const { i } of near) {
       const n = this.g.nodes[i]; if (this.world.walls.resolve(n.x, n.z, 1.7).hit || this.cars.some((o) => o !== c && Math.hypot(o.x - n.x, o.z - n.z) < 6)) continue;
       const next = c === this.car && this.flow?.car && goal === this.targetNode ? this.flow.next[i] : -1, r = goal && next < 0 && route(this.g, i, nearestNode(this.g, goal.x, goal.z)), q = this.g.nodes[next >= 0 ? next : r?.path?.[1] ?? n.adj[0].to]; Object.assign(c, { x: n.x, z: n.z, h: Math.atan2(q.x - n.x, q.z - n.z), vx: 0, vz: 0, f: 0, stuck: 0, held: 0, swerve: 0, rubber: null, gx: undefined, still0: 0 }); return true;
@@ -261,7 +270,7 @@ export class Game {
   hop(adj) { return adj.filter((a) => a.fwd || !a.e.road.oneway); }
   spawnTraffic(car, close = false) {
     for (let k = 0; k < 60; k++) {
-      const e = pick(this.g.edges); if (!e || e.road.kind === 'service' || e.len < 6) continue;
+      const e = pick(this.g.local || this.g.edges); if (!e || e.road.kind === 'service' || e.len < 6) continue;
       const a = this.g.nodes[e.a], b = this.g.nodes[e.b], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, p = this.me || this.cars[0], d = Math.hypot(x - p.x, z - p.z);
       if (d < (close && this.yaw !== undefined && this.onScreen({ x, z }) ? 130 : 50) || (close && k < 50 && d > 160) || this.cars.some((c) => c !== car && Math.hypot(c.x - x, c.z - z) < 14)) continue;
       const h = Math.atan2(b.x - a.x, b.z - a.z), c = car || this.addCar(x, z, h, pick(CAR_COLORS), 'traffic'); this.locks.free(c);
@@ -408,7 +417,7 @@ export class Game {
     if (!p.stay) { const w = this.world.walls.resolve(p.x, p.z, 0.35); p.x = w.x; p.z = w.z; }
     p.vy -= 14 * dt; p.y = Math.max(0, p.y + p.vy * dt); if (!p.y) p.vy = 0;
     const away = Math.hypot(p.x - this.me.x, p.z - this.me.z);
-    if (!p.stay && (Math.hypot(p.x, p.z) > WORLD_R + 20 || p.lost || (away > 95 && p.fear <= 0 && !this.onScreen(p))) && (p.retry = (p.retry || 0) - dt) < 0) { p.retry = 0.4; if (p.lost || away > 95) return this.spawnPed(p, null, true); }
+    if (!p.stay && ((!this.world.wide && Math.hypot(p.x, p.z) > WORLD_R + 20) || p.lost || (away > 95 && p.fear <= 0 && !this.onScreen(p))) && (p.retry = (p.retry || 0) - dt) < 0) { p.retry = 0.4; if (p.lost || away > 95) return this.spawnPed(p, null, true); }
     p.moved = damp(p.moved || 0, p.y > 0.05 ? p.speed : Math.min(p.speed + 0.3, Math.hypot(p.x - x0, p.z - z0) / dt), 12, dt);
     p.root.visible = !p.lost && away < 150; p.root.position.set(p.x, this.footY(p, dt) + p.y + (p.stay?.lift || 0), p.z); p.root.rotation.y = p.h;
     if (away < 100) animatePerson(p, dt, { speed: p.moved, mode: p.y > 0.05 ? 'jump' : p.fear > 0 ? 'panic' : p.stay ? p.stay.mode : 'move' });
@@ -495,7 +504,8 @@ export class Game {
         }
       }
       me.x = w.x; me.z = w.z;
-      const d = Math.hypot(me.x, me.z); if (d > WORLD_R - 1) { me.x *= (WORLD_R - 1) / d; me.z *= (WORLD_R - 1) / d; if (this.t > (this.edgeT || 0)) { this.edgeT = this.t + 8; this.ui.toast('Closed for works. The neighbourhood is the other way'); } }
+      const wide = this.world.wide, d = wide ? 0 : Math.hypot(me.x, me.z); if (wide?.closed(me.x, me.z)) { me.x = ox; me.z = oz; }
+      if (d > WORLD_R - 1) { me.x *= (WORLD_R - 1) / d; me.z *= (WORLD_R - 1) / d; if (this.t > (this.edgeT || 0)) { this.edgeT = this.t + 8; this.ui.toast('Closed for works. The neighbourhood is the other way'); } }
       me.vy -= 14 * dt; me.y = Math.max(0, me.y + me.vy * dt); if (!me.y) { if (me.vy < -3) this.audio.step(this.surface(me.x, me.z), true); me.vy = 0; } else mode = 'jump';
       if (me.speed > 0.5 && Math.hypot(me.x - ox, me.z - oz) < me.speed * dt * 0.3) me.speed = Math.max(me.speed * Math.exp(-6 * dt), 0.4); // no running on the spot against a wall
     } else if (me.state === 'entering') { // walk to the door, pull it open, swing in, shut it
@@ -620,7 +630,7 @@ export class Game {
       else if (!car && me.speed > 1 && !this.down('KeyS', 'ArrowDown')) this.yaw += wrap(me.h - this.yaw) * (1 - Math.exp(-1.1 * dt));
       this.pitch = damp(this.pitch, car ? 0.24 : 0.2, 1.5, dt);
     }
-    const sp = car ? Math.abs(car.f) : 0, y0 = this.y(me.x, me.z); this.groundY = this.groundY === undefined ? y0 : damp(this.groundY, y0, 9, dt);
+    const sp = car ? Math.abs(car.f) : 0, y0 = car ? car.gy : this.y(me.x, me.z, me.gy); this.groundY = this.groundY === undefined ? y0 : damp(this.groundY, y0, 9, dt);
     // The point we orbit trails the player slightly, which gives cars weight. A jump in position (new game, tests) snaps it.
     const f = this.focus ||= { x: me.x, z: me.z }; if (Math.hypot(f.x - me.x, f.z - me.z) > 6) Object.assign(f, { x: me.x, z: me.z }); const fk = car ? 16 : 20; f.x = damp(f.x, me.x, fk, dt); f.z = damp(f.z, me.z, fk, dt);
     this.side = damp(this.side ?? 0, car ? 0 : 0.5, 5, dt); const tall = this.camera.aspect < 0.8; /* a phone held upright sees little to the sides, so the camera stands further back */ this.reach = damp(this.reach ?? 4, (car ? 6.4 + (car.m.back || 0) + sp * 0.06 : 4.1 + Math.max(0, me.speed - 5) * 0.14) * (tall ? (car ? 1.6 : 1.2) : 1), 3, dt); this.tall = damp(this.tall ?? 1.6, car ? car.m.tall || 1.45 : 1.62, 5, dt);
@@ -637,7 +647,7 @@ export class Game {
     if (dodge) { const cx = sx + dx * D, cz = sz + dz * D; if (W.cast(cx, cz, cx + dz * dodge * 1.3, cz - dx * dodge * 1.3, LOW, true) < 1) dodge = 0; } this.dodgeX = damp(this.dodgeX || 0, dodge, dodge ? 7 : 3, dt); const lx = dz * this.dodgeX, lz = -dx * this.dodgeX;
     this.shake = Math.max(0, this.shake - dt * 1.1); const j = this.shake ** 1.5 * 0.5 + Math.max(0, sp - 14) * 0.0011, T = this.t, n = (a) => Math.sin(T * 31 + a) * 0.6 + Math.sin(T * 53.7 + a * 2.3) * 0.4;
     const bob = car ? 0 : Math.sin((me.stride || 0) * 3.3) * 0.012 * Math.min(1, me.speed / 6);
-    this.camera.position.set(sx + dx * D + lx + n(1) * j, Math.max(this.y(sx + dx * D, sz + dz * D) + 0.3, ty + rise) + n(2) * j + bob, sz + dz * D + lz + n(3) * j);
+    this.camera.position.set(sx + dx * D + lx + n(1) * j, Math.max(this.y(sx + dx * D, sz + dz * D, this.groundY) + 0.3, ty + rise) + n(2) * j + bob, sz + dz * D + lz + n(3) * j);
     const ahead = 3; this.camera.lookAt(sx - dx * ahead + n(4) * j * 0.6, ty + (car ? 0.15 : 0.02) - Math.sin(this.pitch) * ahead * 0.55, sz - dz * ahead); if (car) this.camera.rotateZ(this.lean = damp(this.lean || 0, clamp(car.steer * sp * 0.0011, -0.03, 0.03), 4, dt));
     if (this.arrest) { // cut to the patrol car, from the player's side
       const a = this.arrest, k = a.cop, bx = me.x - k.x, bz = me.z - k.z, L = Math.hypot(bx, bz) || 1, px = -bz / L, pz = bx / L, y = this.y(k.x, k.z), s = [1, -1].map((q) => { const x = k.x + bx / L * 3.4 + px * 5.2 * q, z = k.z + bz / L * 3.4 + pz * 5.2 * q, t = W.cast(k.x, k.z, x, z, LOW, true); return { t, x: k.x + (x - k.x) * Math.min(1, t * 0.9), z: k.z + (z - k.z) * Math.min(1, t * 0.9) }; }).sort((p, q) => q.t - p.t)[0], spot = a.spot ||= s;
@@ -645,7 +655,7 @@ export class Game {
     }
     me.root.visible = !!car || D > 0.75;
     const fov = (car ? 58 : 57) + (car ? Math.min(19, sp * 0.62) : Math.max(0, me.speed - 5) * 1.3); if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = damp(this.camera.fov, fov, 3.5, dt); this.camera.updateProjectionMatrix(); }
-    const q = 4; this.view.follow(Math.round((me.x + Math.sin(this.yaw) * 35) / q) * q, Math.round((me.z + Math.cos(this.yaw) * 35) / q) * q);
+    const q = 4; this.view.follow(Math.round((me.x + Math.sin(this.yaw) * 35) / q) * q, Math.round((me.z + Math.cos(this.yaw) * 35) / q) * q, this.groundY);
   }
 
   step(dt) {
@@ -662,7 +672,7 @@ export class Game {
     if (this.me.state === 'foot') this.guard(this.me);
     for (const c of this.cars) { this.placeCar(c, dt); c.m.root.visible = c === this.car || this.near(c, 320); if (c.m.animate) c.m.animate(dt, c); else if (c.m.root.visible) animateCar(c.m, dt, { speed: c.f, steer: c.steer, lateral: c.lat, accel: c.acc, brake: c.brake, open: c.door, t: this.t }); }
     for (const p of [...this.peds]) this.stepPed(p, dt);
-    this.crowd.step(dt);
+    this.crowd.step(dt); this.world.wide?.step(dt, this);
     this.stepArrest(dt); this.stepBlink(dt); this.stepGarage(); this.screens.bust(this.arrest ? 0 : this.bust / 3);
     if (!this.standoff) { this.stepMission(dt); this.city?.step(dt); this.stepFinds(); } this.stepCamera(dt); this.stepEffects(dt);
     for (const c of this.cards) if (c.m.visible) { c.m.card.rotation.y = this.t * 1.4; c.m.card.position.y = 1 + Math.sin(this.t * 2) * 0.08; }
@@ -671,13 +681,13 @@ export class Game {
     if (this.audio.ctx && this.t > (this.nextEar || 0)) { this.nextEar = this.t + 0.06; const near = this.cars.filter((k) => k !== c && k.mode !== 'parked').map((k) => ({ key: k, x: k.x, z: k.z, speed: Math.abs(k.f), siren: k.cop && this.cops.includes(k), d: Math.hypot(k.x - this.me.x, k.z - this.me.z) - (this.cops.includes(k) ? 60 : 0) })).filter((k) => k.d < 70).sort((a, b) => a.d - b.d).slice(0, 5); this.audio.world(this.camera.position, this.yaw, near, !!c); }
   }
   /** The road we are on, as { name, latin }. */
-  street() { let bd = 400, out = null; for (const r of this.world.roads) if (r.name && r.drivable) for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], dx = bx - ax, dz = bz - az, u = clamp(((this.me.x - ax) * dx + (this.me.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = (this.me.x - ax - dx * u) ** 2 + (this.me.z - az - dz * u) ** 2; if (d < bd) { bd = d; out = r; } } return out; }
+  street() { let bd = 400, out = null; for (const r of this.world.wide?.near || this.world.roads) if (r.name && r.drivable) for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], dx = bx - ax, dz = bz - az, u = clamp(((this.me.x - ax) * dx + (this.me.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = (this.me.x - ax - dx * u) ** 2 + (this.me.z - az - dz * u) ** 2; if (d < bd) { bd = d; out = r; } } return out; }
   resize() { const w = innerWidth, h = innerHeight; this.view.resize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   render() { this.view.render(1 / 60); }
   /** 'auto' lets the view step down by itself when frames are slow; the rest pin a level (0 is the best picture). */
   setQuality(q) { this.settings.quality = q; this.view.autoQuality = q === 'auto'; this.view.setQuality?.({ ultra: 0, auto: BEST, high: BEST, medium: 2, low: 4 }[q] ?? BEST); }
   /** For the camera rig: put the camera anywhere. */
-  freeCamera(x, y, z, tx, ty, tz) { this.camera.position.set(x, y, z); this.camera.lookAt(tx, ty, tz); this.view.follow(tx, tz); }
+  freeCamera(x, y, z, tx, ty, tz) { this.camera.position.set(x, y, z); this.camera.lookAt(tx, ty, tz); this.view.follow(tx, tz, this.y(tx, tz)); }
   start() {
     let last = performance.now();
     const loop = (now) => {
@@ -689,7 +699,7 @@ export class Game {
     requestAnimationFrame(loop);
   }
   dispose() {
-    this.dead = true; this.abort.abort(); this.audio.engine(-1, 0, false); this.screens.dispose();
+    this.dead = true; this.abort.abort(); this.audio.engine(-1, 0, false); this.screens.dispose(); this.world.wide?.dispose();
     this.scene.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } });
     this.view.dispose();
   }

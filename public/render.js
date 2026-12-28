@@ -269,23 +269,23 @@ export class View {
   }
 
   /** (x, z) is what the player looks at. Call after moving the camera. */
-  follow(x, z) { this.focus.set(x, 0, z); }
+  follow(x, z, y = 0) { this.focus.set(x, y, z); }
 
   /** Centres each shadow map in front of the camera, moving in whole texels so that shadow edges do not swim. */
   placeSuns() {
-    const cam = this.camera, e = cam.matrixWorld.elements, L = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / L, fz = -e[10] / L, high = cam.position.y > 14;
+    const cam = this.camera, e = cam.matrixWorld.elements, L = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / L, fz = -e[10] / L, y = this.focus.y, high = cam.position.y > y + 14;
     this.suns.forEach((s, i) => {
       if (i === 1 && !LEVELS[this.level].mid) { // parked far away, so the shader falls through to the coarse map; the light itself stays, or every shader would compile again
         if (s.a !== 1e6) { s.a = s.b = 1e6; s.target.position.set(1e5, 0, 1e5); s.position.copy(s.target.position).addScaledVector(SUN_DIR, 450); s.shadow.needsUpdate = true; } return;
       }
       const c = CASCADES[i], ahead = c.r * 0.66, x = high ? this.focus.x : cam.position.x + fx * ahead, z = high ? this.focus.z : cam.position.z + fz * ahead;
-      const step = 2 * c.r / s.shadow.mapSize.x * (i === 2 ? 64 : i ? 24 : 1), p = (a) => Math.round((x * a.x + z * a.z) / step) * step, a = p(this.ax), b = p(this.ay);
+      const step = 2 * c.r / s.shadow.mapSize.x * (i === 2 ? 64 : i ? 24 : 1), p = (a) => Math.round((x * a.x + y * a.y + z * a.z) / step) * step, a = p(this.ax), b = p(this.ay);
       // Buildings hardly change, so the coarse maps redraw only after some movement or now and then, and never both in one frame.
       const moved = a !== s.a || b !== s.b; if (!moved && (this.frame + i) % c.every) return;
       if (i === 2 && this.suns[1].shadow.needsUpdate && s.a !== undefined && Math.abs(a - s.a) + Math.abs(b - s.b) < 60) return;
       s.a = a; s.b = b; s.target.position.set(0, 0, 0).addScaledVector(this.ax, a).addScaledVector(this.ay, b);
       // Slide along the light so that the target lies on the ground; this does not change the picture, only the depth range.
-      s.target.position.addScaledVector(SUN_DIR, -s.target.position.y / SUN_DIR.y);
+      s.target.position.addScaledVector(SUN_DIR, (y - s.target.position.y) / SUN_DIR.y);
       s.position.copy(s.target.position).addScaledVector(SUN_DIR, 450); s.shadow.needsUpdate = true;
     });
   }
@@ -305,7 +305,7 @@ export class View {
   }
   /** One face every 4th frame, then a soft blend, then rest until the player has moved on. */
   reflect() {
-    const p = this.camera.position; if (!LEVELS[this.level].street || p.y > 14) return;
+    const p = this.camera.position; if (!LEVELS[this.level].street || p.y > this.focus.y + 14) return;
     const far = this.shot ? Math.hypot(p.x - this.shot.x, p.z - this.shot.z) : 1e9, FADE = 12;
     if (far > 60) { this.shot = p.clone(); for (let i = 0; i < 6; i++) this.shootFace(i); this.blendStreet(1); this.shotStep = -1; return; } // first frame, or a jump across town
     if (this.shotStep < 0) { if (far < 7) return; this.shot = p.clone(); this.shotStep = 0; }

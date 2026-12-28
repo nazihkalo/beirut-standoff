@@ -29,7 +29,7 @@ export async function preload(w) {
   await sites;
 }
 
-function materials() {
+export function materials() {
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), ns = (k) => new THREE.Vector2(k, k);
   return {
     stone: std({ map: tex.ashlar, normalMap: tex.ashlar_n, normalScale: ns(0.8), roughness: 0.88 }),

@@ -25,7 +25,7 @@ export function textSprite(text, { bubble = false, dot = '#ffffff' } = {}) {
 }
 
 /** Every module may load images or models before the world is built. */
-export async function preload(w) { await Promise.all([render, landmarks, facades, ground, bigroads, props, actors].map((m) => m.preload?.(w))); }
+export async function preload(w) { await Promise.all([render, landmarks, facades, ground, bigroads, props, actors].map((m) => m.preload?.(w))); await w.wide?.preload(); }
 
 /** What every place needs, fetched while the player still reads the menu. A failure here is quiet: loading a place tries again and reports it. */
 export const early = () => Promise.all([people, ground, props, bigroads].map((m) => m.preload())).catch(() => {});
@@ -38,7 +38,7 @@ export async function buildScenery(scene, w, rest = () => {}) {
   facades.buildFacades(scene, w); await rest();
   props.buildProps(scene, w, g);
   big.plant(scene.userData.props); // masts, hedges and trees share the props' level-of-detail field
-  buildHorizon(scene, w); await rest();
+  if (w.wide) { w.wide.coreHeight = g.heightAt; w.wide.start(scene); } else buildHorizon(scene, w); await rest();
 }
 
 /** Top-down map image used by the minimap. */

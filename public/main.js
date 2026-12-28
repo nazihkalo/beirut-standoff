@@ -13,6 +13,7 @@ import { PLACES } from './places/index.js';
 import { liftBridges } from './places/airport.js';
 import { count, startStats, matchLog } from './stats.js';
 import { City } from './city.js';
+import { Wide } from './wide/index.js';
 import { Atlas } from './atlas.js';
 import { makeShare, readDare } from './share.js';
 import { live, clock, crowdText, scoreText, BOARDS, TOP } from './today.js';
@@ -70,23 +71,23 @@ async function load(standoff = null) { // the side to play, or nothing for a dri
   loading(0.12, 'Unfolding the map'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
   try {
     let shopNote = ''; // missing store names should never stop the game
-    const [osm, listed] = await Promise.all([api(p.map + 'world.json'), api(p.map + 'shops.json').catch((e) => { shopNote = e.message; return []; })]); if (id !== loadNo) return;
+    const [osm, listed, wide] = await Promise.all([api(p.map + 'world.json'), api(p.map + 'shops.json').catch((e) => { shopNote = e.message; return []; }), standoff ? null : Wide.load()]); if (id !== loadNo) return;
     loading(0.45, 'Drawing the map'); await paint();
     const lift = p.id === 'airport' ? liftBridges(osm) : { osm }, world = parseWorld(lift.osm, p.lat, p.lon); world.place = p; world.clear = p.clear; world.bridges = lift.bridges?.map((l) => l.map((q) => world.toLocal(q.lat, q.lon)));
     world.fronts = placeShops(world, mergeShops(world.osmShops, listed, p.lat, p.lon));
     for (const q of world.places) q.front = world.fronts.some((f) => Math.hypot(f.x - q.x, f.z - q.z) < 60 && sameName(f.name, q.name)); // no floating label where a real board hangs
-    loading(0.6, 'Fetching stone, glass and sky'); await preload(world); if (id !== loadNo) return;
+    wide?.adopt(world); loading(0.6, 'Fetching stone, glass and sky'); await preload(world); if (id !== loadNo) return;
     loading(0.82, 'Raising the buildings'); show('l-cancel', false); await paint(); if (id !== loadNo) return;
     game?.dispose(); game = window.game = null; photos.place(p); show('sides', false); show('brief', false);
     // Each world gets a fresh canvas, because a disposed renderer cannot reuse the old one.
     const old = $('view'), canvas = old.cloneNode(); old.replaceWith(canvas); ui.reset(); canvas.addEventListener('webglcontextlost', () => { if (canvas === $('view') && game) { count('graphics_lost', what, true); quit(true); restart('Your device ran low on graphics memory, so the game had to stop. Close other tabs, then pick a side to go again.'); } });
     const stage = await Game.stage(canvas, world, paint); if (id !== loadNo) return stage.view.dispose();
-    const g = new Game(canvas, stage, world, p.country, ui, audio, settings), place = `found:${(+p.lat).toFixed(3)},${(+p.lon).toFixed(3)}`; game = window.game = g; window.advance = advance; if (settings.quality !== 'auto') g.setQuality(settings.quality);
+    const g = new Game(canvas, stage, world, p.country, ui, audio, settings), place = `found:${(+p.lat).toFixed(3)},${(+p.lon).toFixed(3)}`; game = window.game = g; window.advance = advance; if (wide) { loading(0.85, 'Building the rest of Beirut'); wide.join(g); await wide.settle(g.me.x, g.me.z); if (id !== loadNo) return; } if (settings.quality !== 'auto') g.setQuality(settings.quality);
     g.found = new Set(keep.get(place, [])); g.onFound = () => keep.set(place, [...g.found]); const first = g.cars[0].color; g.restore(standoff ? null : keep.get(place + ':money', null)); let saved = ''; g.persist = () => { if (standoff) return; const now = JSON.stringify(g.save()); if (now !== saved) { saved = now; keep.set(place + ':money', g.save()); } if (g.city) keep.set(place + ':city', g.city.save()); }; const t = setInterval(() => (g.dead ? clearInterval(t) : g.persist()), 1500);
     if (standoff) { loading(0.88, 'Filling the street'); await paint(); g.standoff = new Standoff(g); if (!g.standoff.at) throw new Error('No street here is wide enough for the standoff.'); g.standoff.done = (won) => { const sc = score(g), ms = Math.round(sc.seconds * 1000); match.finish(sc, won); time = won && g.standoff.left > 0 ? { r: g.standoff.side, ms } : null; crowd?.finish(won, time?.ms); setTimeout(() => { if (g === game) { const s = g.standoff, list = GOALS[s.side], n = list.filter((q) => (s.tally[q.id] || 0) >= q.need).length; const again = `You finished ${n} of ${list.length} goals. Stay as long as you like.`; if (s.side === 'landed') return sides(won ? 'Welcome home' : 'Still at the airport', `${won ? 'You are out, and so is your suitcase. Lunch is getting cold.' : 'Five minutes, and your cousin had to move the car.'} ${again}`); if (s.side === 'flight') return sides(won ? 'You made it' : 'You missed your flight', `${won ? 'You are at the airport on time. The flight is delayed, of course.' : 'The gate has closed. There is another flight tomorrow, inshallah.'} ${again}`); if (s.side === 'driver') return sides(won ? 'You made it' : 'Still stuck', `${won ? p.id === 'airport' ? 'You are through, and only a little late. The plane is even later.' : 'You are through. The bakery closed ten minutes ago.' : 'Five minutes, and you can still see where you started.'} ${again}`); sides(won ? 'Mission complete' : 'Mission failed', `${s.over === 'protest' ? 'The protesters hold the street.' : 'The security forces have reopened the road.'} ${again}`); } }, 1800); }; }
     else { loading(0.88, 'Filling the streets'); await paint(); g.city = new City(g, keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, changed: () => g.persist() }); }
     loading(0.92, 'Polishing the light'); await paint(); try { await g.view.warm?.(); } catch (e) { console.warn('warm-up skipped:', e.message); }
-    show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; const chosenSpot = standoff ? null : new Promise((go) => atlas.ask((p) => { g.city.arrive(p); go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
+    show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; const chosenSpot = standoff ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
     status(''); count('game_loaded', { ...what, seconds: Math.round((performance.now() - from) / 100) / 10 });
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
     crowd?.enter('drive'); window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;

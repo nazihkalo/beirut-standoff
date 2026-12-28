@@ -1,4 +1,5 @@
 // Small pure rules of play: gears, junctions, discoveries, camera clearance. No rendering, so all of it is unit tested.
+import { nodesNear } from './world.js';
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -14,11 +15,13 @@ export function gearbox(speed, last = 1) {
 
 /** Junction id for each graph node (-1 = not a junction). Crossing points closer than `join` metres act as one junction. */
 export function junctions(g, join = 13) {
-  const id = new Int32Array(g.nodes.length).fill(-1), js = g.nodes.map((n, i) => i).filter((i) => g.nodes[i].adj.length > 2), list = [];
+  const id = new Int32Array(g.nodes.length).fill(-1), js = g.nodes.map((n, i) => i).filter((i) => g.nodes[i].adj.length > 2), list = [], C = join * 1.6, cells = new Map(), cell = (v) => Math.floor(v / C);
+  for (const i of js) { const n = g.nodes[i], k = cell(n.x) + ',' + cell(n.z); if (cells.has(k)) cells.get(k).push(i); else cells.set(k, [i]); }
+  const around = (v) => { const n = g.nodes[v], out = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) out.push(...(cells.get((cell(n.x) + a) + ',' + (cell(n.z) + b)) || [])); return out.sort((a, b) => a - b); };
   for (const s of js) {
     if (id[s] >= 0) continue;
     const c = list.length, st = [s], group = []; id[s] = c;
-    while (st.length) { const v = st.pop(); group.push(v); for (const q of js) if (id[q] < 0 && Math.hypot(g.nodes[q].x - g.nodes[s].x, g.nodes[q].z - g.nodes[s].z) < join * 1.6 && Math.hypot(g.nodes[q].x - g.nodes[v].x, g.nodes[q].z - g.nodes[v].z) < join) { id[q] = c; st.push(q); } }
+    while (st.length) { const v = st.pop(); group.push(v); for (const q of around(v)) if (id[q] < 0 && Math.hypot(g.nodes[q].x - g.nodes[s].x, g.nodes[q].z - g.nodes[s].z) < join * 1.6 && Math.hypot(g.nodes[q].x - g.nodes[v].x, g.nodes[q].z - g.nodes[v].z) < join) { id[q] = c; st.push(q); } }
     list.push(group);
   }
   return { id, list };
@@ -111,7 +114,7 @@ export function field(g, to, wrong = 1) {
 /** Best way to join a route from a car at (x, z, h): short, in sight, and not behind it. `sees` answers true, false, or the extra metres a node is worth avoiding by. */
 export function join(g, f, x, z, h, sees, turn = 7) {
   let best = -1, bc = Infinity, near = -1, nd = Infinity;
-  for (const i of g.main) {
+  const close = nodesNear(g, x, z, 90); for (const i of close.length ? close : g.main) {
     const n = g.nodes[i], dx = n.x - x, dz = n.z - z, d = Math.hypot(dx, dz); if (d < nd) { nd = d; near = i; } if (d > 42 || f.dist[i] === Infinity) continue;
     const c = f.dist[i] + d * 1.15 + (h === null || d < 4 ? 0 : Math.abs(wrap(Math.atan2(dx, dz) - h)) * turn); if (c >= bc) continue; const s = sees(n); if (s === false) continue; const k = c + (s === true ? 0 : s); if (k < bc) { bc = k; best = i; }
   }

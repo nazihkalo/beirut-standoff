@@ -36,6 +36,12 @@ export class Crowd {
     this.spots = spots(g.world, g.road, (x, z, r) => !W.resolve(x, z, r).hit && !g.world.buildings.some((b) => Math.abs(b.pts[0][0] - x) < 90 && Math.abs(b.pts[0][1] - z) < 90 && inside(x, z, b.pts)), g.scene.userData.planters);
     this.edges = g.pg.edges.filter((e) => e.road.kind !== 'service' && e.len > 4).map((e) => { const a = g.pg.nodes[e.a], b = g.pg.nodes[e.b]; return { e, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, w: /pedestrian|living/.test(e.road.kind) ? 2 : /trunk|motorway/.test(e.road.kind) ? 0.4 : 1 }; });
   }
+  /** More of the city arrived: its streets, and the spots where people linger. */
+  widen(edges, t) {
+    const g = this.g, W = g.world.walls, from = (e) => ({ e, x: (g.pg.nodes[e.a].x + g.pg.nodes[e.b].x) / 2, z: (g.pg.nodes[e.a].z + g.pg.nodes[e.b].z) / 2, w: /pedestrian|living/.test(e.road.kind) ? 2 : /trunk|motorway/.test(e.road.kind) ? 0.02 : 1 });
+    this.edges.push(...edges.filter((e) => e.road.kind !== 'service' && e.len > 4).map(from)); t.spots = spots({ seats: t.seats, fronts: t.fronts, roads: t.newRoads.filter((r) => r.kind === 'pedestrian'), places: [] }, g.road, (x, z, r) => !W.resolve(x, z, r).hit).filter((s) => s.x >= t.x && s.x < t.x + t.size && s.z >= t.z && s.z < t.z + t.size); this.spots.push(...t.spots);
+  }
+  narrow(t) { if (!t.spots) return; for (const s of t.spots) if (s.on) this.clear(s); const gone = new Set(t.spots); this.spots = this.spots.filter((s) => !gone.has(s)); }
   fill() { for (let i = 0; i < WALKERS; i++) this.g.spawnPed(); for (let i = 0; i < 16; i++) this.gather(true); }
   /** A free piece of pavement around the player. `quiet` = not where they can see it appear. */
   street(quiet, ped) {

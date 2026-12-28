@@ -443,7 +443,7 @@ export function buildGround(scene, w) {
 
   const top = surface(field, mt, turn, urban, TOP_SURF), road = surface(field, mt, turn, urban, ROAD_SURF); road.polygonOffset = true; road.polygonOffsetFactor = 1; road.polygonOffsetUnits = 2;
   pavement(scene, field, top);
-  const S = 4000; for (const b of [[-S, -S, S, -R], [-S, R, S, S], [-S, -R, -R, R], [R, -R, S, R]]) scene.add(new THREE.Mesh(plane(...b, 0), top));
+  const S = 4000; if (!w.wide) for (const b of [[-S, -S, S, -R], [-S, R, S, S], [-S, -R, -R, R], [R, -R, S, R]]) scene.add(new THREE.Mesh(plane(...b, 0), top));
   const tar = new THREE.Mesh(plane(-R, -R, R, R, -DIP), road); tar.receiveShadow = true; tar.renderOrder = 1; tar.name = 'road'; scene.add(tar);
   const { bays, crossings } = decals(scene, w, field, cobbled);
   water(scene, w.areas.filter((a) => a.kind === 'water'));

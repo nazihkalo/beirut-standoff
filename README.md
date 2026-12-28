@@ -45,7 +45,7 @@ The people, the battle and its outcome are invented. People who lose their nerve
 
 ## The open city
 
-Nothing here has an order. Three sides have a base on the map: the protesters, the security forces, and the Valets, who are invented.
+You first choose where to start on the map: where you left off, a base, a person with a job, a sight you have found, or any spot you click. After that nothing here has an order. Three sides have a base on the map: the protesters, the security forces, and the Valets, who are invented.
 Each has jobs, a perk and a rank, and each remembers what you did. Helping one side costs you with its rival, some jobs let you decide who gets the goods, and a side you betray too often throws you out.
 You can take any vehicle, including the tank. Eight corners each have a flag to raise, and they pay you while you hold them, but the other sides take them back. Six people on the street hand out taxi shifts, races, photo walks, drifting and errands, and small things come up as you pass.
 The map (N, or click the small one) shows all of it. Set a marker there, or pay $20 for a taxi to a sight you have found.

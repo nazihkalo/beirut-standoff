@@ -58,3 +58,4 @@ test('a shared link carries the mission and the time, and nothing else', () => {
   assert.match(shareText({ side: 'protest', ms: 83460 }), /1:23\.4/); assert.match(shareText({ side: 'drive', who: 'valet', corners: 1 }), /1 corner\./); for (const side of [null, 'drive', 'driver', 'landed']) assert.ok(shareText({ side }));
 });
 test('the big map maps there and back', () => { const [u, v] = toMap(100, -200, 575); const [x, z] = fromMap(u, v, 575); assert.ok(Math.abs(x - 100) < 1e-9 && Math.abs(z + 200) < 1e-9); assert.ok(v < 0.5, 'north is up'); });
+test('the last spot is kept, and a broken one is ignored', () => { assert.deepEqual(tidy({ at: [12, -40] }).at, [12, -40]); for (const at of [[1], [1, 'x'], [9999, 0], 'here', [NaN, 1]]) assert.equal(tidy({ at }).at, undefined); });

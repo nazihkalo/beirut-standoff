@@ -23,7 +23,7 @@ const HERE = 5, SHOUTS = { protest: ['Not you again!', 'We remember you!'], forc
 export class City {
   /** `on` are the page's parts: meet(panel or null), chore(kind) for the older jobs, changed() when something should be saved. */
   constructor(g, saved, on) {
-    this.g = g; this.on = on; this.s = tidy(saved); this.worn = null; this.plain = { root: g.me.root, rig: g.me.rig, wear: g.me.wear }; this.looks = {}; this.panel = null; this.shut = null; this.next = { event: 45, rival: 110, rent: 60, crew: 0 }; this.event = null; this.held = null;
+    this.g = g; this.on = on; this.s = tidy(saved); this.worn = null; this.last = this.s.at || null; this.begun = false; this.plain = { root: g.me.root, rig: g.me.rig, wear: g.me.wear }; this.looks = {}; this.panel = null; this.shut = null; this.next = { event: 45, rival: 110, rent: 60, crew: 0 }; this.event = null; this.held = null;
     const w = g.world, home = (f) => { const [x, z] = w.toLocal(...HOMES[f]); return Math.hypot(x, z) < 480 ? roadside(w, g.road, nearestNode(w.graph, x, z, true)) : null; };
     const hqs = []; for (const f of SIDES) { const at = home(f) || spread(w, g.road, 1, 200, hqs)[0]; if (at) hqs.push({ ...at, id: 'hq:' + f, kind: 'hq', faction: f, name: FACTIONS[f].name, colour: FACTIONS[f].hex }); }
     this.turf = spread(w, g.road, CORNERS.length, 150, hqs).map((at, i) => ({ ...at, id: 't' + i, kind: 'turf', name: CORNERS[i], owner: this.s.turf['t' + i] || null }));
@@ -37,7 +37,7 @@ export class City {
   /** Which side to paint the player's name in, and how they rank there. */
   get title() { const f = this.faction; return f ? `${FACTIONS[f].ranks[rank(this.s.standing[f])]}, ${FACTIONS[f].name.replace('The ', '')}` : 'Works for nobody'; }
   hq(f) { return this.posts.find((p) => p.id === 'hq:' + f); }
-  save() { return { ...this.s, turf: Object.fromEntries(this.turf.filter((t) => t.owner).map((t) => [t.id, t.owner])) }; }
+  save() { const m = this.g.car || this.g.me, at = this.begun ? [Math.round(m.x), Math.round(m.z)] : this.last; return { ...this.s, ...(at && { at }), turf: Object.fromEntries(this.turf.filter((t) => t.owner).map((t) => [t.id, t.owner])) }; }
 
   // ---------- setting the stage ----------
   mark(p, small = p.kind !== 'hq') { const g = this.g, m = makeBeacon(p.colour); m.position.set(p.x, g.y(p.x, p.z) + 0.05, p.z); m.scale.setScalar(small ? 0.32 : 0.62); g.scene.add(m); p.m = m; p.sign = textSprite(p.name, { dot: '#' + p.colour.toString(16).padStart(6, '0') }); p.sign.position.set(p.x, g.y(p.x, p.z) + 3, p.z); g.scene.add(p.sign); }
@@ -198,6 +198,17 @@ export class City {
   ride(p) {
     const g = this.g; if (g.heat > 0 || g.arrest) return g.ui.toast('No taxi stops while the patrol is after you'); if (g.me.state !== 'foot' && g.me.state !== 'car') return; if (g.cash < TAXI) return g.ui.toast('You need $20 for the taxi'); g.cash -= TAXI; this.drop();
     g.blink(() => { const c = g.me.state === 'car' ? g.car : null; if (c) { c.x = p.x; c.z = p.z; g.toRoad(c, null); g.me.x = c.x; g.me.z = c.z; g.yaw = c.h; } else { const q = roadside(g.world, g.road, p.node ?? nearestNode(g.g, p.x, p.z)) || p; Object.assign(g.me, { x: q.x, z: q.z, y: 0, vy: 0, speed: 0, gx: undefined, gy: undefined }); g.yaw = g.me.h = Math.atan2(p.x - q.x, p.z - q.z); } g.focus = null; g.ui.toast(p.name); });
+  }
+  /** Where a visit can begin: where you left off, where the game always started, anything you could walk to, and any sight you have found. */
+  starts() {
+    const g = this.g, n = g.g.nodes[g.world.spawn], out = []; if (this.last) out.push({ kind: 'start', name: 'Where you left off', note: 'Carry on from the same street', colour: '#ff8c1e', x: this.last[0], z: this.last[1] });
+    out.push({ kind: 'start', usual: true, name: 'Beside the Al-Amin Mosque', note: 'The middle of downtown, close to everything', colour: '#ff8c1e', x: g.me.x, z: g.me.z, node: g.world.spawn }); return [...out, ...this.places().filter((p) => p.kind !== 'garage' && (p.kind !== 'sight' || p.known))];
+  }
+  /** Puts the player down at a chosen spot, a few steps from whoever stands there, with their own car at the nearest free kerb. */
+  arrive(p) {
+    const g = this.g, own = g.cars[0]; this.begun = true; if (!p || p.usual) return; const node = p.node ?? nearestNode(g.g, p.x, p.z), busy = [...this.posts, ...this.turf], q = roadside(g.world, g.road, node, busy, 7) || roadside(g.world, g.road, node, busy) || g.g.nodes[node], far = D(q, p) > 3 ? p : g.g.nodes[node];
+    Object.assign(g.me, { x: q.x, z: q.z, y: 0, vy: 0, speed: 0, gx: undefined, gy: undefined }); g.yaw = g.me.h = Math.atan2(far.x - q.x, far.z - q.z); g.focus = null;
+    const at = own?.mode === 'parked' && this.kerb(node); if (at) { Object.assign(own, { x: at.x, z: at.z, h: at.h, vx: 0, vz: 0, f: 0, gx: undefined, gy: undefined }); g.placeCar(own); }
   }
   /** Everything worth going to, for the big map. */
   places() {

@@ -1,6 +1,7 @@
 // People: skinned bodies in 13 outfits (baked from CC0 parts, see assets/actors/CREDITS.md), posed by blending recorded motion.
 import * as THREE from 'three';
-import { asset, handOver } from './device.js';
+import { asset, handOver, LITE, once } from './device.js';
+import { unpack } from './pack.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), clamp = THREE.MathUtils.clamp;
 const SKIN = [0xf2e6da, 0xeadac9, 0xdcc6b0, 0xc8ab91], HAIR = [0x2a211c, 0x1d1815, 0x3a2a20, 0x4a382b], WHITE = 0xffffff;
@@ -10,6 +11,7 @@ const PLAIN = 0x9c9c9c, BASE = [PLAIN, PLAIN, 0x8790b4, 0xb09a84, 0x8fa08a, 0xc4
 export const STREET = ['suit', 'tee', 'long', 'white', 'elder', 'denim', 'jacket', 'long2', 'tee2', 'f_tee', 'f_pony', 'f_shirt', 'f_bob', 'f_lady', 'hijab', 'hijab', 'abaya']; let bag = [];
 /** Every outfit comes up once before any repeats, so neighbours differ. */
 const nextLook = () => { if (!bag.length) bag = STREET.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]); return bag.pop(); };
+const J_LAYERS = 20, J_NLAYERS = 9; // pictures per file, known beforehand so that everything downloads at once
 let D = null, LOOKS = {}, CLIPS = {}, maps = null;
 
 /** Tiling cloth height map: soft folds plus a fine weave. */
@@ -29,11 +31,14 @@ async function layers(url, count, colour) {
   const t = new THREE.DataArrayTexture(out, n, n, count); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; im.close(); return handOver(t);
 }
 
-export async function preload() {
-  if (D) return;
-  const at = (f) => new URL(asset('./assets/actors/' + f), import.meta.url), J = await (await fetch(at('people.json'))).json();
-  const [bin, colour, bump] = await Promise.all([fetch(at('people.bin')).then((r) => r.arrayBuffer()), layers(at('people_c.webp'), J.layers, true), layers(at('people_n.webp'), J.nlayers, false)]);
-  const arr = ([o, n, t]) => new { f: Float32Array, b: Uint8Array, h: Uint16Array, s: Int8Array, w: Int16Array }[t](bin, o, n), KIND = { position: [3, false], normal: [4, true], uv: [2, true], slot: [4, false], skinIndex: [4, false], skinWeight: [4, true] };
+export const preload = once(async () => {
+  const at = (f) => new URL(asset('./assets/actors/' + f), import.meta.url), got = async (f) => { const r = await fetch(at(f)).catch(() => null); if (!r?.ok) throw new Error('The people could not be loaded. Check that you are online and try again.'); return r; }, file = LITE ? 'people-s' : 'people'; // phones get lighter bodies, see tools/people/phone.mjs
+  const [J, bin, colour, bump] = await Promise.all([got(file + '.json').then((r) => r.json()), got(file + '.bin').then((r) => r.arrayBuffer()), layers(at('people_c.webp'), J_LAYERS, true), layers(at('people_n.webp'), J_NLAYERS, false)]);
+  const arr = ([o, n, t, wide, bytes, kind, span]) => {
+    if (t !== 'p') return raw(o, n, t); const a = unpack(new Uint8Array(bin, o, n * bytes), wide, bytes);
+    return kind === 's' ? new Int8Array(a.buffer) : kind === 'uv' ? a.map((v) => v / 4095 * 65535 + 0.5) : kind ? Float32Array.from(a, (v, i) => kind[i % 3] + v * span) : a;
+  };
+  const raw = (o, n, t) => new { f: Float32Array, b: Uint8Array, h: Uint16Array, s: Int8Array, w: Int16Array }[t](bin, o, n), KIND = { position: [3, false], normal: [4, true], uv: [2, true], slot: [4, false], skinIndex: [4, false], skinWeight: [4, true] };
   for (const l of J.looks) {
     const M = [], Q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1); l.skeleton.forEach((b, i) => { const m = new THREE.Matrix4().compose(new THREE.Vector3(b[0], b[1], b[2]), Q.set(b[3], b[4], b[5], b[6]).normalize(), one); if (J.parents[i] >= 0) m.premultiply(M[J.parents[i]]); M.push(m); });
     const A = {}; for (const k in KIND) A[k] = new THREE.BufferAttribute(arr(l.arr[k]), ...KIND[k]);
@@ -41,7 +46,7 @@ export async function preload() {
   }
   for (const k in J.clips) CLIPS[k] = { ...J.clips[k], q: arr(J.clips[k].q), t: arr(J.clips[k].t) };
   maps = { colour, bump, cloth: clothMap() }; D = J;
-}
+});
 
 // Part numbers in the data: 0 skin, 1 tinted top, 2 trousers or skirt, 3 shoes, 4 hair and brows, 5 top as drawn, 6 eyes, 7 scarf, 8 gown, 9 lashes, 10 hat, 11 visor
 function makeMaterial(look, pal, body) {
@@ -136,7 +141,7 @@ export function layDown(p, k) { p.root.rotation.order = 'YXZ'; p.root.rotation.x
 const REST = { down: 'idle', stand: 'idle', phone: 'idle', talk: 'talk', bench: 'bench', benchtalk: 'benchtalk', sit: 'sit', ride: 'sit', jump: 'jump', reach: 'reach' };
 export const POSES = Object.keys(REST);
 export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold = null } = {}) {
-  const r = p.rig, L = r.look, d = r.view.d, rest = REST[mode]; r.mesh.geometry = L.geo[r.hero ? (d > 25 ? 1 : 0) : d > 24 ? 2 : d > 9 ? 1 : 0]; r.mesh.castShadow = d < 50;
+  const r = p.rig, L = r.look, d = r.view.d, rest = REST[mode]; r.mesh.geometry = L.geo.at(r.hero ? (d > 25 ? -2 : -3) : d > 24 ? -1 : d > 9 ? -2 : -3) || L.geo[0]; r.mesh.castShadow = d < 50;
   r.wait += dt; if (!r.first && d > 22 && r.wait < (d > 60 ? 0.12 : rest ? 0.08 : 0.04)) return; dt = r.wait; r.wait = 0; r.t += dt;
   if (!treadmill && !rest && dt > 0) { const x = p.root.position.x, z = p.root.position.z, v = Math.hypot(x - r.x, z - r.z) / dt; r.x = x; r.z = z; if (v < 30) r.real = damp(r.real, v, 25, dt); speed = Math.min(speed, r.real * 1.05); }
   const T = {}, W = CLIPS.walk, J = CLIPS.jog, S = CLIPS.sprint, v = speed / r.size, WV = 1.9;

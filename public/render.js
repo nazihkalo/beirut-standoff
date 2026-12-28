@@ -294,7 +294,7 @@ export class View {
     });
     try { // the six reflection faces see other lights and layers than the player does, so they need their own turn
       this.shot = cam.position.clone(); this.shotStep = -1; this.redraw(); this.render(); await rest();
-      for (let i = 0; i < 6; i++) { this.shootFace(i); await rest(); }
+      if (LEVELS.some((q) => q.street)) for (let i = 0; i < 6; i++) { this.shootFace(i); await rest(); } // phones never show street reflections, and this doubles the shaders to prepare
     } finally { for (const [o, v, f, l, u] of back) { if (o.isLOD) o.autoUpdate = u; o.layers.mask = l; o.visible = v; o.frustumCulled = f; } }
     this.shot = null; this.redraw(); this.render(); this.slow.wait = 90;
     const gl = r.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // wait until the graphics card has really done it all, still behind the loading screen

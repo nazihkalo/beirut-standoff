@@ -1,5 +1,5 @@
 import { parseWorld } from './world.js';
-import { preload } from './scenery.js';
+import { early, preload } from './scenery.js';
 import { mergeShops, placeShops, sameName } from './shops.js';
 import { validMission, tidyMission, backupMission, sideJob, PLAN } from './mission.js';
 import { Game } from './game.js';
@@ -189,3 +189,6 @@ const ui = makeHud(audio, pause); const hudFrame = ui.frame; ui.frame = (g) => {
 function advance(seconds, until) { let t = 0; for (; t < seconds; t += 1 / 60) { game.step(1 / 60); if (until?.(game)) break; } ui.frame(game); game.render(); return t; }
 addEventListener('pagehide', () => { quit(true); window.game?.persist?.(); });
 if (document.readyState === 'complete') startStats(); else addEventListener('load', () => startStats(), { once: true });
+
+// Start on the big downloads while the menu is being read, unless the visitor asked their browser to save data.
+if (!navigator.connection?.saveData) { const go = () => setTimeout(early, 200); if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true }); }

@@ -1,19 +1,18 @@
 // Street life: trees, parked cars, lamps, signals, signs, barriers and other street furniture.
 // Placement is worked out once from the road geometry; `Field` then draws only what the camera can see, one draw call per kind.
 import * as THREE from 'three';
-import { hash, inRing, onRoad, WORLD_R, WallGrid } from './world.js';
+import { buildingAt, hash, inRing, onRoad, WORLD_R, WallGrid } from './world.js';
 import { tileOf, TILE } from './kit.js';
 import { EXTRA } from './places/beirut.js';
 import { hardMaterial, foliageMaterial, signMaterial, carModels, furniture, treeModels, palmTree, cypressTree, SignSheet, frontQuad, pigeonMaterial } from './props-models.js';
-import { asset, handOver } from './device.js';
+import { asset, handOver, once } from './device.js';
 
 let tex = null;
-export async function preload() {
-  if (tex) return;
+export const preload = once(async () => {
   const l = new THREE.TextureLoader(), get = (n) => l.loadAsync(new URL(asset('./assets/props/' + n), import.meta.url).href);
   const [map, alpha] = await Promise.all([get('foliage.webp'), get('foliage-alpha.webp')]);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = alpha.anisotropy = 4; tex = { map: handOver(map), alpha: handOver(alpha) };
-}
+});
 
 const PAINT = [0xe9eae8, 0xe9eae8, 0xdfe1e0, 0xf2f2ee, 0xa9adb0, 0xa9adb0, 0x8b9094, 0x14161a, 0x14161a, 0x1c1f24, 0x4a4e53, 0x5d6266, 0x24324f, 0x2b3f6b, 0x6d1d1f, 0x8a8069, 0x37423a];
 const LATIN = { 'شارع الأمير بشير': 'Rue Emir Bachir', 'شارع جورج حداد': 'Rue Georges Haddad', 'شارع بشارة الخوري': 'Rue Béchara El Khoury', 'شارع مونو': 'Rue Monnot', 'شارع ويغان': 'Rue Weygand', 'شارع فوش': 'Rue Foch', 'شارع أللنبي': 'Rue Allenby', 'شارع المعرض': 'Rue Maarad', 'شارع المصارف': 'Rue des Banques', 'شارع رياض الصلح': 'Rue Riad El Solh', 'طريق الشام': 'Rue de Damas', 'شارع الجميزة': 'Rue Gemmayzé', 'شارع عبد الحميد كرامي': 'Rue Abdel Hamid Karamé', 'شارع المرفأ': 'Rue du Port', 'شارع طرابلس': 'Rue Trablos', 'شارع هوفلين': 'Rue Huvelin', 'شارع سوريا': 'Rue de Syrie', 'شارع باستور': 'Rue Pasteur', 'شارع سعد زغلول': 'Rue Saad Zaghloul', 'شارع فخر الدين': 'Rue Fakhreddine', 'شارع أحمد الداعوق': 'Rue Ahmad Daouk', 'شارع عمر الداعوق': 'Rue Omar Daouk', 'شارع وادي أبو جميل': 'Rue Wadi Abou Jmil', 'شارع العازرية': 'Rue Azarieh', 'شارع اللعازارية': 'Rue Azarieh', 'شارع بيبلوس': 'Rue Byblos', 'شارع سرسق': 'Rue Sursock', 'شارع الأرجنتين': "Rue d'Argentine", 'شارع الأروغواي': "Rue d'Uruguay", 'جادة شارل الحلو': 'Ave Charles Hélou', 'جادة الرئيس اللواء فؤاد شهاب': 'Ave Fouad Chéhab', 'شارع فرانسوا الحج': 'Rue François El Hajj', 'شارع الكبوشية': 'Rue des Capucins', 'شارع خندق الغميق': 'Rue Khandak El Ghamik', 'شارع مار منصور': 'Rue Saint-Vincent', 'شارع المطران': 'Rue Al Moutran', 'شارع الشيخ محمد الجسر': 'Rue Cheikh M. El Jisr' };
@@ -134,7 +133,7 @@ export function buildProps(scene, w, { bays = [], crossings = [], heightAt = () 
   const field = new Field(scene, heightAt), hard = hardMaterial(), F = furniture(), warm = Math.abs(w.lat ?? 34) < 40;
   const drivable = w.roads.filter((r) => r.drivable), near = roadIndex(drivable), tarmac = onRoad(w.roads), kept = (x, z) => (w.clear || []).some((c) => x > c[0] && x < c[1] && z > c[2] && z < c[3]), blocked = (x, z) => tarmac(x, z) || kept(x, z), used = new Spots(), walls = w.walls;
   const wet = w.areas.filter((a) => a.kind === 'water'), inWater = (x, z) => wet.some((a) => inRing(x, z, a.pts) && !a.holes.some((h) => inRing(x, z, h)));
-  const inBuilding = (x, z) => w.buildings.some((b) => b.minH < 3 && Math.abs(b.pts[0][0] - x) < 220 && Math.abs(b.pts[0][1] - z) < 220 && inRing(x, z, b.pts));
+  const inBuilding = buildingAt(w.buildings);
   const roomy = (x, z, r) => !walls.resolve(x, z, r).hit && !inBuilding(x, z);
   const doors = (w.fronts || []).map((f) => f.at).filter(Boolean), atDoor = (x, z, r) => doors.some((a) => Math.hypot(a.x + a.nx * 1.5 - x, a.z + a.nz * 1.5 - z) < r);
   const spawn = w.graph.nodes[w.spawn], solid = []; // low walls added at the end

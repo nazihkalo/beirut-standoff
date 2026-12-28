@@ -54,6 +54,7 @@ On the live site the eight corners are shared by everyone. A flag one player rai
 When one side holds five corners or more, its rivals sometimes send a street crew, which is not a player, and the game says so. A local copy has no shared war: there the game itself plays the other sides.
 `public/war.js` has the rules, used by both the page and the server. To try it on your own computer: `node cloudflare/build.mjs && npx wrangler dev --local --host localhost:8787`.
 The share window offers ten pictures (`public/share.js`, `public/assets/cards/`). Each has its own link, such as `/c/mosque`, so WhatsApp or X shows the chosen picture; `cloudflare/build.mjs` makes those pages.
+On foot, press I for an Icos break (`public/icos.js`): load the stick, wait for the lights, two puffs. It is only a joke and changes nothing in the game. Drivers and travellers can do it too; protesters and security forces in a standoff cannot.
 `city-rules.js` has the rules and the jobs, `city.js` runs them, and `atlas.js` is the map.
 
 ## Sharing

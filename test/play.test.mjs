@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, field, join, cornerSpeed, startSpot, divided } from '../public/play.js';
+import { gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, field, join, cornerSpeed, startSpot, divided, running } from '../public/play.js';
 import { sideJob, backupMission, MissionRun, stepSeconds } from '../public/mission.js';
 import { WallGrid, solemn } from '../public/world.js';
 
@@ -94,3 +94,4 @@ test('one bad stop does not throw away a written job, but too few good ones do',
   assert.ok(!ok(1, 2, 2, 99));
   assert.ok(!validMission(tidyMission({ error: 'x' }, places), places));
 });
+test('the thumb stick runs at the rim and walks below it', () => { assert.ok(!running(0, 0.5)); assert.ok(!running(0, 0.9)); assert.ok(running(0, 1)); assert.ok(running(1, 0.88), 'it does not flicker at the edge'); assert.ok(!running(1, 0.75)); });

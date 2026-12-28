@@ -15,7 +15,7 @@
     <button id="s-drive" class="plain" type="button">Or skip the protest and drive around Beirut</button>
     <section id="today" aria-label="Today's street" hidden><b id="t-who"></b><div class="line" aria-hidden="true"><i></i><u></u></div><small id="t-from"></small><small id="t-doing"></small></section>
     <p id="status" role="status"></p>
-    <div class="by"><span>Built by <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a></span><button id="s-credits" class="plain" type="button">Credits</button></div>
+    <div class="by"><span>Built by <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a></span><button id="s-board" class="plain" type="button" hidden>Leaderboard</button><button id="s-credits" class="plain" type="button">Credits</button></div>
     <small>Inspired by the protests of December 2026. The people, the street battle and its outcome are invented. If you open the real street view, your spot in the game goes to Mapillary.<span id="s-writer"> Place names in the game go to Claude to write jobs.</span></small>
   </div>
 </main>
@@ -28,7 +28,7 @@
   <div id="way" hidden><i></i><b></b></div>
   <div id="finder" hidden><b></b></div>
   <div id="touch" hidden><div id="stick"><i></i></div>
-    <div id="pads"><button data-k="KeyT" class="in-car" aria-pressed="false">Auto</button><button data-k="KeyQ" class="in-car" aria-pressed="false">Radio</button><button data-k="KeyH" class="in-car" id="p-horn">Horn</button><button data-k="KeyR" class="in-car" aria-label="Put the car back on the road">To road</button><button data-k="KeyF" class="on-foot" id="p-photo">Photo</button><button data-k="KeyR" class="riot" id="p-build">Build</button><button data-k="KeyG" class="riot">Mask</button><button data-k="KeyQ" class="riot" id="p-rocket">Fireworks</button><button data-k="run" class="on-foot" aria-pressed="false">Run</button><button data-k="KeyE" id="p-car">Car</button><button data-k="Space" id="p-space">Jump</button></div>
+    <div id="pads"><button data-k="KeyT" class="in-car" aria-pressed="false">Auto</button><button data-k="KeyQ" class="in-car" aria-pressed="false">Radio</button><button data-k="KeyH" class="in-car" id="p-horn">Horn</button><button data-k="KeyR" class="in-car" aria-label="Put the car back on the road">To road</button><button data-k="KeyF" class="on-foot" id="p-photo">Photo</button><button data-k="KeyR" class="riot" id="p-build">Build</button><button data-k="KeyG" class="riot">Mask</button><button data-k="KeyQ" class="riot" id="p-rocket">Fireworks</button><button data-k="KeyE" id="p-car">Car</button><button data-k="Space" id="p-space">Jump</button></div>
     <button id="t-real" aria-pressed="false">Real</button><button id="t-pause">Pause</button></div>
   <section id="real" aria-label="Real photo of this spot" hidden><div class="shot"></div><p></p><button id="real-x" class="plain" type="button">Close <kbd>V</kbd></button></section>
   <section id="front" aria-label="The front line" hidden><div class="ends"><span id="f-from">Protesters</span><b id="f-time">5:00</b><span id="f-to">Security forces</span></div><div class="line"><i id="f-crowd"></i><u id="f-mark"></u></div><p id="f-goal"></p></section>
@@ -62,9 +62,12 @@
   <div class="controls"><h3>Controls</h3>
     <dl class="by-key riot-keys"><dt>W A S D</dt><dd>Move or drive</dd><dt>Mouse, J L</dt><dd>Look around and aim</dd><dt>Shift</dt><dd>Run</dd><dt>F or click</dt><dd>Throw a Molotov, or fire tear gas</dd><dt>Q</dt><dd>Protester: fire a round of fireworks where you look</dd><dt>R</dt><dd>Protester: burn tyres. Forces: shove with the shield</dd><dt>G</dt><dd>Gas mask on or off</dd><dt>E</dt><dd>Protester: throw a gas canister back. Forces: get in or out of a vehicle</dd><dt>H, F</dt><dd>Stuck in traffic: honk, yell. Travelling: honk, lift your suitcase</dd><dt>V</dt><dd>See the real street</dd><dt>M</dt><dd>Sound on or off</dd><dt>Esc</dt><dd>Pause</dd></dl>
     <dl class="by-key"><dt>W A S D</dt><dd>Move or drive</dd><dt>Mouse, J L</dt><dd>Look around</dd><dt>Shift</dt><dd>Run</dd><dt>Space</dt><dd>Jump, or handbrake</dd><dt>E</dt><dd>Get in or out of a car</dd><dt>F</dt><dd>Take a photo</dd><dt>V</dt><dd>See the real street</dd><dt>T</dt><dd>Autodrive to the job</dd><dt>H</dt><dd>Horn</dd><dt>Q</dt><dd>Car radio</dd><dt>R</dt><dd>Retry a stop, or put the car back on the road</dd><dt>M</dt><dd>Sound on or off</dd><dt>Esc</dt><dd>Pause</dd><dt>Gamepad</dt><dd>Sticks, triggers, Y for cars</dd></dl>
-    <dl class="by-touch"><dt>Left stick</dt><dd>Move, steer and drive</dd><dt>Drag</dt><dd>Look around</dd><dt>Car</dt><dd>Get in. In a car, Exit gets you out</dd><dt>Real</dt><dd>Shows a photo of the real street</dd><dt>Auto</dt><dd>Drives to the job for you</dd><dt>Brake</dt><dd>Handbrake, hold it to slide</dd><dt>To road</dt><dd>Puts the car back on the road</dd></dl></div></div>
+    <dl class="by-touch"><dt>Left stick</dt><dd>Move, steer and drive. On foot, push it all the way to run, or a little less to walk</dd><dt>Drag</dt><dd>Look around</dd><dt>Car</dt><dd>Get in. In a car, Exit gets you out</dd><dt>Real</dt><dd>Shows a photo of the real street</dd><dt>Auto</dt><dd>Drives to the job for you</dd><dt>Brake</dt><dd>Handbrake, hold it to slide</dd><dt>To road</dt><dd>Puts the car back on the road</dd></dl></div></div>
 </div></div>
 <div id="sides" role="dialog" aria-modal="true" aria-labelledby="v-title" hidden><div class="sheet"><h2 id="v-title">Beirut Standoff</h2><p id="v-text"></p><p id="v-today" hidden></p>
+  <section id="v-time" aria-label="Your time" hidden><p><span>Your time</span> <b id="v-ms"></b></p><p id="v-rank" role="status"></p>
+    <form id="v-sign" autocomplete="off" hidden><label for="v-name">Name for the leaderboard</label><div><input id="v-name" type="text" maxlength="14" autocapitalize="words" spellcheck="false" required><button class="go">Add my time</button></div><small>Everyone who opens the game can see it, so a nickname is best.</small></form>
+    <button id="v-board" class="plain" type="button" hidden>See the leaderboard</button></section>
   <button id="v-keep" class="go" type="button">Keep playing</button><h3>Or start another mission</h3>
   <div class="pair"><button id="v-protest" type="button"><b>Protester</b><span>Push up the street to the cordon. You have fireworks, Molotovs, burning tyres and a gas mask.</span></button><button id="v-forces" type="button"><b>Security forces</b><span>Clear the road and push the crowd back. You have tear gas, a shield, an armoured carrier and a tank.</span></button><button id="v-driver" type="button"><b>Stuck in traffic</b><span>You only went out for bread. Honk, yell, and squeeze through to the other end.</span></button></div>
   <div class="pair" id="v-away" hidden><button id="v-landed" type="button"><b>Just landed</b><span>Take a moped to the cordon, walk your suitcase through, and find the getaway car.</span></button><button id="v-flight" type="button"><b>Catch your flight</b><span>Leave the car at the protest, walk your suitcase through, and ride to the airport.</span></button></div>
@@ -73,6 +76,9 @@
   <div class="plan"><section><h3>Do this, in order</h3><ol id="b-goals"></ol><p class="arrow">An orange arrow marks where to go next.</p></section><section><h3>Your controls</h3><dl id="b-keys"></dl></section></div>
   <p id="b-win"><b>How you win:</b> <span></span></p>
   <div id="b-foot"><button id="b-go" class="go" type="button">Start</button><button id="b-back" class="plain" type="button">Choose another side</button></div></div></div>
+<div id="board" role="dialog" aria-modal="true" aria-labelledby="l-title" hidden><div class="sheet"><div class="head"><h2 id="l-title">Fastest finishes</h2><button id="l-close" type="button">Close</button></div>
+  <p>Win a mission before the five minutes run out to get a time. Every name keeps its best one.</p>
+  <div id="l-roles" role="radiogroup" aria-label="Mission"></div><ol id="l-list"></ol><p id="l-none" hidden></p></div></div>
 <div id="credits" role="dialog" aria-modal="true" aria-labelledby="c-title" hidden><div class="sheet" tabindex="-1"><div class="head"><h2 id="c-title">Credits</h2><button id="c-close">Close</button></div>
   <div class="two"><section><h3>Built by</h3>
     <p><a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a> on X.</p>
@@ -98,7 +104,7 @@
     <p>Rendered in this game. Shared under CC BY-SA 4.0, because it shows the panels made from kaartcam's photo.</p>
     <h3>Visitor counts</h3>
     <p>The online game counts visits, device types, and which missions people play, using PostHog. It sets no cookies and records nothing on screen.</p>
-    <p>It also shows how many people have the game open, and adds up everyone's finished missions into one score a day. Only the totals are kept: no names, addresses or places.</p>
+    <p>It also shows how many people have the game open, and adds up everyone's finished missions into one score a day. The leaderboard keeps the name you type, your time, and the place in the game you played. Nothing else about you is kept, and no addresses.</p>
     <h3>Software</h3>
     <p>Drawn with <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a>, MIT licence. Some missions are written by Claude.</p></section></div>
 </div></div>

@@ -102,8 +102,8 @@ function flagPicture(kind) {
     all('#f4dd1c'); x.strokeStyle = x.fillStyle = '#1f8a3b'; x.lineWidth = 9; x.beginPath(); x.arc(192, 122, 66, 0.35, Math.PI - 0.35); x.stroke();
     for (let i = 0; i < 9; i++) for (const s of [1, -1]) { const a = Math.PI / 2 + s * (0.15 + i * 0.27); x.save(); x.translate(192 + Math.cos(a) * 66, 122 + Math.sin(a) * 66); x.rotate(a + s * 0.9); x.beginPath(); x.ellipse(0, 0, 19, 7, 0, 0, 7); x.fill(); x.restore(); }
     x.lineWidth = 7; x.beginPath(); x.arc(192, 118, 27, 0, 7); x.stroke();
-  } else if (kind === 'lebanon') { all('#fff'); x.fillStyle = '#d5202b'; x.fillRect(0, 0, 384, 64); x.fillRect(0, 192, 384, 64); x.fillStyle = '#16803a'; for (const [y, w] of [[88, 26], [108, 44], [130, 60], [152, 72]]) { x.beginPath(); x.moveTo(192, y - 20); x.lineTo(192 + w, y + 10); x.lineTo(192 - w, y + 10); x.fill(); } x.fillRect(186, 160, 12, 24); }
-  else all('#17171a');
+  } else { // Lebanon, on public buildings
+    all('#fff'); x.fillStyle = '#d5202b'; x.fillRect(0, 0, 384, 64); x.fillRect(0, 192, 384, 64); x.fillStyle = '#16803a'; for (const [y, w] of [[88, 26], [108, 44], [130, 60], [152, 72]]) { x.beginPath(); x.moveTo(192, y - 20); x.lineTo(192 + w, y + 10); x.lineTo(192 - w, y + 10); x.fill(); } x.fillRect(186, 160, 12, 24); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 export const makeRocket = () => new THREE.Mesh(once('rocket', () => merge([[tube(0.03, 0.03, 0.34), 0xb3262a], [new THREE.ConeGeometry(0.045, 0.1, 12), 0xf0c93a, 0, 0.22], [tube(0.006, 0.006, 0.5), 0x8a6a42, 0.03, -0.3]])), materials().cloth);

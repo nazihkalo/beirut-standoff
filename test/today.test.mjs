@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import worker from '../cloudflare/worker.mjs';
 import { Street, GAP } from '../cloudflare/street.mjs';
-import { crowdText, dayOf, held, live, scoreText } from '../public/today.js';
+import { cleanName } from '../cloudflare/names.mjs';
+import { BOARDS, TOP, clock, crowdText, dayOf, held, live, scoreText } from '../public/today.js';
 
 /** A stand-in for Cloudflare's storage and sockets, with a clock the test can move. */
 function street(at = Date.parse('2026-12-28T12:00:00Z'), kept = new Map()) {
@@ -59,3 +60,31 @@ test('the page keeps trying after a lost connection, and says again who you are'
   t.mock.timers.tick(110e3); assert.equal(made.length, 3, 'a silent connection is replaced'); doc.hidden = true; doc.change(); t.mock.timers.tick(61e3); assert.equal(made[2].readyState, 3); t.mock.timers.tick(1e6); assert.equal(made.length, 3); doc.hidden = false; doc.change(); assert.equal(made.length, 4);
 });
 test('the local copy never connects', () => assert.ok(!readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').includes('data-live')));
+
+/** Plays one mission to a win and gives the server's answer. `secs` is how long the server saw it last. */
+async function win(g, w, r, ms, { secs = ms / 1000 + 1, p = 'downtown' } = {}) { await g.say(w, { t: 'in', r, p }); g.clock.at += secs * 1000; await g.say(w, { t: 'end', won: true, ms }); return w.got.findLast((m) => m.mine)?.run; }
+const sign = async (g, w, n) => { await g.say(w, { t: 'name', n }); return w.got.findLast((m) => m.signed)?.signed; };
+test('fast wins can be signed, in order, and everyone sees them', async () => {
+  const g = street(), w = await g.join(), other = await g.join(); assert.deepEqual(Object.keys(w.got[0].b), BOARDS);
+  assert.equal((await win(g, w, 'protest', 90000)).rank, 1); assert.deepEqual(await sign(g, w, 'Rana'), { r: 'protest', rank: 1 });
+  assert.equal((await win(g, w, 'protest', 80000, { p: 'serail' })).rank, 1); await sign(g, w, 'Ziad'); assert.equal((await win(g, w, 'protest', 90000)).rank, 3, 'on a tie the earlier one stays ahead'); await sign(g, w, 'Maya');
+  assert.deepEqual(other.got.findLast((m) => m.b).b.protest, [{ n: 'Ziad', ms: 80000, p: 'serail' }, { n: 'Rana', ms: 90000, p: 'downtown' }, { n: 'Maya', ms: 90000, p: 'downtown' }]); assert.deepEqual(g.s.board().forces, []);
+  assert.deepEqual(await sign(g, w, 'Again'), { why: 'gone' }, 'one name for each win'); g.done(); const again = street(g.clock.at, g.kept); await again.ctx.ready; assert.equal(again.s.board().protest.length, 3, 'it survives a restart');
+});
+test('a name keeps its best time, and the list stays short', async () => {
+  const g = street(), w = await g.join(); await win(g, w, 'driver', 60000); await sign(g, w, 'Karim'); await win(g, w, 'driver', 70000); assert.deepEqual(await sign(g, w, 'karim'), { r: 'driver', rank: 1, kept: 60000 });
+  await win(g, w, 'driver', 50000); await sign(g, w, 'KARIM'); assert.deepEqual(g.s.board().driver.map((q) => q.ms), [50000]);
+  for (let i = 0; i < TOP + 3; i++) { await win(g, w, 'driver', 100000 - i * 1000); await sign(g, w, 'P' + 'abcdefghijklmnop'[i]); } assert.equal(g.s.board().driver.length, TOP); assert.equal((await win(g, w, 'driver', 200000)).rank, 0); assert.deepEqual(await sign(g, w, 'Slow'), { why: 'gone' }); g.done();
+});
+test('times that cannot be true are refused', async () => {
+  const g = street(), w = await g.join(); assert.equal((await win(g, w, 'protest', 90000, { secs: 30 })).late, true); assert.deepEqual(await sign(g, w, 'Cheat'), { why: 'gone' });
+  for (const ms of [1000, 300000, -5, 60000.5, '60000', null, undefined]) assert.equal(await win(g, w, 'protest', ms, { secs: 400 }), null, String(ms));
+  assert.equal(await win(g, w, 'drive', 60000), null); assert.equal(await win(g, w, 'protest', 60000, { p: 'moon' }), null); await g.say(w, { t: 'in', r: 'protest', p: 'downtown' }); g.clock.at += 90e3; await g.say(w, { t: 'end', won: false, ms: 60000 }); assert.deepEqual(await sign(g, w, 'Lost'), { why: 'gone' });
+  await win(g, w, 'protest', 60000); await g.say(w, { t: 'in', r: 'forces', p: 'downtown' }); assert.deepEqual(await sign(g, w, 'Late'), { why: 'gone' }, 'a new mission drops the old time'); assert.deepEqual(g.s.board().protest, []); g.done();
+});
+test('names are short, plain and decent', async () => {
+  for (const [a, b] of [['  Nazih   K ', 'Nazih K'], ['Élodie', 'Élodie'], ['زياد', 'زياد'], ['<b>Jo</b>', 'bJob'], ['a\u202Eb', 'ab'], ['Z\u0335\u0336o', 'Zo'], ['x'.repeat(40), 'x'.repeat(14)], ['Dickens', 'Dickens'], ['Ali99', 'Ali99']]) assert.equal(cleanName(a), b);
+  for (const n of ['', '   ', '--', '\u{1F600}', 5, null, {}, 'Sh1t', 'f u c k', 'Nazi', 'شرموطة']) assert.equal(cleanName(n), '', String(n));
+  const g = street(), w = await g.join(); await win(g, w, 'flight', 90000); assert.deepEqual(await sign(g, w, 'f.u.c.k'), { why: 'name' }); assert.equal((await sign(g, w, 'Better')).rank, 1, 'they can try again'); g.done();
+});
+test('times are cut to tenths', () => { assert.equal(clock(83460), '1:23.4'); assert.equal(clock(60999), '1:00.9'); assert.equal(clock(9000), '0:09.0'); });

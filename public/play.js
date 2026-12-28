@@ -125,6 +125,8 @@ export function cornerSpeed(pts, top, brake = 6) {
   return v;
 }
 
+/** Thumb stick on foot: pushed all the way it runs, a little less and it walks. The gap between the two numbers stops it flickering at the edge. */
+export const running = (was, push) => push > (was ? 0.8 : 0.92);
 /** Where the player's car waits: by the kerb at the spawn node, further out if that is tight, or else at the next node with room. `hit(x, z)` says whether a 1.2 m circle touches a wall. */
 export function startSpot(g, spawn, lane, hit) {
   const s = g.nodes[spawn], order = [spawn, ...g.main.filter((i) => i !== spawn).sort((a, b) => Math.hypot(g.nodes[a].x - s.x, g.nodes[a].z - s.z) - Math.hypot(g.nodes[b].x - s.x, g.nodes[b].z - s.z)).slice(0, 60)]; let first = null;

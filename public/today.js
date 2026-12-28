@@ -1,5 +1,8 @@
-// The live count of players and the score everyone shares. Online only; without a connection the game simply shows neither.
+// The live count of players, the score everyone shares, and the fastest finishes. Online only; without a connection the game simply shows none of them.
 export const ROLES = ['protest', 'forces', 'driver', 'landed', 'flight', 'drive'], FEW = 5; // under FEW people the count would only make the game look empty
+export const BOARDS = ['protest', 'forces', 'driver', 'landed', 'flight'], TOP = 10; // each mission has its own leaderboard, because their times cannot be compared
+/** 83460 ms is 1:23.4. Tenths are cut, not rounded, so nobody seems faster than they were. */
+export const clock = (ms) => { const t = Math.floor(ms / 100); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`; };
 /** The date in Beirut: the score starts over there at midnight. */
 export const dayOf = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Beirut', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
 /** How much of the street the protesters hold today, in percent. It starts in the middle, and the first few missions only nudge it. */
@@ -19,15 +22,15 @@ export function scoreText({ p, f, t }) {
 const PING = 45e3, AWAY = 60e3, WAITS = [2e3, 8e3, 30e3, 12e4, 3e5];
 /** Keeps one light connection open. `show` gets the latest numbers, or null when there are none to trust. */
 export function live(show, { url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`, Socket = WebSocket, doc = document } = {}) {
-  let ws = null, tries = 0, again = 0, beat = 0, hide = 0, role = null, heard = 0;
+  let ws = null, tries = 0, again = 0, beat = 0, hide = 0, role = null, place = null, heard = 0;
   const say = (m) => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
   const stop = () => { clearInterval(beat); clearTimeout(again); const old = ws; ws = null; if (old) { old.onclose = old.onmessage = old.onopen = null; old.close(); } show(null); };
   function open() {
     clearTimeout(again); if (ws || doc.hidden) return; let me; try { me = ws = new Socket(url); } catch { return; }
-    me.onopen = () => { heard = Date.now(); if (role) say({ t: 'in', r: role }); beat = setInterval(() => { if (Date.now() - heard > PING * 2.2) { stop(); open(); } else if (me.readyState === 1) me.send('ping'); }, PING); };
+    me.onopen = () => { heard = Date.now(); if (role) say({ t: 'in', r: role, p: place }); beat = setInterval(() => { if (Date.now() - heard > PING * 2.2) { stop(); open(); } else if (me.readyState === 1) me.send('ping'); }, PING); };
     me.onmessage = (e) => { heard = Date.now(); tries = 0; if (e.data === 'pong') return; try { show(JSON.parse(e.data)); } catch {} };
     me.onclose = () => { stop(); again = setTimeout(open, WAITS[Math.min(tries++, WAITS.length - 1)] * (0.7 + Math.random() * 0.6)); };
   }
   doc.addEventListener('visibilitychange', () => { clearTimeout(hide); if (doc.hidden) hide = setTimeout(stop, AWAY); else open(); }); open();
-  return { enter(r) { role = r; say({ t: 'in', r }); }, finish(won) { say({ t: 'end', won: !!won }); }, leave() { role = null; say({ t: 'out' }); } };
+  return { enter(r, p) { role = r; place = p; say({ t: 'in', r, p }); }, finish(won, ms) { say({ t: 'end', won: !!won, ms }); }, sign(n) { say({ t: 'name', n }); return ws?.readyState === 1; }, leave() { role = null; say({ t: 'out' }); } };
 }

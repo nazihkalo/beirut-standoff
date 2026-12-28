@@ -27,7 +27,7 @@ config folder (`~/.claude-personal`), and this counts toward that plan's usage. 
 
 ## Controls
 WASD move or drive, Shift run, Space jump or handbrake, E get in or out, T autodrive to the next stop, F photo, V real street photo,
-H horn, R retry a failed stop, drag (or J and L) to look, M sound on or off (a button shows at the start for a few seconds; later it is in the Esc menu), Esc menu. Touch buttons appear on phones; a gamepad should work but is untested.
+H horn, R retry a failed stop, drag (or J and L) to look, M sound on or off (a button shows at the start for a few seconds; later it is in the Esc menu), Esc menu. On phones there is a thumb stick (push it all the way to run, a little less to walk) and buttons; a gamepad should work but is untested.
 
 ## Beirut standoff
 
@@ -63,7 +63,9 @@ The live site counts visits and matches with PostHog (`public/stats.js`): which 
 It runs without cookies or anything stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.
-`cloudflare/street.mjs` (a Durable Object) keeps four things: the date, and that day's totals for protesters, security forces and travellers. No names, addresses or places. `public/today.js` is the part in the page.
+`cloudflare/street.mjs` (a Durable Object) keeps the date, that day's totals for protesters, security forces and travellers, and the leaderboard. `public/today.js` is the part in the page.
+
+The leaderboard has the ten fastest wins of each mission. For each it keeps the name the player typed, the time, and which of the three places they played; no addresses. Only wins before the five minutes run out count, and a time longer than the server saw the mission last is refused. That stops simple tricks, not someone who writes their own client. Names are filtered in `cloudflare/names.mjs`; to take one off, add it to `REMOVED` there and deploy.
 The count is hidden while fewer than five people are here. A local copy has neither, and if the counter cannot be reached the game plays on without it.
 
 ## Real street photos

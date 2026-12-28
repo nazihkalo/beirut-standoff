@@ -83,7 +83,7 @@ It runs without cookies or anything stored on the device, records no screens, an
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.
 `cloudflare/street.mjs` (a Durable Object) keeps the date, that day's totals for protesters, security forces and travellers, the leaderboard, and which side holds each corner. It never stores who raised a flag. `public/today.js` is the part in the page.
 
-The start page shows the fastest player of each mission. The leaderboard has the ten fastest wins of each mission. For each it keeps the name the player typed, the time, and which of the three places they played; no addresses. Only wins before the five minutes run out count, and a time longer than the server saw the mission last is refused. That stops simple tricks, not someone who writes their own client. Names are filtered in `cloudflare/names.mjs`; to take one off, add it to `REMOVED` there and deploy.
+The Leaderboard button on the start page opens the ten fastest wins of each mission. For each it keeps the name the player typed, the time, and which of the three places they played; no addresses. Only wins before the five minutes run out count, and a time longer than the server saw the mission last is refused. That stops simple tricks, not someone who writes their own client. Names are filtered in `cloudflare/names.mjs`; to take one off, add it to `REMOVED` there and deploy.
 The count is hidden while fewer than five people are here. A local copy has neither, and if the counter cannot be reached the game plays on without it.
 
 ## Real street photos

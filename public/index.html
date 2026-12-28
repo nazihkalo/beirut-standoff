@@ -3,23 +3,21 @@
 <link rel="preload" as="image" href="assets/ui/title.webp"><link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/addons/"}}</script></head>
 <body>
 <canvas id="view" aria-label="Game view"></canvas>
-<main id="start">
+<main id="start" data-step="home">
   <div class="art" aria-hidden="true"></div><p id="t-here" hidden></p>
   <div class="card">
-    <h1>Beirut <br>Standoff</h1>
-    <p>Pick a street and a side. Or just try to get home.</p>
-    <div class="where" role="radiogroup" aria-label="Where"><label><input type="radio" name="place" value="downtown" checked><span>Downtown</span></label><label><input type="radio" name="place" value="serail"><span>Grand Serail</span></label><label><input type="radio" name="place" value="airport"><span>Airport Road</span></label></div>
-    <div class="pick"><button id="s-protest" type="button"><b>Protester</b><span>Block the road, then push up to the cordon.</span></button><button id="s-forces" type="button"><b>Security forces</b><span>Clear the barricades and open the road.</span></button></div>
-    <button id="s-driver" type="button"><b>Stuck in traffic</b><span>You only went out for bread. Honk, yell, and squeeze through.</span></button>
-    <div class="pick" id="s-away" hidden><button id="s-landed" type="button"><b>Just landed</b><span>Get your suitcase out of the airport and into town.</span></button><button id="s-flight" type="button"><b>Catch your flight</b><span>Get your suitcase through the protest to the airport.</span></button></div>
-    <button id="s-drive" type="button"><b>Open city</b><span>Take any car. Work for three sides, switch when it suits you, and hold the corners.</span><span id="s-war" hidden><i id="s-flags" aria-hidden="true"></i><span id="s-lead"></span></span></button>
-    <button id="s-share" class="plain" type="button">Share with friends</button>
-    <section id="top" aria-labelledby="top-title" hidden><h2 id="top-title">Fastest finishes</h2><ol id="top-list"></ol><button id="s-board" type="button">See the leaderboard</button></section>
-    <section id="today" aria-label="Today's street" hidden><b id="t-who"></b><div class="line" aria-hidden="true"><i></i><u></u></div><small id="t-from"></small><small id="t-doing"></small></section>
+    <section id="n-home"><h1>Beirut <br>Standoff</h1><p>Take a side in a street standoff. Or just try to get home.</p>
+      <div class="lead"><button id="n-play" class="go" type="button">Play</button><button id="s-board" type="button" hidden>Leaderboard</button></div>
+      <button id="s-share" type="button"><img src="/assets/cards/mosque-s.jpg" alt="" width="96" height="50"><span><b>Invite friends</b>Pick a picture card and send it</span><i><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Share</i></button></section>
+    <section id="n-map" hidden><div class="step"><button class="back" type="button">Back</button><h2 tabindex="-1">Where in Beirut?</h2></div>
+      <div id="n-city"><img src="/assets/start/city.webp" alt="" loading="lazy"><button class="spot" data-place="serail" type="button" style="left:23%;top:47%"><b>Grand Serail</b></button><button class="spot" data-place="downtown" type="button" style="left:71.5%;top:48.5%"><b>Downtown</b></button><button class="spot far" data-place="airport" type="button"><img src="/assets/start/airport.webp" alt="" loading="lazy"><b>Airport Road</b><span>7 km south</span></button></div></section>
+    <section id="n-who" hidden><div class="step"><button class="back" type="button">Back</button><h2 tabindex="-1">Who are you?</h2></div>
+      <div id="n-line"><button data-who="protest" type="button"><img src="/assets/start/protest.webp" alt=""><b>Protester</b></button><button data-who="walk" type="button"><img id="n-walk" src="/assets/start/pedestrian.webp" alt=""><b>Pedestrian</b></button><button data-who="forces" type="button"><img src="/assets/start/forces.webp" alt=""><b>Security forces</b></button></div>
+      <div id="n-pick"><div id="n-ways" role="group" aria-label="Your day"></div><p id="n-text" aria-live="polite"></p><span id="s-war" hidden><i id="s-flags" aria-hidden="true"></i><span id="s-lead"></span></span><button id="n-go" class="go" type="button">Start</button></div>
+      <section id="today" aria-label="Today's street" hidden><b id="t-who"></b><div class="line" aria-hidden="true"><i></i><u></u></div><small id="t-from"></small><small id="t-doing"></small></section></section>
     <p id="status" role="status"></p>
-    <div class="by"><span>Built by <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a></span><button id="s-credits" class="plain" type="button">Credits</button></div>
-    <small>Inspired by the protests of December 2026. The people, the street battle and its outcome are invented. If you open the real street view, your spot in the game goes to Mapillary.<span id="s-writer"> Place names in the game go to Claude to write jobs.</span></small>
   </div>
+  <div class="foot">Inspired by the protests of December 2026. The people, the street battle and its outcome are invented. If you open the real street view, your spot in the game goes to Mapillary.<span id="s-writer"> Place names in the game go to Claude to write jobs.</span> Built by <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a>. <button id="s-credits" type="button">Credits</button></div>
 </main>
 <div id="loading" hidden><div class="art" aria-hidden="true"></div><div class="body"><h2 id="l-place"></h2><p id="l-step" role="status"></p><div id="l-track"><i id="l-bar"></i></div><p id="l-tip"></p><button id="l-cancel" class="plain" type="button">Cancel</button></div></div>
 <div id="hud" hidden>

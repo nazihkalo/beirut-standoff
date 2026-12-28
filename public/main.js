@@ -33,12 +33,12 @@ function drawWar(no) {
   $('s-lead').textContent = warText(o); $('s-war').classList.remove('wait'); game?.city?.sync(war, no); if (game?.city?.begun && !game.paused) game.city.prize(war.won); if (!$('atlas').hidden) atlas.drawWar();
 }
 const crowd = $('today').dataset.live === undefined ? null : live((d) => {
-  if (d?.now) ahead = d.now - Date.now(); if (d?.w) { war = d.w; drawWar(d.no); } if (d?.b) { best = d.b; drawBoard(); drawTop(); } if (d?.run && time) { Object.assign(time, d.run); drawTime(); } if (d?.signed) signed(d.signed);
+  if (d?.now) ahead = d.now - Date.now(); if (d?.w) { war = d.w; drawWar(d.no); } if (d?.b) { best = d.b; drawBoard(); } if (d?.run && time) { Object.assign(time, d.run); drawTime(); } if (d?.signed) signed(d.signed);
   if (d?.mine) mine = true; const c = d && crowdText(d); $('today').classList.toggle('on', !!d); show('t-here', !!c); show('v-today', !!d && mine); if (!d) return; const s = scoreText(d.d);
   if (c) $('t-here').textContent = c.here; $('t-doing').textContent = c?.doing ? `Right now: ${c.doing}.` : '';
   $('t-who').textContent = s.who; $('t-from').textContent = s.from; $('today').style.setProperty('--at', s.at + '%'); $('v-today').textContent = `Your mission counts. ${s.who}.`;
 });
-if (crowd) $('s-war').classList.add('wait'); if (crowd) $('s-war').hidden = $('today').hidden = $('top').hidden = $('v-board').hidden = false; // its space is kept from the start, so the buttons do not move under a thumb
+if (crowd) $('s-war').classList.add('wait'); if (crowd) $('today').hidden = $('s-board').hidden = $('v-board').hidden = false; // its space is kept from the start, so the buttons do not move under a thumb
 const audio = new Audio();
 let game = null, talk = null, missionNo = 0, loadNo = 0;
 const keep = { get(k, d) { try { return JSON.parse(localStorage.getItem('turf:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('turf:' + k, JSON.stringify(v)); } catch {} } };
@@ -63,16 +63,16 @@ const STUCK_TIPS = ['Yelling calms you down. It is also rude.', 'Yell twice near
 const TRAVEL_TIPS = ['Walk with your suitcase. If you run into people, it tips over.', 'Lift your suitcase to climb over a barricade. Your arms last eight seconds.', 'The moped fits between the cars. Your cousin does not.', 'Tear gas drifts for about ten seconds. Go round it, or wait.', 'The orange arrow shows where to go next.', 'Everyone on this road is late for something.'];
 const ROAM_TIPS = ['Pull the handbrake into a bend and hold the slide. Long drifts pay.', 'Postcards lie near landmarks. They show on the minimap once you are close.', 'Press T in a car and it drives itself to the job.', 'Lost the patrol? Stay out of sight for a while and they give up.', 'Walk up to anything with wheels or tracks and press E. The driver may have opinions.', 'Press N for the map. Click any spot to set a marker.', 'You can work for all three sides, until one of them finds out.', 'Hold a corner for your side and it pays rent every minute.', 'Press Q in a car for the radio.', 'Races carry your spare seconds on to the next checkpoint.', 'Get out and walk. Landmarks count as discovered when you get near them.'];
 let tipT = 0;
-function cancelLoad() { count('load_cancelled'); ++loadNo; window.gameReady = false; loadingDone(true); busy(false); status(''); show('start', true); $('s-protest').focus(); }
+function cancelLoad() { count('load_cancelled'); ++loadNo; window.gameReady = false; loadingDone(true); busy(false); status(''); show('start', true); $($('start').dataset.step === 'who' ? 'n-go' : 'n-play').focus(); }
 // Browsers only let sound start from a tap or a key.
 for (const t of ['pointerup', 'keydown']) addEventListener(t, () => { if (audio.ctx?.state === 'suspended') audio.ctx.resume(); });
 function loading(k, text) { const el = $('loading'); el.hidden = false; el.classList.remove('out'); $('l-bar').style.transform = `scaleX(${k})`; $('l-step').textContent = text; }
 function loadingDone(now) { clearInterval(tipT); if (now) return show('loading', false); $('loading').classList.add('out'); setTimeout(() => { if ($('loading').classList.contains('out')) show('loading', false); }, 650); }
 const paint = () => new Promise((r) => setTimeout(r, 30));
 
-const where = () => document.querySelector('[name=place]:checked').value;
-async function load(standoff = null) { // the side to play, or nothing for a drive round the city
-  const p = PLACES[(standoff && where()) || 'downtown'] || PLACES.downtown, TIPS = AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : ROAM_TIPS;
+let spot = new URLSearchParams(location.search).get('place') || keep.get('place', 'downtown'); if (!Object.hasOwn(PLACES, spot)) spot = 'downtown';
+async function load(standoff = null, picked = false) { // the side to play, or nothing for the open city. `picked`: the place was chosen on the start page's map
+  const p = PLACES[(standoff && spot) || 'downtown'] || PLACES.downtown, TIPS = AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : ROAM_TIPS;
   const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: standoff || 'drive', place: p.id, light: LITE }; count('game_chosen', what);
   $('l-place').textContent = standoff ? p.id === 'airport' ? 'Airport Road' : 'Beirut Standoff' : 'Beirut'; let tip = Math.floor(Math.random() * TIPS.length); $('l-tip').textContent = words(TIPS[tip]); clearInterval(tipT); tipT = setInterval(() => { $('l-tip').textContent = words(TIPS[++tip % TIPS.length]); }, 4500);
   loading(0.12, 'Unfolding the map'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
@@ -94,7 +94,7 @@ async function load(standoff = null) { // the side to play, or nothing for a dri
     if (standoff) { loading(0.88, 'Filling the street'); await paint(); g.standoff = new Standoff(g); if (!g.standoff.at) throw new Error('No street here is wide enough for the standoff.'); g.standoff.done = (won) => { const sc = score(g), ms = Math.round(sc.seconds * 1000); match.finish(sc, won); time = won && g.standoff.left > 0 ? { r: g.standoff.side, ms } : null; crowd?.finish(won, time?.ms); setTimeout(() => { if (g === game) { const s = g.standoff, list = GOALS[s.side], n = list.filter((q) => (s.tally[q.id] || 0) >= q.need).length; const again = `You finished ${n} of ${list.length} goals. Stay as long as you like.`; if (s.side === 'landed') return sides(won ? 'Welcome home' : 'Still at the airport', `${won ? 'You are out, and so is your suitcase. Lunch is getting cold.' : 'Five minutes, and your cousin had to move the car.'} ${again}`); if (s.side === 'flight') return sides(won ? 'You made it' : 'You missed your flight', `${won ? 'You are at the airport on time. The flight is delayed, of course.' : 'The gate has closed. There is another flight tomorrow, inshallah.'} ${again}`); if (s.side === 'driver') return sides(won ? 'You made it' : 'Still stuck', `${won ? p.id === 'airport' ? 'You are through, and only a little late. The plane is even later.' : 'You are through. The bakery closed ten minutes ago.' : 'Five minutes, and you can still see where you started.'} ${again}`); sides(won ? 'Mission complete' : 'Mission failed', `${s.over === 'protest' ? 'The protesters hold the street.' : 'The security forces have reopened the road.'} ${again}`); } }, 1800); }; }
     else { loading(0.88, 'Filling the streets'); await paint(); g.city = new City(g, keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, raised: (c, f) => crowd?.flag(c, f), war: warNow, changed: () => g.persist() }); if (war) g.city.sync(war); }
     loading(0.92, 'Polishing the light'); await paint(); try { await g.view.warm?.(); } catch (e) { console.warn('warm-up skipped:', e.message); }
-    show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; const chosenSpot = standoff ? null : new Promise((go) => atlas.ask((p) => { g.city.arrive(p); go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
+    show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; if (picked && !standoff) g.city.arrive(spot === 'serail' ? (([x, z]) => ({ x, z }))(world.toLocal(...PLACES.serail.street.at)) : null); const chosenSpot = standoff || picked ? null : new Promise((go) => atlas.ask((p) => { g.city.arrive(p); go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
     status(''); count('game_loaded', { ...what, seconds: Math.round((performance.now() - from) / 100) / 10 });
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
     crowd?.enter('drive'); window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
@@ -132,15 +132,8 @@ function drawBoard() {
   document.querySelector(`#l-roles [value=${shown}]`).checked = true; show('l-none', !list.length); $('l-none').textContent = best ? 'Nobody has a time here yet. Yours could be the first.' : 'The leaderboard cannot be reached right now.';
   $('l-list').replaceChildren(...list.map((q) => { const li = document.createElement('li'); li.append(cell('bdi', q.n), cell('span', SPOT[q.p] || ''), cell('b', clock(q.ms))); return li; }));
 }
-/** The start page shows who is fastest in each mission. A row opens that mission's leaderboard. */
-function drawTop() {
-  const cell = (tag, text) => Object.assign(document.createElement(tag), { textContent: text }), at = document.activeElement?.dataset?.top;
-  $('top-list').replaceChildren(...BOARDS.map((r) => { const q = best?.[r]?.[0], li = document.createElement('li'), b = Object.assign(document.createElement('button'), { type: 'button' }); b.dataset.top = r; b.disabled = $('s-board').disabled; b.append(cell('span', TAB[r]), ...(q ? [cell('bdi', q.n), cell('b', clock(q.ms))] : [cell('i', best ? 'No time yet' : '')])); b.addEventListener('click', () => board(true, r)); li.append(b); return li; }));
-  if (at) document.querySelector(`[data-top=${at}]`).focus({ preventScroll: true });
-}
-drawTop();
 let from = null;
-function board(on, role) { if (on) { from = document.activeElement; shown = role || shown; } modal('board', on); if (on) { drawBoard(); $('board').scrollTop = 0; $('l-close').focus(); } else (from?.isConnected ? from : document.querySelector(`[data-top=${shown}]`))?.focus(); }
+function board(on, role) { if (on) { from = document.activeElement; shown = role || shown; } modal('board', on); if (on) { drawBoard(); $('board').scrollTop = 0; $('l-close').focus(); } else from?.focus(); }
 $('s-board').addEventListener('click', () => board(true)); $('v-board').addEventListener('click', () => board(true, time?.r)); $('l-close').addEventListener('click', () => board(false)); $('board').addEventListener('click', (e) => { if (e.target === $('board')) board(false); });
 const KEYS = {
   protest: [['W A S D', 'Move. Hold Shift to run'], ['Mouse', 'Look and aim'], ['Q', 'Fire a round of fireworks where you look'], ['F', 'Throw a Molotov at the orange ring'], ['R', 'Build a burning tyre barricade'], ['G', 'Gas mask on or off'], ['E', 'Throw a gas canister back']],
@@ -161,12 +154,23 @@ for (const side of ALL) $('v-' + side).addEventListener('click', () => brief(sid
 $('b-go').addEventListener('click', () => { const side = chosen; modal('brief', false); ui.reset(); ui.side = side; document.body.classList.add('standoff'); document.body.classList.toggle('stuck', side === 'driver' || AWAY.includes(side)); document.body.classList.toggle('travel', AWAY.includes(side)); for (const i of ['job', 'done', 'phone', 'objective']) show(i, false); for (const i of ['front', 'kit', 'goals']) show(i, true); quit(); game.standoff.begin(side); match.begin(side, game.world.place.id, played++ > 0); mine = false; show('v-today', false); time = null; crowd?.enter(side, game.world.place.id); game.paused = false; if (!game.hinted) { game.hinted = true; hintSound(5); } document.activeElement?.blur(); });
 $('v-keep').addEventListener('click', keepPlaying); $('another').addEventListener('click', () => { time = null; sides('Another mission', 'Pick who you want to be. The street starts over.'); });
 $('v-leave').addEventListener('click', () => { modal('sides', false); $('leave').click(); });
-$('s-protest').addEventListener('click', () => load('protest')); $('s-forces').addEventListener('click', () => load('forces')); $('s-driver').addEventListener('click', () => load('driver')); $('s-drive').addEventListener('click', () => load());
-for (const side of AWAY) $('s-' + side).addEventListener('click', () => { document.querySelector('[name=place][value=airport]').checked = true; load(side); }); // only the airport road has these
-const places = () => show('s-away', where() === 'airport');
-for (const r of document.querySelectorAll('[name=place]')) { r.checked = r.value === (new URLSearchParams(location.search).get('place') || keep.get('place', 'downtown')); r.addEventListener('change', () => { keep.set('place', r.value); places(); }); }
-if (!document.querySelector('[name=place]:checked')) document.querySelector('[name=place]').checked = true;
-places();
+/** The start page has three steps: hello, the map, and the people in that street. The one in the middle has a day of their own, which depends on the place. */
+const DAYS = { drive: ['On foot', 'Go anywhere and take any car. Work for three sides, switch when it suits you, and hold the corners.'], driver: ['Stuck in traffic', 'You only went out for bread. Honk, yell, and squeeze through.'], landed: ['Just landed', 'Get your suitcase out of the airport and into town.'], flight: ['Catch your flight', 'Get your suitcase through the protest to the airport.'] };
+const SIDES = { protest: 'Block the road, then push up to the cordon.', forces: 'Clear the barricades and open the road.' }, PIC = { downtown: 'mosque', serail: 'serail', airport: 'airport' };
+let who = 'walk', day = 'drive';
+function step(name) { for (const i of ['home', 'map', 'who']) show('n-' + i, i === name); $('start').dataset.step = name; $('start').scrollTop = 0; status(''); if (name === 'home') $('n-play').focus({ preventScroll: true }); else $('n-' + name).querySelector('h2').focus({ preventScroll: true }); }
+function lineup() {
+  const ways = spot === 'airport' ? ['landed', 'flight', 'driver'] : ['drive', 'driver'], walk = who === 'walk'; if (!ways.includes(day)) day = ways[0];
+  $('n-line').style.setProperty('--pic', `url(/assets/cards/${PIC[spot]}.jpg)`); $('n-walk').src = `/assets/start/${spot === 'airport' ? 'traveller' : 'pedestrian'}.webp`; for (const b of $('n-line').children) b.setAttribute('aria-pressed', b.dataset.who === who);
+  $('n-ways').replaceChildren(...(walk ? ways : []).map((w) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: DAYS[w][0], onclick: () => { day = w; lineup(); $('n-ways').querySelector('[aria-pressed=true]').focus(); } }); b.setAttribute('aria-pressed', w === day); return b; }));
+  $('n-text').textContent = !walk ? SIDES[who] : day === 'driver' && spot === 'airport' ? 'You have a flight to catch. Honk, yell, and squeeze through.' : DAYS[day][1]; show('s-war', !!crowd && walk && day === 'drive');
+}
+$('n-play').addEventListener('click', () => step('map')); for (const b of document.querySelectorAll('#start .back')) b.addEventListener('click', () => step(b.closest('#n-who') ? 'map' : 'home'));
+for (const b of document.querySelectorAll('#n-city .spot')) b.addEventListener('click', () => { spot = b.dataset.place; keep.set('place', spot); lineup(); step('who'); });
+for (const b of $('n-line').children) b.addEventListener('click', () => { who = b.dataset.who; lineup(); });
+$('n-go').addEventListener('click', () => { const side = who === 'walk' ? day : who; load(side === 'drive' ? null : side, true); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('start').hidden && $('loading').hidden && ['credits', 'board', 'share'].every((i) => $(i).hidden) && $('start').dataset.step !== 'home') step($('start').dataset.step === 'who' ? 'map' : 'home'); });
+lineup();
 
 /** A job that is still being written, or waiting for a yes, is off the table once the player starts another. */
 function noOffer() { ++missionNo; talk = null; show('phone', false); show('job', false); }
@@ -190,7 +194,7 @@ function offer(m, why) {
   talk = () => { talk = null; show('job', false); audio.click(); game.startMission(m); }; show('job', true);
 }
 $('m-go').addEventListener('click', () => talk?.());
-const direct = new URLSearchParams(location.search).get('side'); if ([...ALL, 'drive'].includes(direct)) setTimeout(() => $('s-' + direct).click()); // a link such as /?side=forces goes straight in
+const direct = new URLSearchParams(location.search).get('side'); if ([...ALL, 'drive'].includes(direct)) setTimeout(() => { if (AWAY.includes(direct)) spot = 'airport'; load(direct === 'drive' ? null : direct); }); // a link such as /?side=forces goes straight in
 $('again').addEventListener('click', () => show('done', false));
 $('resume').addEventListener('click', () => pause(false));
 $('retry').addEventListener('click', () => { pause(false); game.heat = 0; game.beginStep(true); });
@@ -198,7 +202,7 @@ $('drop').addEventListener('click', () => { pause(false); if (game.city) game.ci
 /** A fresh page gives back all memory, which phones need between two games. */
 function restart(note = '') { game?.persist?.(); try { sessionStorage.setItem('turf:note', note); } catch {} location.reload(); }
 try { const note = sessionStorage.getItem('turf:note'); if (note) status(note, true); sessionStorage.removeItem('turf:note'); } catch {}
-$('leave').addEventListener('click', () => { quit(LITE); crowd?.leave(); if (LITE) return restart(); ++missionNo; ++loadNo; talk = null; game.persist?.(); game.dispose(); game = window.game = null; window.gameReady = false; modal('pause', false); ui.reset(); photos.place(null); for (const i of ['pause', 'hud', 'job', 'phone', 'done']) show(i, false); show('start', true); $('s-protest').focus(); });
+$('leave').addEventListener('click', () => { quit(LITE); crowd?.leave(); if (LITE) return restart(); ++missionNo; ++loadNo; talk = null; game.persist?.(); game.dispose(); game = window.game = null; window.gameReady = false; modal('pause', false); ui.reset(); photos.place(null); for (const i of ['pause', 'hud', 'job', 'phone', 'done']) show(i, false); show('start', true); step('home'); });
 /** While a dialog is open the rest of the page cannot be focused or clicked. */
 function modal(id, on) { show(id, on); const open = ['share', 'credits', 'board', 'atlas', 'pause', 'sides', 'brief'].find((i) => !$(i).hidden); for (const i of ['start', 'hud', 'pause', 'credits', 'board', 'sides', 'brief', 'atlas', 'share']) $(i).inert = !!open && i !== open; document.querySelector('footer').inert = !!open; }
 audio.changed(audio.on); $('sound').addEventListener('click', (e) => { audio.toggle(); if (e.detail) $('sound').blur(); }); // after a mouse click, Space belongs to the game again

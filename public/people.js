@@ -46,16 +46,21 @@ export async function preload() {
 // Part numbers in the data: 0 skin, 1 tinted top, 2 trousers or skirt, 3 shoes, 4 hair and brows, 5 top as drawn, 6 eyes, 7 scarf, 8 gown, 9 lashes, 10 hat, 11 visor
 function makeMaterial(look, pal, body) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), d = look.dims;
-  const U = { pal: { value: pal.map((h) => new THREE.Color(h)) }, dims: { value: new THREE.Vector4(d.eye, d.eyez, d.neck, d.hip) }, bumpLayer: { value: look.nlayer }, wrist: { value: d.wrist }, skirt: { value: look.name === 'f_shirt' || look.name === 'f_lady' ? 1 : 0 }, face: { value: new THREE.Vector4(...body.face) }, build: { value: new THREE.Vector2(...body.build) }, beard: { value: body.beard }, suit: { value: body.suit || 0 }, cloth: { value: maps.cloth }, colours: { value: maps.colour }, bumps: { value: maps.bump } };
+  const U = { pal: { value: pal.map((h) => new THREE.Color(h)) }, dims: { value: new THREE.Vector4(d.eye, d.eyez, d.neck, d.hip) }, bumpLayer: { value: look.nlayer }, wrist: { value: d.wrist }, skirt: { value: look.name === 'f_shirt' || look.name === 'f_lady' ? 1 : 0 }, face: { value: new THREE.Vector4(...body.face) }, build: { value: new THREE.Vector2(...body.build) }, beard: { value: body.beard }, suit: { value: body.suit || 0 }, cover: { value: 0 }, coverC: { value: new THREE.Color(0x111214) }, cloth: { value: maps.cloth }, colours: { value: maps.colour }, bumps: { value: maps.bump } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 slot; uniform vec4 dims; uniform vec4 face; uniform vec2 build; uniform float suit; varying vec4 vSlot; varying vec3 vR; varying vec3 vRN; varying vec2 vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (suit > 0.5 && suit < 1.5 && (slot.x == 1.0 || slot.x == 2.0 || slot.x == 5.0)) transformed += objectNormal * 0.016; // overalls hang loose\nif (slot.x < 0.5 && position.y > dims.x + 0.02) { vec3 c = position - vec3(0.0, dims.x + 0.02, dims.y - 0.085); transformed -= normalize(c) * 0.016 * smoothstep(0.02, 0.075, c.y - 0.3 * c.z); } /* scalp sits well under the hair */\nif (slot.x < 0.5) transformed -= normalize(normal) * 0.013 * slot.w / 255.0; /* skin tucked under cloth */\n{ vec3 h = position - vec3(0.0, dims.x, dims.y); float up = smoothstep(dims.z - 0.01, dims.z + 0.07, position.y), low = 1.0 - smoothstep(-0.09, 0.0, h.y), nose = exp(-pow(h.x / 0.017, 2.0) - pow((h.y + 0.035) / 0.026, 2.0)) * step(0.0, h.z + 0.02);\ntransformed.x *= 1.0 + up * (face.x + face.y * low); transformed.y += up * face.z * min(h.y + 0.01, 0.0); transformed.z += nose * face.w;\nfloat trunk = (1.0 - up) * (1.0 - smoothstep(0.2, 0.3, abs(position.x))) * smoothstep(0.25, 0.7, position.y); transformed.xz += normal.xz * trunk * build.x; transformed.z += max(normal.z, 0.0) * trunk * build.y * exp(-pow((position.y - dims.w - 0.13) / 0.14, 2.0)); }\nvSlot = slot; vR = position; vRN = normal; vU = uv;').replace('#include <uv_vertex>', '#include <uv_vertex>').replace('#include <common>', '#include <common>');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec4 vSlot; varying vec3 vR; varying vec3 vRN; varying vec2 vU; uniform vec3 pal[12]; uniform vec4 dims; uniform float bumpLayer; uniform float wrist; uniform float skirt; uniform float beard; uniform float suit; uniform sampler2D cloth; uniform sampler2DArray colours; uniform sampler2DArray bumps;
+varying vec4 vSlot; varying vec3 vR; varying vec3 vRN; varying vec2 vU; uniform vec3 pal[12]; uniform vec4 dims; uniform float bumpLayer; uniform float wrist; uniform float skirt; uniform float beard; uniform float suit; uniform float cover; uniform vec3 coverC; uniform sampler2D cloth; uniform sampler2DArray colours; uniform sampler2DArray bumps;
 vec2 clothUv() { vec3 n = abs(vRN); return n.y > n.x && n.y > n.z ? vR.xz : n.x > n.z ? vR.zy : vR.xy; }
+float fold(vec2 u) { float a = texture2D(cloth, u * vec2(2.1, 1.5) + 0.07).r, b = texture2D(cloth, u.yx * vec2(3.1, 4.7) + 0.31).r; a = 1.0 - abs(a * 2.0 - 1.0); b = 1.0 - abs(b * 2.0 - 1.0); return a * a * 0.010 + b * b * 0.0035 + texture2D(cloth, u * 16.0).g * 0.00025; }
+float crease(vec3 p, vec3 w) { return fold(p.zy) * w.x + fold(p.xz) * w.y + fold(p.xy) * w.z; } // blended from three sides, so there are no seams
 float clothH(vec2 u, float gown) { return texture2D(cloth, u * mix(vec2(3.4), vec2(6.0, 0.7), gown)).r * mix(0.012, 0.022, gown) + texture2D(cloth, u * 14.0).g * 0.0005; }`)
       .replace('#include <map_fragment>', `int S = int(vSlot.x + 0.5); vec4 tx = texture(colours, vec3(vU, floor(vSlot.y + 0.5))); vec3 col = tx.rgb; float rough = 0.92;
 if (S == 0) { float grain = texture2D(cloth, clothUv() * 26.0).g; col *= pal[0] * (0.94 + 0.12 * grain); float b = smoothstep(0.05, 0.95, vSlot.z / 255.0) * min(beard, 1.0); col = mix(col, pal[4] * 0.5 + col * 0.16, min(b * (0.35 + 0.5 * grain + 0.3 * max(beard - 1.0, 0.0)), 0.9)); rough = mix(0.5 + 0.22 * grain, 0.85, b); if (skirt > 0.5 && abs(vR.x) < 0.3 && vR.y > 0.56 && vR.y < dims.w + 0.05) discard; }
+if (S == 0 && cover > 0.5 && vR.y > dims.z - 0.01) { // a balaclava (1) or paper mask (2) is dyed onto the face, so it fits every nose
+  vec3 h = vR - vec3(0.0, dims.x, dims.y); bool on = cover < 1.5 ? !(abs(h.y + 0.002) < 0.019 && h.z > -0.055 && abs(h.x) < 0.056) : h.y < -0.022 + 0.25 * abs(h.x) && h.y > -0.118 && h.z > -0.085;
+  if (on) { float t = texture2D(cloth, clothUv() * 20.0).g; col = coverC * (0.75 + 0.5 * t) * (cover > 1.5 ? 0.92 + 0.08 * sin(h.y * 520.0) : 1.0); rough = 0.93; } }
 else if (S == 1) col *= pal[1] * 2.6;
 else if (S == 2) col *= pal[2];
 else if (S == 3) { if (skirt < 0.5 && vR.y > 0.115) discard; col *= mix(1.0, 0.3, smoothstep(0.03, 0.16, tx.r - tx.b)); rough = 0.6; }
@@ -68,21 +73,36 @@ else if (S >= 8) { if (S == 8 && abs(vR.x) > wrist - 0.012) discard; col = pal[S
 if (suit > 0.5 && (S == 1 || S == 2 || S == 5)) { // 1 white overalls, 2 army camouflage, 3 riot police, 4 plain clothes in pal[1] and pal[2]
   vec2 u = clothUv(); float lum = 0.75 + 0.5 * texture2D(cloth, u * 3.0).r, a = texture2D(cloth, u * 1.9 + 0.13).r, b = texture2D(cloth, u.yx * 2.7 + 0.41).r;
   bool top = vR.y > dims.w + 0.02; vec3 c = top ? pal[1] : pal[2];
-  if (suit < 1.5) c = vec3(0.80, 0.82, 0.84) * (abs(vR.x) < 0.006 && vR.z > 0.0 && top ? 0.75 : 1.0);
+  if (suit < 1.5) { // white overalls after a day at burning barricades: a zip, an elastic waist, soot on the forearms, grey knees and hems
+    float n1 = texture2D(cloth, u * 1.3 + 0.2).r, n2 = texture2D(cloth, u * 5.1).r; c = vec3(0.60, 0.61, 0.60);
+    c *= abs(vR.x) < 0.005 && vR.z > 0.0 && top ? 0.55 : 1.0; c *= 1.0 - 0.28 * exp(-pow((vR.y - dims.w - 0.05) / 0.012, 2.0)) * (0.6 + 0.4 * sin(vR.x * 420.0));
+    float soot = 0.75 * smoothstep(0.30, 0.62, abs(vR.x)) * smoothstep(0.25, 0.75, n1 + 0.25 * n2) + 0.60 * (1.0 - smoothstep(0.06, 0.42, vR.y)) * (0.4 + 0.8 * n1) + 0.45 * exp(-pow((vR.y - 0.5) / 0.09, 2.0)) * step(0.0, vRN.z) * n1 + 0.30 * smoothstep(0.55, 0.9, n1 * 0.7 + n2 * 0.4);
+    c = mix(c, vec3(0.115, 0.098, 0.080), clamp(soot, 0.0, 0.8)); }
   else if (suit < 2.5) c = a > 0.52 ? vec3(0.105, 0.115, 0.06) : b > 0.55 ? vec3(0.13, 0.085, 0.045) : a + b > 0.62 ? vec3(0.24, 0.215, 0.13) : vec3(0.165, 0.17, 0.095);
   else if (suit < 3.5) { vec2 q = floor(u * 70.0) / 70.0; float d = texture2D(cloth, q * 2.3).r + 0.35 * fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5); c = d > 0.72 ? vec3(0.035, 0.045, 0.07) : d > 0.45 ? vec3(0.09, 0.11, 0.155) : vec3(0.17, 0.195, 0.245); }
-  if (suit < 1.5) lum = 0.94 + 0.12 * (lum - 0.75); col = c * lum; rough = suit < 1.5 ? 0.62 : 0.93; }
+  if (suit < 1.5) lum = 0.94 + 0.12 * (lum - 0.75); col = c * lum; rough = suit < 1.5 ? 0.70 : 0.93; }
 diffuseColor.rgb *= col;`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 float sheen = S == 4 ? 0.22 : S == 1 || S == 2 || S == 5 || S == 7 || S == 8 ? 0.45 : 1.0; material.specularColor *= sheen; material.specularColorBlended *= sheen; material.specularF90 *= sheen; // hair and cloth trap light`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+{ float nv = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), nl = 1.0;
+#if NUM_DIR_LIGHTS > 0
+  nl = clamp(dot(normal, directionalLights[0].direction), 0.0, 1.0);
+#endif
+ 
+  if (S == 0) { reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.55, 0.94, 0.78), pow(1.0 - nl, 3.0)); reflectedLight.indirectDiffuse *= vec3(1.10, 0.99, 0.94); } // light that has been through skin comes out red
+  else if (S != 6 && S != 9 && S != 4) reflectedLight.indirectDiffuse *= 1.0 + 0.7 * nv * nv * nv; } // the fuzz on cloth catches light at grazing angles`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <normal_fragment_maps>', `vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
 if (S == 1 || S == 2 || S == 5) { vec2 ux = dFdx(vU), uy = dFdy(vU); vec3 a = cross(py, normal), b = cross(normal, px), T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y; float sc = max(dot(T, T), dot(B, B)); sc = sc == 0.0 ? 0.0 : inversesqrt(sc);
   vec3 n = texture(bumps, vec3(vU, bumpLayer)).xyz * 2.0 - 1.0; n.xy *= vec2(1.25, -1.25); normal = normalize(T * sc * n.x + B * sc * n.y + normal * n.z); }
-else if (S == 7 || S == 8 || S == 0) { vec2 u = clothUv() * (S == 0 ? 9.0 : 1.0); float g = S == 8 ? 1.0 : 0.0, k = S == 0 ? 0.03 : S == 8 && abs(vR.x) > 0.19 ? 0.3 : 1.0, h = clothH(u, g); vec2 dh = k * vec2(clothH(u + dFdx(u), g) - h, clothH(u + dFdy(u), g) - h);
+if (suit > 0.5 && (S == 1 || S == 2 || S == 5)) { // creases of a thin overall, or the lighter ones of a uniform
+  vec3 w = pow(abs(normalize(vRN)), vec3(3.0)); w /= w.x + w.y + w.z; float k = (suit < 1.5 ? 0.60 : 0.35) * smoothstep(26.0, 6.0, length(vViewPosition)), h = crease(vR, w); vec2 dh = k * vec2(crease(vR + dFdx(vR), w) - h, crease(vR + dFdy(vR), w) - h);
+  vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1) * faceDirection; if (abs(dt) > 1e-12) normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * r1 + dh.y * r2)); }
+if (S == 7 || S == 8 || S == 0) { vec2 u = clothUv() * (S == 0 ? 9.0 : 1.0); float g = S == 8 ? 1.0 : 0.0, k = S == 0 ? 0.03 : S == 8 && abs(vR.x) > 0.19 ? 0.3 : 1.0, h = clothH(u, g); vec2 dh = k * vec2(clothH(u + dFdx(u), g) - h, clothH(u + dFdy(u), g) - h);
   vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1) * faceDirection; if (abs(dt) > 1e-12) normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * r1 + dh.y * r2)); }`);
   };
-  m.customProgramCacheKey = () => 'person14'; return m;
+  m.customProgramCacheKey = () => 'person16'; m.userData.U = U; return m;
 }
 
 const PHONE = new THREE.BoxGeometry(0.072, 0.012, 0.148), PHONE_MAT = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.25 });
@@ -173,6 +193,9 @@ export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, tread
 
 /** Fix a shape to a bone. It is drawn in the person's standing space: feet at 0, facing +z. */
 export function wear(p, bone, obj) { obj.matrixAutoUpdate = false; obj.matrix.copy(p.rig.look.inv[bone]); p.rig.bones[bone].add(obj); return obj; }
+
+/** Covers the lower face with cloth: 1 balaclava, 2 paper mask, 0 nothing. */
+export function coverFace(p, kind, color) { const U = p.rig.mesh.material.userData.U; U.cover.value = kind; if (color !== undefined) U.coverC.value.set(color); }
 
 /** Free what one person owns; shared shapes and textures stay. */
 export function disposePerson(p) { p.rig.mesh.material.dispose(); p.rig.mesh.skeleton.dispose(); }

@@ -117,7 +117,7 @@ function buildField(w, cobbled, mask, turn) {
 // ---------- surface shader ----------
 const HEAD = /* glsl */`
 uniform sampler2DArray tC, tN; uniform sampler2D tF, tD, tM, tZ; uniform vec2 uRot; uniform float uUrban; varying vec3 vW, vG;
-vec2 P, gX, gY, uR; vec3 sC, sN; float sR;
+vec2 P, gX, gY, uR; vec3 sC, sN; float sR, wet = 0.0;
 vec2 rot(vec2 p){ return vec2(p.x*uR.x+p.y*uR.y, p.y*uR.x-p.x*uR.y); }
 void frame(vec2 r){ uR = r; P = rot(vW.xz); gX = rot(dFdx(vW.xz)); gY = rot(dFdy(vW.xz)); }
 void lay(float L, float size, float w, vec3 tint, float bump){
@@ -153,6 +153,9 @@ const ROAD_SURF = COMMON + /* glsl */`
   // gutter: grit and damp against the kerb
   float gut = 1.0-smoothstep(.0,.55,e+(z3.g-.5)*.35); sC = mix(sC, vec3(.115,.10,.08)*(.7+.6*z3.b), gut*.6); sC *= mix(.62,1.0,smoothstep(0.0,.28,e));
   sC = mix(sC, sC*vec3(1.14,1.10,1.02)+.006, smoothstep(.5,.75,z1.a)*.5);
+  // it rained this morning: water stands along the kerbs and in the worn tracks, with damp asphalt around it
+  float dip = z2.a*.50+z3.a*.26+z1.b*.24 + .10*exp(-pow((e-.45)/.5,2.0)) + .035*tr - .05*cob, damp = smoothstep(.54,.66,dip); wet = smoothstep(.640,.665,dip);
+  sC *= 1.0-.36*damp-.24*wet; sR = mix(sR, .50, damp*.75); sR = mix(sR, .05, wet); sN *= 1.0-.97*wet;
 `;
 const TOP_SURF = COMMON + /* glsl */`
   vec3 mk = texture2D(tM, (vW.xz+${R.toFixed(1)})/${(2 * R).toFixed(1)}).rgb; float inside = step(max(abs(vW.x),abs(vW.z)),${R.toFixed(1)}); mk *= inside; d = mix(6.0,d,inside); wallD = mix(14.0,wallD,inside);
@@ -233,7 +236,8 @@ function surface(field, mask, turn, urban, body) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW, vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vG = normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD)
       .replace('#include <map_fragment>', body + '\ndiffuseColor.rgb = max(sC, vec3(.004));')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(sR, .28, 1.0);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(sR, .28, 1.0), .05, wet);')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - wet;') // tells render.js where to look for reflections
       .replace('#include <normal_fragment_maps>', 'if (vG.y > .5) { normal = normalize((viewMatrix*vec4(sN.x,1.0,sN.y,0.0)).xyz); }');
   };
   m.customProgramCacheKey = () => 'ground' + body.length;

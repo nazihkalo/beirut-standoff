@@ -131,6 +131,12 @@ body:has(#garage:not([hidden])) #real,body:has(#done:not([hidden])) #real,body:h
 #start .card{width:min(600px,100%)}#start h1+p{margin:18px 0 24px}
 .pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}#start .pick button,#s-driver{display:grid;gap:5px;align-content:start;text-align:left;border-radius:10px;padding:16px 18px;width:100%}#start .pick b{font-size:22px;letter-spacing:-.01em}#start .pick span,#s-driver span{font-size:15px;line-height:1.4;font-weight:400}#s-protest{background:#f0d21f;border-color:#f0d21f;color:#16181a}#s-protest:hover{background:#ffe544}#s-forces{background:#7f9fbb;border-color:#7f9fbb;color:#0d1419}#s-forces:hover{background:#97b5cf}#s-driver{margin:10px 0 0;background:#0d1419b8;border:1px solid #fff6;color:#fff}#s-driver:hover{background:#1c2830}#s-driver b{font-size:17px}@media(max-width:420px){.pick{gap:8px}#start .pick button{padding:14px}#start .pick b{font-size:19px}}
 
+/* the live count and the score everyone shares */
+#today{margin-top:14px;padding-top:14px;border-top:1px solid #fff3;min-height:128px;visibility:hidden}#today.on{visibility:visible}#start #t-from{margin-bottom:4px}
+#start #t-here{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(20px,env(safe-area-inset-top));background:var(--glass);border-radius:999px;padding:7px 14px;font-size:15px;font-weight:600;z-index:1}#t-here:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#6fdc8c;margin-right:8px}@media(max-width:480px){#start #t-here{font-size:13px;padding:5px 11px;right:14px;top:max(12px,env(safe-area-inset-top))}}
+#t-who{font-size:15px;font-weight:600}#today .line{position:relative;height:8px;margin:8px 0 7px;border-radius:4px;background:#7f9fbb}#today .line i{position:absolute;inset:0 auto 0 0;width:var(--at,50%);border-radius:4px 0 0 4px;background:#f0d21f;transition:width .8s var(--ease)}#today .line u{position:absolute;top:-3px;left:var(--at,50%);width:3px;height:14px;margin-left:-1.5px;border-radius:1px;background:#fff;transition:left .8s var(--ease)}
+#sides #v-today{margin-top:8px;font-weight:600}
+
 /* phones: thumbs rest on the screen, so nothing may select, zoom or lead away by accident */
 .touching{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:manipulation}.touching #hud,.touching #touch{touch-action:none}
 body.touching:has(#hud:not([hidden])) footer a{pointer-events:none}

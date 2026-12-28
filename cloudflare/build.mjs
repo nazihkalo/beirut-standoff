@@ -19,6 +19,7 @@ const swap = (a, b) => { if (!page.includes(a)) throw new Error('index.html no l
 swap('<span id="s-writer"> Place names in the game go to Claude to write jobs.</span>', '');
 if (site) swap('content="/assets/ui/share.jpg"', `content="${site}/assets/ui/share.jpg"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`);
 swap('Some missions are written by Claude.', '');
+swap('<section id="today"', '<section id="today" data-live');
 await writeFile(path.join(out, 'index.html'), page);
 // Cloudflare compresses only some file types; served as wasm, the 9.8 MB of people shrinks to 6.3 MB.
 await writeFile(path.join(out, '_headers'), '/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n\n/assets/*.bin\n  Content-Type: application/wasm\n\nhttps://:sub.nazihkalo.workers.dev/*\n  X-Robots-Tag: noindex\n');

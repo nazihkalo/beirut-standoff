@@ -4,7 +4,7 @@
 <body>
 <canvas id="view" aria-label="Game view"></canvas>
 <main id="start">
-  <div class="art" aria-hidden="true"></div>
+  <div class="art" aria-hidden="true"></div><p id="t-here" hidden></p>
   <div class="card">
     <h1>Beirut <br>Standoff</h1>
     <p>Pick a street and a side. Or just try to get home.</p>
@@ -13,6 +13,7 @@
     <button id="s-driver" type="button"><b>Stuck in traffic</b><span>You only went out for bread. Honk, yell, and squeeze through.</span></button>
     <div class="pick" id="s-away" hidden><button id="s-landed" type="button"><b>Just landed</b><span>Get your suitcase out of the airport and into town.</span></button><button id="s-flight" type="button"><b>Catch your flight</b><span>Get your suitcase through the protest to the airport.</span></button></div>
     <button id="s-drive" class="plain" type="button">Or skip the protest and drive around Beirut</button>
+    <section id="today" aria-label="Today's street" hidden><b id="t-who"></b><div class="line" aria-hidden="true"><i></i><u></u></div><small id="t-from"></small><small id="t-doing"></small></section>
     <p id="status" role="status"></p>
     <div class="by"><span>Built by <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a></span><button id="s-credits" class="plain" type="button">Credits</button></div>
     <small>Inspired by the protests of December 2026. The people, the street battle and its outcome are invented. If you open the real street view, your spot in the game goes to Mapillary.<span id="s-writer"> Place names in the game go to Claude to write jobs.</span></small>
@@ -63,7 +64,7 @@
     <dl class="by-key"><dt>W A S D</dt><dd>Move or drive</dd><dt>Mouse, J L</dt><dd>Look around</dd><dt>Shift</dt><dd>Run</dd><dt>Space</dt><dd>Jump, or handbrake</dd><dt>E</dt><dd>Get in or out of a car</dd><dt>F</dt><dd>Take a photo</dd><dt>V</dt><dd>See the real street</dd><dt>T</dt><dd>Autodrive to the job</dd><dt>H</dt><dd>Horn</dd><dt>Q</dt><dd>Car radio</dd><dt>R</dt><dd>Retry a stop, or put the car back on the road</dd><dt>M</dt><dd>Sound on or off</dd><dt>Esc</dt><dd>Pause</dd><dt>Gamepad</dt><dd>Sticks, triggers, Y for cars</dd></dl>
     <dl class="by-touch"><dt>Left stick</dt><dd>Move, steer and drive</dd><dt>Drag</dt><dd>Look around</dd><dt>Car</dt><dd>Get in. In a car, Exit gets you out</dd><dt>Real</dt><dd>Shows a photo of the real street</dd><dt>Auto</dt><dd>Drives to the job for you</dd><dt>Brake</dt><dd>Handbrake, hold it to slide</dd><dt>To road</dt><dd>Puts the car back on the road</dd></dl></div></div>
 </div></div>
-<div id="sides" role="dialog" aria-modal="true" aria-labelledby="v-title" hidden><div class="sheet"><h2 id="v-title">Beirut Standoff</h2><p id="v-text"></p>
+<div id="sides" role="dialog" aria-modal="true" aria-labelledby="v-title" hidden><div class="sheet"><h2 id="v-title">Beirut Standoff</h2><p id="v-text"></p><p id="v-today" hidden></p>
   <button id="v-keep" class="go" type="button">Keep playing</button><h3>Or start another mission</h3>
   <div class="pair"><button id="v-protest" type="button"><b>Protester</b><span>Push up the street to the cordon. You have fireworks, Molotovs, burning tyres and a gas mask.</span></button><button id="v-forces" type="button"><b>Security forces</b><span>Clear the road and push the crowd back. You have tear gas, a shield, an armoured carrier and a tank.</span></button><button id="v-driver" type="button"><b>Stuck in traffic</b><span>You only went out for bread. Honk, yell, and squeeze through to the other end.</span></button></div>
   <div class="pair" id="v-away" hidden><button id="v-landed" type="button"><b>Just landed</b><span>Take a moped to the cordon, walk your suitcase through, and find the getaway car.</span></button><button id="v-flight" type="button"><b>Catch your flight</b><span>Leave the car at the protest, walk your suitcase through, and ride to the airport.</span></button></div>
@@ -97,6 +98,7 @@
     <p>Rendered in this game. Shared under CC BY-SA 4.0, because it shows the panels made from kaartcam's photo.</p>
     <h3>Visitor counts</h3>
     <p>The online game counts visits, device types, and which missions people play, using PostHog. It sets no cookies and records nothing on screen.</p>
+    <p>It also shows how many people have the game open, and adds up everyone's finished missions into one score a day. Only the totals are kept: no names, addresses or places.</p>
     <h3>Software</h3>
     <p>Drawn with <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a>, MIT licence. Some missions are written by Claude.</p></section></div>
 </div></div>

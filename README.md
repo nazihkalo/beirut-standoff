@@ -62,6 +62,10 @@ Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordin
 The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, and the usual browser, device, country and referrer details.
 It runs without cookies or anything stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
+The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.
+`cloudflare/street.mjs` (a Durable Object) keeps four things: the date, and that day's totals for protesters, security forces and travellers. No names, addresses or places. `public/today.js` is the part in the page.
+The count is hidden while fewer than five people are here. A local copy has neither, and if the counter cannot be reached the game plays on without it.
+
 ## Real street photos
 Press V (Real on a phone) for the closest real photo, from Mapillary. It needs `MAPILLARY_ACCESS_TOKEN` in `.env`, here or one folder up. The token
 stays on the local server, photos are not saved to disk, and nothing is sent to Mapillary until the view is first opened. Photos are CC BY-SA: keep the credit line.

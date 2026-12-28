@@ -1,6 +1,7 @@
 // The online version of server.mjs. Files are served by Cloudflare itself; only /api/ reaches this code.
 // The free plan allows 10 ms of computing per request, so big replies are passed on without being parsed.
 import { HttpError, RADIUS, UA, OVERPASS, firstToWork, geocode, overpassQuery, photoCellPath, isPhotoHost, completeMap, mapKey, KEEP } from '../sources.mjs';
+export { Street } from './street.mjs';
 
 const json = (v, status = 200) => new Response(typeof v === 'string' ? v : JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
@@ -35,6 +36,12 @@ const ask = (path, env, what) => {
 
 async function handle(req, env, ctx) {
   const url = new URL(req.url), q = url.searchParams, path = url.pathname;
+  if (path === '/api/live') { // not every browser says where a WebSocket comes from in Sec-Fetch-Site, but all of them send Origin
+    if (req.headers.get('Origin') !== url.origin) throw new HttpError(403, 'This address only works from inside the game.');
+    if (req.headers.get('Upgrade') !== 'websocket' || !env.STREET) throw new HttpError(404, 'Not found.');
+    if (env.LIVE_LIMIT && !(await env.LIVE_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'local' })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
+    return env.STREET.get(env.STREET.idFromName('beirut')).fetch(new Request(url, { headers: { Upgrade: 'websocket' } })); // the visitor's address stays here
+  }
   // Only the game itself may use these addresses, so nobody borrows the photo key or the map servers for another site.
   if ((req.headers.get('Sec-Fetch-Site') || 'none') !== 'same-origin') throw new HttpError(403, 'This address only works from inside the game.');
   const who = req.headers.get('CF-Connecting-IP') || 'local', limit = path.startsWith('/api/photo') ? env.PHOTO_LIMIT : env.MAP_LIMIT;

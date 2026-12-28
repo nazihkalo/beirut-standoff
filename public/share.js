@@ -1,6 +1,6 @@
 // Sharing: a link that drops a friend into the same mission, a message, and a picture of the game as it looks right now.
 import { clock } from './today.js';
-const SITE = 'https://beirutstandoff.app', ROLES = ['protest', 'forces', 'driver', 'landed', 'flight', 'drive'], PLACES = ['downtown', 'serail', 'airport'], NAME = { protest: 'a protester', forces: 'the security forces', driver: 'a driver stuck in traffic', landed: 'a traveller with a suitcase', flight: 'a traveller late for a flight' };
+const SITE = 'https://beirutstandoff.app', ROLES = ['protest', 'forces', 'driver', 'landed', 'flight', 'drive', 'girl'], PLACES = ['downtown', 'serail', 'airport'], NAME = { protest: 'a protester', forces: 'the security forces', driver: 'a driver stuck in traffic', landed: 'a traveller with a suitcase', flight: 'a traveller late for a flight' };
 const SIDE = { protest: 'the protesters', forces: 'the security forces', valet: 'the Valets' };
 
 /** The address to share. A copy on somebody's own computer still shares the real site. */
@@ -19,15 +19,16 @@ export const CARDS = [
 ];
 export const cardFile = (id) => (id === 'barricade' ? '/assets/ui/share.jpg' : `/assets/cards/${id}.jpg`);
 export function shareLink({ side, place, ms, card } = {}, home = SITE) {
-  const u = new URL(card !== 'barricade' && CARDS.some((c) => c.id === card) ? `/c/${card}` : '/', /^https:\/\//.test(home) ? home : SITE); if (!ROLES.includes(side)) return u.href; u.searchParams.set('side', side); if (side === 'drive') return u.href;
+  const u = new URL(card !== 'barricade' && CARDS.some((c) => c.id === card) ? `/c/${card}` : '/', /^https:\/\//.test(home) ? home : SITE); if (!ROLES.includes(side)) return u.href; u.searchParams.set('side', side); if (side === 'drive' || side === 'girl') return u.href;
   if (PLACES.includes(place)) u.searchParams.set('place', place); if (Number.isInteger(ms) && ms > 0) u.searchParams.set('beat', ms); return u.href;
 }
 export function shareText({ side, ms, who, corners, card } = {}) {
   if (side === 'drive') return who ? `I work for ${SIDE[who]} in Beirut now${corners ? `, and we hold ${corners} ${corners === 1 ? 'corner' : 'corners'}` : ''}. Come and take ${corners === 1 ? 'it' : corners ? 'them' : 'one'} from me.` : 'I am loose in Beirut and every car is unlocked. Come and pick a side.';
+  if (side === 'girl') return 'Pilates, matcha, gossip in Saifi. I have never been so busy. Come and live my day in Beirut.';
   if (NAME[side] && ms) return `I finished Beirut Standoff in ${clock(ms)} as ${NAME[side]}. Beat that.`; if (NAME[side]) return `I am playing Beirut Standoff as ${NAME[side]}. Which side are you on?`; return (CARDS.find((c) => c.id === card) || CARDS[0]).line;
 }
 /** A challenge from a link: { side, place, ms }, or null. Times no mission can have are ignored. */
-export function readDare(search) { const q = new URLSearchParams(search), ms = Number(q.get('beat')), side = q.get('side'), place = q.get('place') || 'downtown'; return Number.isInteger(ms) && ms >= 25e3 && ms < 300e3 && side !== 'drive' && ROLES.includes(side) && PLACES.includes(place) ? { side, place, ms } : null; }
+export function readDare(search) { const q = new URLSearchParams(search), ms = Number(q.get('beat')), side = q.get('side'), place = q.get('place') || 'downtown'; return Number.isInteger(ms) && ms >= 25e3 && ms < 300e3 && !['drive', 'girl'].includes(side) && ROLES.includes(side) && PLACES.includes(place) ? { side, place, ms } : null; }
 
 /** The game as it looks now, cropped to the size of a card. The canvas has to be copied at once, before the browser clears it. */
 function crop(src) { const c = document.createElement('canvas'), W = c.width = 1200, H = c.height = 630, w = src.width, h = src.height, k = Math.max(W / w, H / h), sw = W / k, sh = H / k; c.getContext('2d').drawImage(src, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, W, H); return c; }

@@ -88,7 +88,9 @@ export class Standoff {
     const f = { KeyF: 'throwIt', KeyR: 'build', KeyG: 'swapMask', KeyQ: 'rockets' }[code]; if (f) { this[f](); return true; }
     if (code === 'KeyE' && this.side === 'protest') { this.throwBack(); return true; } return ['KeyT', 'KeyQ', 'Digit1', 'Digit2'].includes(code);
   }
-  swapMask() { if (!this.mask && this.filter < 0.15) return this.g.ui.toast('The filter needs a moment'); this.mask = !this.mask; setMask(this.g.me, this.mask); this.g.audio.click(); }
+  swapMask() { if (!this.mask && this.filter < 0.15) return this.g.ui.toast('Your mask needs a moment to fill with air'); this.mask = !this.mask; setMask(this.g.me, this.mask); this.g.audio.click(); }
+  /** How many of each thing the player can carry. */
+  get full() { return KIT[this.side]; }
   use(what, none) { const s = this.stock[this.side]; if (s[what] < 1) { if (none) this.g.ui.toast(none); return false; } s[what] -= 1; return true; }
   aim() { const g = this.g, far = clamp(25 - g.pitch * 26, 7, 32), own = g.me.state === 'car' ? 3.4 : 0, y = g.yaw; return { x: g.me.x + Math.sin(y) * (far + own), z: g.me.z + Math.cos(y) * (far + own) }; }
   throwIt() {
@@ -98,8 +100,8 @@ export class Standoff {
   build() {
     const g = this.g, me = g.me, fx = Math.sin(me.h), fz = Math.cos(me.h); if (me.state !== 'foot' || this.busy) return;
     if (this.side === 'protest') {
-      const q = this.street(me.x + fx * 1.9, me.z + fz * 1.9); if (Math.abs(q.u) > this.half + 1) return g.ui.toast('Build it on the road'); if (this.blocks.some((b) => Math.hypot(b.s - q.s, b.u - q.u) < 1.5)) return g.ui.toast('Something is already there'); if (q.s > this.front + 5) return g.ui.toast('Too far forward');
-      if (this.use('build', 'More tyres are on the way')) { this.mark('build'); this.place('tyres', q.s, q.u, true); this.busy = { t: 0, long: 0.7, low: true }; g.audio.thud(4); } return;
+      const q = this.street(me.x + fx * 1.9, me.z + fz * 1.9); if (Math.abs(q.u) > this.half + 1) return g.ui.toast('Place the tires on the road'); if (this.blocks.some((b) => Math.hypot(b.s - q.s, b.u - q.u) < 1.5)) return g.ui.toast('Something is already there'); if (q.s > this.front + 5) return g.ui.toast('Too close to the soldiers. Step back a little');
+      if (this.use('build', 'More tires are on the way')) { this.mark('build'); this.place('tyres', q.s, q.u, true); this.busy = { t: 0, long: 0.7, low: true }; g.audio.thud(4); } return;
     }
     if (!this.use('build')) return; this.busy = { t: 0, long: 0.45, shove: true }; g.audio.thud(3);
     for (const a of this.agents) { const dx = a.x - me.x, dz = a.z - me.z, d = Math.hypot(dx, dz); if (a.side === 'protest' && d < 3.4 && dx * fx + dz * fz > d * 0.4) { if (a.down) continue; g.knock(a, fx * 7, fz * 7, 4 + Math.random() * 2); this.shake(a, 0.4); } }
@@ -112,14 +114,14 @@ export class Standoff {
   /** Counts towards the player's goals. */
   mark(id, n = 1) {
     if (!this.live || this.over) return; const list = GOALS[this.side], q = list.find((x) => x.id === id); if (!q || (this.tally[id] || 0) >= q.need) return; this.tally[id] = (this.tally[id] || 0) + n; if (this.tally[id] < q.need) return;
-    this.goal = nextGoal(this.side, this.tally); if (id === 'front') return; this.g.audio.chime(); this.g.ui.toast(this.civil ? q.done : `${q.done}. Your side takes heart`); if (!this.civil) for (const a of this.agents) if (a.side === this.side) a.nerve = 1; else this.shake(a, 0.08);
+    this.goal = nextGoal(this.side, this.tally); if (id === 'front') return; this.g.audio.chime(); this.g.ui.toast(this.civil ? q.done : `${q.done}. Your side feels stronger`); if (!this.civil) for (const a of this.agents) if (a.side === this.side) a.nerve = 1; else this.shake(a, 0.08);
   }
   /** Where the arrow points for the current goal. */
   target() {
     const g = this.g, q = this.goal, near = (list) => list.slice().sort((a, b) => Math.hypot(a.x - g.me.x, a.z - g.me.z) - Math.hypot(b.x - g.me.x, b.z - g.me.z))[0]; if (!q || g.me.state === 'entering') return null; if (this.trip?.on) return this.trip.target(); const up = (o, y) => o && { x: o.x, z: o.z, y }; if (this.side === 'driver') return q.id === 'crowd' ? up(this.world(this.front - 14, 0), 3.4) : q.id === 'front' ? up(this.world(LENGTH + 10, 0), 4) : null;
     if (q.id === 'burn') return up(near(this.armour.filter((c) => !c.hitOnce)), 3.6); if (q.id === 'drive') return up(near(this.armour), 3.6); if (q.id === 'clear') return up(near(this.blocks), 2.4); if (q.id === 'build') return up(this.world(this.front - 4, 0), 1.6); if (q.id === 'front') return up(this.world(this.side === 'protest' ? this.front + GAP : this.front, 0), 3.2); return up(this.world(q.id === 'gas' ? this.front - 5 : this.front + GAP + 2, 0), 3.4);
   }
-  throwBack() { const g = this.g, c = this.clouds.find((q) => Math.hypot(q.x - g.me.x, q.z - g.me.z) < 2.6); if (!c) return g.ui.toast(this.clouds.length ? 'Get closer to the canister' : 'No gas canister to throw back'); c.t = 0; const t = this.world(this.front + GAP + 3, R(8)); g.me.h = this.h; this.busy = { t: 0, long: 0.5, fire: () => this.launch('gas', g.me, t, 1.7, true) }; }
+  throwBack() { const g = this.g, c = this.clouds.find((q) => Math.hypot(q.x - g.me.x, q.z - g.me.z) < 2.6); if (!c) return g.ui.toast(this.clouds.length ? 'Get closer to the gas' : 'There is no gas to throw back'); c.t = 0; const t = this.world(this.front + GAP + 3, R(8)); g.me.h = this.h; this.busy = { t: 0, long: 0.5, fire: () => this.launch('gas', g.me, t, 1.7, true) }; }
   launch(kind, from, to, y0 = 1.7, mine = false) {
     const g = this.g, dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz) || 1, T = clamp(d / 15, 0.55, 2.4), m = this.cans.find((q) => !q.visible && q.userData.kind === kind); if (m) m.visible = true;
     this.shots.push({ kind, m, mine, x: from.x, y: g.y(from.x, from.z) + y0, z: from.z, vx: dx / T, vz: dz / T, vy: (g.y(to.x, to.z) - g.y(from.x, from.z) - y0) / T + G * T / 2, t: 0 });
@@ -160,7 +162,7 @@ export class Standoff {
     if (this.civil) { this.ring.visible = this.bottle.visible = false; const me = this.g.me; if (me.down) this.lieDown(me, dt); return; }
     if (this.rescue && (this.rescue.t -= dt) <= 0) { this.g.blink(this.rescue.fn); this.rescue = null; }
     const g = this.g, me = g.me, foot = me.state === 'foot', s = this.stock[this.side], kit = KIT[this.side]; for (const k in kit) s[k] = Math.min(kit[k][0], s[k] + dt / kit[k][1]);
-    this.filter = clamp(this.filter + (this.mask ? -dt / 45 : dt / 25), 0, 1); if (this.mask && !this.filter) { this.swapMask(); g.ui.toast('Your filter is spent. Get out of the gas'); }
+    this.filter = clamp(this.filter + (this.mask ? -dt / 45 : dt / 25), 0, 1); if (this.mask && !this.filter) { this.swapMask(); g.ui.toast('Your mask is out of air. Get out of the gas'); }
     if (foot && !me.down && this.side === 'protest') for (const c of this.armour) if (g.struck(me, c, 1.8)) { g.knock(me, c.vx * 1.6, c.vz * 1.6, 9); this.busy = null; this.hurt(1); g.ui.toast('A vehicle knocked you down'); break; }
     if (me.down) { this.bottle.visible = this.ring.visible = false; return this.lieDown(me, dt); }
     if (this.barrage && (this.next -= dt) <= 0) { this.next = 0.22; this.barrage--; const p = g.pitch, far = clamp(50 - p * 90, 9, 60); this.shootRocket(me, g.yaw + R(0.05), p < 0.02 ? 0.3 + (0.02 - p) * 2.4 : Math.atan2(-0.5, far) + 0.03, true); }

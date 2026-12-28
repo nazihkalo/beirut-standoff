@@ -31,7 +31,7 @@ export class Street {
     else if (m.t === 'flag') await this.flag(ws, at, m);
     else if (m.t === 'name') await this.sign(ws, at, m.n);
     else if (m.t === 'end' && at.s && this.now() - at.s >= SOONEST) { // a mission counts once
-      const run = this.timed(at, m); ws.serializeAttachment({ ...at, s: 0, run: run?.rank ? run : null }); const side = at.r === 'protest' ? 'p' : at.r === 'forces' ? 'f' : null, k = side ? (m.won === true ? side : side === 'p' ? 'f' : 'p') : m.won === true && at.r !== 'drive' ? 't' : null; if (!k) return;
+      const run = this.timed(at, m); ws.serializeAttachment({ ...at, s: 0, run: run?.rank ? run : null }); const side = at.r === 'protest' ? 'p' : at.r === 'forces' ? 'f' : null, k = side ? (m.won === true ? side : side === 'p' ? 'f' : 'p') : m.won === true && !['drive', 'girl'].includes(at.r) ? 't' : null; if (!k) return;
       this.today(); this.day[k]++; await this.ctx.storage.put('day', this.day); this.send(ws, { ...this.state(), mine: true, run }); this.tell();
     }
   }

@@ -63,10 +63,10 @@ export const harm = (kind, masked) => (kind === 'gas' ? (masked ? 0.02 : 0.42) :
 /** What each side is asked to do, in order. The last goal is the front itself. */
 export const GOALS = {
   protest: [
-    { id: 'build', key: 'R', need: 2, text: 'Build two burning tyre barricades', brief: 'Build barricades', done: 'The road is blocked' },
-    { id: 'rocket', key: 'Q', need: 3, text: 'Fire three rounds of fireworks at the cordon', brief: 'Fire at the cordon', done: 'The cordon is rattled' },
-    { id: 'burn', key: 'F', need: 2, text: 'Stop the carrier and the tank with Molotovs', brief: 'Burn their vehicles', done: 'Their armour is stuck' },
-    { id: 'front', need: 1, text: 'Push the front line all the way to the cordon', brief: 'Push to the cordon' },
+    { id: 'build', key: 'R', need: 2, text: 'Place burning tires on the road, twice', brief: 'Place burning tires', done: 'The road is blocked' },
+    { id: 'rocket', key: 'Q', need: 3, text: 'Shoot fireworks at the soldiers, three times', brief: 'Fire at the soldiers', done: 'The soldiers are scared' },
+    { id: 'burn', key: 'F', need: 2, text: 'Throw Molotovs at the army truck and the tank', brief: 'Burn the truck and tank', done: 'The truck and the tank are stuck' },
+    { id: 'front', need: 1, text: 'Walk forward with the crowd until the soldiers are gone', brief: 'Push the soldiers back' },
   ],
   driver: [
     { id: 'honk', key: 'H', need: 5, text: 'Honk. It has never helped, but honk', brief: 'Honk', done: 'Nothing happened' },
@@ -76,34 +76,34 @@ export const GOALS = {
   ],
   landed: [
     { id: 'moped', key: 'E', need: 1, text: 'Get on the moped outside the airport', brief: 'Get on the moped', done: 'The suitcase is on the back. Go' },
-    { id: 'ride', key: 'W', need: 1, text: 'Ride up the airport road to the army cordon', brief: 'Ride to the cordon', done: 'No vehicles past here. Get off and walk' },
-    { id: 'cross', key: 'F', need: 1, text: 'Pull your suitcase through both lines. Lift it over the barricade', brief: 'Walk through with your bag', done: 'You are through. Find your cousin' },
+    { id: 'ride', key: 'W', need: 1, text: 'Ride up the road to the soldiers', brief: 'Ride to the soldiers', done: 'No vehicles past here. Get off and walk' },
+    { id: 'cross', key: 'F', need: 1, text: 'Walk your suitcase past the crowd and the soldiers. Lift it over the tires', brief: 'Walk through with your bag', done: 'You are through. Find your cousin' },
     { id: 'car', key: 'E', need: 1, text: 'Get into the getaway car behind the traffic', brief: 'Get in the getaway car', done: 'Yalla, drive' },
     { id: 'front', need: 1, text: 'Drive away, into the city', brief: 'Drive away' },
   ],
   flight: [
     { id: 'car', key: 'W', need: 1, text: 'Drive to the back of the traffic', brief: 'Drive to the traffic', done: 'This is as close as it gets. Get out' },
-    { id: 'cross', key: 'F', need: 1, text: 'Pull your suitcase through both lines. Lift it over the barricade', brief: 'Walk through with your bag', done: 'You are through. Find the moped' },
+    { id: 'cross', key: 'F', need: 1, text: 'Walk your suitcase past the crowd and the soldiers. Lift it over the tires', brief: 'Walk through with your bag', done: 'You are through. Find the moped' },
     { id: 'moped', key: 'E', need: 1, text: 'Get on the moped behind the army', brief: 'Get on the moped', done: 'The suitcase is on the back. Go' },
     { id: 'front', need: 1, text: 'Ride to the airport entrance', brief: 'Ride to the airport' },
   ],
   forces: [
-    { id: 'gas', key: 'F', need: 3, text: 'Fire three rounds of tear gas into the crowd', brief: 'Fire tear gas', done: 'The crowd is wavering' },
-    { id: 'drive', key: 'E', need: 1, text: 'Get into the carrier or the tank', brief: 'Get in a vehicle', done: 'You have the armour' },
-    { id: 'clear', key: 'W', need: 5, text: 'Drive through five barricades', brief: 'Ram barricades', done: 'The road is opening' },
-    { id: 'front', need: 1, text: 'Push the front line back to the far end of the street', brief: 'Push them back' },
+    { id: 'gas', key: 'F', need: 3, text: 'Shoot tear gas at the crowd, three times', brief: 'Shoot tear gas', done: 'The crowd is scared' },
+    { id: 'drive', key: 'E', need: 1, text: 'Get into the army truck or the tank', brief: 'Get in the truck or tank', done: 'Now drive' },
+    { id: 'clear', key: 'W', need: 5, text: 'Drive over five piles on the road', brief: 'Drive over the piles', done: 'The road is opening' },
+    { id: 'front', need: 1, text: 'Push the crowd back to the end of the street', brief: 'Push the crowd back' },
   ],
 };
-export const TITLE = { protest: 'Your mission: reach the cordon', forces: 'Your mission: open the road', driver: 'Your mission: get home', landed: 'Your mission: get into town', flight: 'Your mission: catch your flight' };
+export const TITLE = { protest: 'Your mission: push the soldiers back', forces: 'Your mission: open the road', driver: 'Your mission: get home', landed: 'Your mission: get into town', flight: 'Your mission: catch your flight' };
 export const BRIEF = {
-  protest: 'The army has closed the road ahead. Block it on your side, stop their vehicles, and move the crowd up the street until you reach the cordon.',
+  protest: 'The army has closed the road ahead. Block it with burning tires, stop the truck and the tank, and walk forward with the crowd until the soldiers are gone.',
   driver: 'You only went out for bread. Now there is a protest in front of you, an army behind it, and thirty people honking behind you. Get to the other end of the road.',
-  landed: 'You just landed, and the road out of the airport is closed. Take a moped to the cordon, pull your suitcase through the army and the protest on foot, and find your cousin in the getaway car.',
+  landed: 'You just landed, and the road out of the airport is closed. Ride a moped to the soldiers, pull your suitcase through the army and the protest on foot, and find your cousin in the getaway car.',
   flight: 'Your flight leaves soon, and the airport road is closed. Your cousin gets you as far as the traffic. Pull your suitcase through the protest and the army on foot, then take a moped to the airport.',
-  forces: 'Protesters have blocked the road with burning tyres. Break up the crowd, clear the barricades, and push the line back until the road is open.',
+  forces: 'Protesters have blocked the road with burning tires. Scare the crowd with tear gas, drive over what they put on the road, and push them back until it is open.',
 };
 export const WIN = {
-  protest: 'take the whole street, or hold more than half of it when the five minutes are up. If your nerve runs out, your side pulls you back and you carry on.',
+  protest: 'take the whole street, or hold more than half of it when the five minutes are up. If your health runs out, your side pulls you back and you carry on.',
   driver: 'get past both sides before the five minutes are up. Yelling calms you down. If you run out of patience, you lose your place in the queue.',
 };
 WIN.forces = WIN.protest;

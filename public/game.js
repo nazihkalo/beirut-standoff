@@ -12,6 +12,7 @@ import { Screens } from './screens.js';
 import { Crowd } from './crowd.js';
 import { Effects, makeBeacon, makeCard, makeRoadworks } from './effects.js';
 import { Iqos } from './iqos.js';
+import { poseGirl } from './girl.js';
 import { settle, sendWaiting } from './device.js';
 
 const LOW = 1.5; // parked cars and street furniture are lower than this: people see over them, but nothing walks or drives through
@@ -95,7 +96,7 @@ export class Game {
   /** Ground height under a walker, eased so a kerb is a step and not a jolt. */
   footY(o, dt) { const y = this.y(o.x, o.z); return o.gy = o.gy === undefined || Math.abs(y - o.gy) > 0.6 ? y : damp(o.gy, y, 16, dt); }
   press(code) {
-    if (code === 'KeyI' && !this.arrest) return this.iqos.press();
+    if (this.city?.day?.press(code)) return; if (code === 'KeyI' && !this.arrest) return this.iqos.press();
     if (this.arrest || this.standoff?.press(code) || this.city?.press(code)) return;
     const f = { KeyE: 'useCar', KeyT: 'toggleAuto', KeyH: 'horn', KeyM: 'toggleSound', KeyF: 'photo', KeyQ: 'toggleRadio', KeyR: this.run?.state === 'failed' ? 'retry' : 'backOnRoad', Space: 'jump', Digit1: 'buy1', Digit2: 'buy2' }[code]; if (f) this[f]();
   }
@@ -479,7 +480,7 @@ export class Game {
   }
   doorPoint(c, s = 1, out = 1.45 + (c.m.wide || 0)) { const k = this.lane * s; return { x: c.x + Math.cos(c.h) * out * k - Math.sin(c.h) * 0.15, z: c.z - Math.sin(c.h) * out * k - Math.cos(c.h) * 0.15 }; }
   stepMe(dt) {
-    const me = this.me; if (me.state === 'entering' || me.state === 'exiting') me.gx = undefined;
+    const me = this.me; if (this.city?.day?.scene) return this.city.day.hold(dt); if (me.state === 'entering' || me.state === 'exiting') me.gx = undefined;
     let [ix, iz] = this.arrest || me.down ? [0, 0] : this.axis(); if (this.arrest && this.car) { this.car.vx *= Math.exp(-4 * dt); this.car.vz *= Math.exp(-4 * dt); }
     let mode = 'move', turn = 0;
     if (me.state === 'foot') {
@@ -529,7 +530,7 @@ export class Game {
     if (me.state !== 'car' && !me.down) { me.root.position.set(me.x, this.footY(me, dt) + me.y, me.z); me.root.rotation.y = me.h; }
     if (me.state === 'foot') { const v = Math.hypot(me.x - (me.px ?? me.x), me.z - (me.pz ?? me.z)) / dt; me.moved = damp(me.moved || 0, Math.min(v, me.speed + 0.5), 14, dt); if (me.moved < 0.15) me.moved = 0; } me.px = me.x; me.pz = me.z; // legs follow the ground really covered
     animatePerson(me, dt, { speed: me.state === 'foot' && !me.y ? me.moved : me.speed, mode: me.down ? 'down' : mode, turn, hold: me.state === 'foot' && this.standoff?.live && !this.iqos.on ? this.standoff.hold() : null });
-    this.iqos.step(dt);
+    this.iqos.step(dt); if (me.girl) poseGirl(me, dt, { busy: me.state !== 'foot' || me.down || this.iqos.fade > 0, still: me.moved < 0.3 });
   }
 
   surface(x, z) { return this.road(x, z) ? 'asphalt' : this.lawns.some((a) => inRing(x, z, a.pts)) ? 'grass' : 'stone'; }
@@ -547,12 +548,14 @@ export class Game {
   /** Keep to the route we have while we are on it. A fresh one from the nearest node can point behind the car, and would then flip back and forth. */
   reroute(force) {
     if (!this.run?.target) { this.path = null; return; }
-    if (!force && this.path?.length && this.pathTo === this.run.target.node) {
+    const T = this.run.target, walk = !!this.me.girl && !this.car, G = walk ? this.pg : this.g, to = walk ? T.foot ??= nearestNode(this.pg, T.x ?? this.g.nodes[T.node].x, T.z ?? this.g.nodes[T.node].z) : T.node; // the Matcha Girl is shown the way through the streets closed to cars
+    if (walk) { const d = Math.hypot(T.x - this.me.x, T.z - this.me.z); if (this.world.walls.cast(this.me.x, this.me.z, T.x, T.z, LOW) === 1) { this.path = [{ x: T.x, z: T.z }]; this.pathTo = null; this.pathLength = d; return; } } // straight across an open square
+    if (!force && this.path?.length && this.pathTo === to && this.onFoot === walk) {
       const p = along(this.path, this.me.x, this.me.z); if (p.off < (this.car ? 9 : 14)) { if (p.i) this.path = this.path.slice(p.i); this.pathLength = p.left + p.off; return; }
     }
     if (!force && this.t < (this.nextRoute || 0)) return;
-    this.nextRoute = this.t + 0.7; const N = this.g.nodes, to = this.run.target.node, c = this.car, W = this.world.walls; if (this.flow?.to !== to || this.flow.car !== !!c) this.flow = Object.assign(field(this.g, to, c ? 5 : 1), { car: !!c });
-    const r = join(this.g, this.flow, this.me.x, this.me.z, c ? c.h : null, (n) => W.cast(this.me.x, this.me.z, n.x, n.z, LOW) === 1 && (!c || W.cast(c.x, c.z, n.x, n.z) === 1 || (divided(W, c.x, c.z, n.x, n.z) ? 2000 : 70))); // in sight over a fence or a row of parked cars is no way through
+    this.nextRoute = this.t + 0.7; const N = G.nodes, c = this.car, W = this.world.walls; if (this.flow?.to !== to || this.flow.car !== !!c || this.onFoot !== walk) this.flow = Object.assign(field(G, to, c ? 5 : 1), { car: !!c }); this.onFoot = walk;
+    const r = join(G, this.flow, this.me.x, this.me.z, c ? c.h : null, (n) => W.cast(this.me.x, this.me.z, n.x, n.z, LOW) === 1 && (!c || W.cast(c.x, c.z, n.x, n.z) === 1 || (divided(W, c.x, c.z, n.x, n.z) ? 2000 : 70))); // in sight over a fence or a row of parked cars is no way through
     if (r) { this.path = r.path.map((i) => N[i]); this.pathTo = to; this.pathLength = r.length + Math.hypot(this.path[0].x - this.me.x, this.path[0].z - this.me.z); }
   }
   stepMission(dt) {
@@ -623,7 +626,7 @@ export class Game {
       else if (!car && me.speed > 1 && !this.down('KeyS', 'ArrowDown')) this.yaw += wrap(me.h - this.yaw) * (1 - Math.exp(-1.1 * dt));
       this.pitch = damp(this.pitch, car ? 0.24 : 0.2, 1.5, dt);
     }
-    const smoke = this.iqos.view(dt); this.yaw += smoke.turn;
+    const smoke = this.city?.day?.scene ? this.city.day.view(dt) : this.iqos.view(dt); this.yaw += smoke.turn;
     const sp = car ? Math.abs(car.f) : 0, y0 = this.y(me.x, me.z); this.groundY = this.groundY === undefined ? y0 : damp(this.groundY, y0, 9, dt);
     // The point we orbit trails the player slightly, which gives cars weight. A jump in position (new game, tests) snaps it.
     const f = this.focus ||= { x: me.x, z: me.z }; if (Math.hypot(f.x - me.x, f.z - me.z) > 6) Object.assign(f, { x: me.x, z: me.z }); const fk = car ? 16 : 20; f.x = damp(f.x, me.x, fk, dt); f.z = damp(f.z, me.z, fk, dt);

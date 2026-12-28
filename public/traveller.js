@@ -11,7 +11,7 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 // Speech bubbles hold 30 characters.
 export const LINES = {
   forces: ['Passport? OK. Go, quickly', 'On foot only', 'What is in the bag?', 'Keep walking, please', 'Stay between the barriers', 'Another suitcase...'],
-  protest: ['Let the bag through!', 'Mind the tyres!', 'Is that all hand luggage?', 'We are sorry about this!', 'That bag weighs more than me', 'Yalla, make some room!'],
+  protest: ['Let the bag through!', 'Mind the tires!', 'Is that all hand luggage?', 'We are sorry about this!', 'That bag weighs more than me', 'Yalla, make some room!'],
   landed: ['Welcome home, habibi!', 'You picked a great day', 'Did you bring chocolate?'],
   flight: ['Safe travels, habibi!', 'Take me with you!', 'You will miss it, inshallah no'],
   me: ['Excuse me! Bag coming through!', 'Sorry! Sorry!', 'Careful, there is jam in there', 'It has wheels. In theory'],

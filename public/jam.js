@@ -106,7 +106,7 @@ export class Jam {
     if (q.s > s.front - 17 && Math.abs(q.u) < s.half + 6) s.mark('crowd'); if (s.nerve <= 0) this.giveUp();
   }
   /** Out of patience: the player turns round, cools off and ends up at the back of the queue again. */
-  giveUp() { const g = this.g; if (g.dark) return; this.s.nerve = 0.01; g.audio.fail(); g.ui.toast('You lose your patience, and your place in the queue'); g.blink(() => { this.s.home(); this.s.nerve = 0.8; }); }
+  giveUp() { const g = this.g; if (this.s.free) { this.s.nerve = 0.05; return; } if (g.dark) return; this.s.nerve = 0.01; g.audio.fail(); g.ui.toast('You lose your patience, and your place in the queue'); g.blink(() => { this.s.home(); this.s.nerve = 0.8; }); }
   /** Through: past the last line of the forces, by whatever road. */
   through() { const q = this.s.street(this.g.me.x, this.g.me.z); return q.s > Math.max(LENGTH, this.s.front + GAP + 26) + 8 && Math.abs(q.u) < 60; }
 }

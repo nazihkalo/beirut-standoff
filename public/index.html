@@ -49,7 +49,7 @@
 <div id="flash"></div>
 <div id="pause" role="dialog" aria-modal="true" aria-labelledby="p-title" hidden><div class="sheet"><h2 id="p-title">Paused</h2>
   <div class="cols"><div class="menu">
-    <button id="resume" class="go">Keep playing</button><button id="retry">Restart this stop</button><button id="drop">Drop this job</button><button id="p-credits">Credits</button><button id="leave">Leave to the main menu</button>
+    <button id="resume" class="go">Keep playing</button><button id="another" hidden>Start another mission</button><button id="retry">Restart this stop</button><button id="drop">Drop this job</button><button id="p-credits">Credits</button><button id="leave">Leave to the main menu</button>
     <p id="p-found"></p></div>
   <form id="settings"><h3>Settings</h3>
     <label>Picture quality<select id="set-quality"><option value="auto">Automatic</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
@@ -64,6 +64,7 @@
     <dl class="by-touch"><dt>Left stick</dt><dd>Move, steer and drive</dd><dt>Drag</dt><dd>Look around</dd><dt>Car</dt><dd>Get in. In a car, Exit gets you out</dd><dt>Real</dt><dd>Shows a photo of the real street</dd><dt>Auto</dt><dd>Drives to the job for you</dd><dt>Brake</dt><dd>Handbrake, hold it to slide</dd><dt>To road</dt><dd>Puts the car back on the road</dd></dl></div></div>
 </div></div>
 <div id="sides" role="dialog" aria-modal="true" aria-labelledby="v-title" hidden><div class="sheet"><h2 id="v-title">Beirut Standoff</h2><p id="v-text"></p>
+  <button id="v-keep" class="go" type="button">Keep playing</button><h3>Or start another mission</h3>
   <div class="pair"><button id="v-protest" type="button"><b>Protester</b><span>Push up the street to the cordon. You have fireworks, Molotovs, burning tyres and a gas mask.</span></button><button id="v-forces" type="button"><b>Security forces</b><span>Clear the road and push the crowd back. You have tear gas, a shield, an armoured carrier and a tank.</span></button><button id="v-driver" type="button"><b>Stuck in traffic</b><span>You only went out for bread. Honk, yell, and squeeze through to the other end.</span></button></div>
   <div class="pair" id="v-away" hidden><button id="v-landed" type="button"><b>Just landed</b><span>Take a moped to the cordon, walk your suitcase through, and find the getaway car.</span></button><button id="v-flight" type="button"><b>Catch your flight</b><span>Leave the car at the protest, walk your suitcase through, and ride to the airport.</span></button></div>
   <small>Inspired by the protests of December 2026. The people, the street battle and its outcome are invented.</small><button id="v-leave" class="plain" type="button">Leave the standoff</button></div></div>

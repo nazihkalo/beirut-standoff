@@ -4,7 +4,7 @@ import { headPoint, reachFor, nod } from './people.js';
 import { damp, wrap, smokeBreak } from './play.js';
 
 const TALL = 0.15, STICK = 0.085, SHOWS = 0.05, UP = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), w = new THREE.Vector3(), D = new THREE.Vector3(), A = new THREE.Vector3(), T = new THREE.Vector3(), M = new THREE.Vector3();
-const AFTER = ['Yalla, back to it.', 'Last one. I promise.', 'That is not smoking, that is Icos.', 'Habibi, you want one?', 'Now I can think.'];
+const AFTER = ['Yalla, back to it.', 'Last one. I promise.', 'Not smoking. Icos-ing.', 'Habibi, you want one?', 'Now I can think.'];
 
 function device() {
   const g = new THREE.Group(), blue = new THREE.MeshStandardMaterial({ color: 0x1f5fae, roughness: 0.35, metalness: 0.45 }), dark = new THREE.MeshStandardMaterial({ color: 0x0f3f7d, roughness: 0.25, metalness: 0.5 }), add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };

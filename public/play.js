@@ -146,3 +146,19 @@ export function divided(walls, x, z, tx, tz) {
   }
   return false;
 }
+
+/** An IQOS break, second by second: load the stick, wait for the lights, two puffs, take the stick out. Every value runs from 0 to 1. */
+export const BREAK = 10.4;
+export function smokeBreak(t) {
+  const e = (a, len) => { const k = clamp((t - a) / len, 0, 1); return k * k * (3 - 2 * k); }, there = (a, b, len = 0.45) => e(a, len) * (1 - e(b, len)), PUFFS = [2.9, 5.9];
+  return {
+    hold: there(0, BREAK - 0.45), // the device is in the hand
+    left: there(0.25, 1.5) + there(8.7, 9.75), // the other hand holds the stick
+    inside: e(1, 0.4) * (1 - e(9.25, 0.35)), // the stick is in the device
+    heat: t > 1.5 && t < 9.2 ? clamp((t - 1.5) / 1.3, 0, 1) : 0,
+    lift: PUFFS.reduce((s, a) => s + there(a, a + 1.25, 0.5), 0), // device to the mouth
+    draw: PUFFS.some((a) => t > a + 0.5 && t < a + 1.2) ? 1 : 0,
+    out: PUFFS.reduce((s, a) => s + there(a + 1.65, a + 2.5, 0.25), 0), // breathing out
+    done: t >= BREAK,
+  };
+}

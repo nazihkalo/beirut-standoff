@@ -140,6 +140,16 @@ function addClip(c, u, w) {
 }
 /** Rotate a bone about an axis given in the person's space. */
 function spin(bone, axis, a, mesh) { if (Math.abs(a) < 1e-3) return; bone.parent.getWorldQuaternion(qa); mesh.getWorldQuaternion(qb); qa.premultiply(qb.invert()).invert(); vt.copy(axis).applyQuaternion(qa); bone.quaternion.premultiply(qb.setFromAxisAngle(vt, a)); }
+/** Tips the head forward (or back, below zero). */
+export function nod(p, a) { p.rig.mesh.updateWorldMatrix(true, true); spin(p.rig.bones[6], ex, a, p.rig.mesh); p.rig.bones[6].updateWorldMatrix(false, true); }
+/** Where a point of the upright head is now, in person space. Changes and returns v. */
+export function headPoint(p, v) { const r = p.rig; return r.mesh.worldToLocal(v.applyMatrix4(r.look.inv[6]).applyMatrix4(r.bones[6].matrixWorld)); }
+/** Moves a hand (12 right, 8 left) part of the way to a point, so that the palm and not the wrist lands on it. Returns where the palm is. */
+export function reachFor(p, up, goal, w) {
+  const r = p.rig, m = r.mesh, L = (b, o) => m.worldToLocal(o.setFromMatrixPosition(r.bones[b].matrixWorld)), palm = new THREE.Vector3(), arm = new THREE.Vector3(), to = new THREE.Vector3();
+  const now = () => { L(up + 2, palm); arm.copy(palm).sub(L(up + 1, to)).normalize(); return palm.addScaledVector(arm, 0.08); };
+  to.copy(now()).lerp(goal, w); const at = to.clone(); for (let i = 0; i < 3; i++) { now(); reachTo(r, up, to.copy(at).addScaledVector(arm, -0.08)); m.updateWorldMatrix(true, true); } return now();
+}
 /** Two-bone reach: put the wrist at `goal` (person space). */
 function reachTo(rig, up, goal) {
   const [u, l, h] = [rig.bones[up], rig.bones[up + 1], rig.bones[up + 2]], m = rig.mesh; goal = m.localToWorld(goal);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, field, join, cornerSpeed, startSpot, divided, running } from '../public/play.js';
+import { gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, field, join, cornerSpeed, startSpot, divided, running, smokeBreak, BREAK } from '../public/play.js';
 import { sideJob, backupMission, MissionRun, stepSeconds } from '../public/mission.js';
 import { WallGrid, solemn } from '../public/world.js';
 
@@ -95,3 +95,9 @@ test('one bad stop does not throw away a written job, but too few good ones do',
   assert.ok(!validMission(tidyMission({ error: 'x' }, places), places));
 });
 test('the thumb stick runs at the rim and walks below it', () => { assert.ok(!running(0, 0.5)); assert.ok(!running(0, 0.9)); assert.ok(running(0, 1)); assert.ok(running(1, 0.88), 'it does not flicker at the edge'); assert.ok(!running(1, 0.75)); });
+
+test('an IQOS break: load, heat, two puffs with a breath out after each, and nothing left in the hands', () => {
+  const at = (t) => smokeBreak(t); let puffs = 0, breaths = 0, was = at(0); assert.equal(was.hold, 0); assert.equal(was.inside, 0);
+  for (let t = 0; t <= BREAK; t += 0.02) { const b = at(t); if (b.draw && !was.draw) { puffs++; assert.equal(b.heat, 1); assert.ok(b.lift > 0.95 && b.inside === 1); } if (b.out > 0.5 && was.out <= 0.5) { breaths++; assert.equal(breaths, puffs); assert.ok(b.lift < 0.5, 'the device is down before the breath'); } for (const k of ['hold', 'left', 'inside', 'heat', 'lift', 'out']) assert.ok(b[k] >= 0 && b[k] <= 1); was = b; }
+  assert.equal(puffs, 2); assert.equal(breaths, 2); const end = at(BREAK); assert.ok(end.done && end.hold < 0.01 && end.left < 0.01 && end.inside === 0);
+});

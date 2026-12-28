@@ -12,7 +12,8 @@
     <div class="pick"><button id="s-protest" type="button"><b>Protester</b><span>Block the road, then push up to the cordon.</span></button><button id="s-forces" type="button"><b>Security forces</b><span>Clear the barricades and open the road.</span></button></div>
     <button id="s-driver" type="button"><b>Stuck in traffic</b><span>You only went out for bread. Honk, yell, and squeeze through.</span></button>
     <div class="pick" id="s-away" hidden><button id="s-landed" type="button"><b>Just landed</b><span>Get your suitcase out of the airport and into town.</span></button><button id="s-flight" type="button"><b>Catch your flight</b><span>Get your suitcase through the protest to the airport.</span></button></div>
-    <button id="s-drive" class="plain" type="button">Or skip the protest and drive around Beirut</button>
+    <button id="s-drive" type="button"><b>Open city</b><span>Take any car. Work for three sides, switch when it suits you, and hold the corners.</span></button>
+    <button id="s-share" class="plain" type="button">Share with friends</button>
     <section id="top" aria-labelledby="top-title" hidden><h2 id="top-title">Fastest finishes</h2><ol id="top-list"></ol><button id="s-board" type="button">See the leaderboard</button></section>
     <section id="today" aria-label="Today's street" hidden><b id="t-who"></b><div class="line" aria-hidden="true"><i></i><u></u></div><small id="t-from"></small><small id="t-doing"></small></section>
     <p id="status" role="status"></p>
@@ -23,14 +24,14 @@
 <div id="loading" hidden><div class="art" aria-hidden="true"></div><div class="body"><h2 id="l-place"></h2><p id="l-step" role="status"></p><div id="l-track"><i id="l-bar"></i></div><p id="l-tip"></p><button id="l-cancel" class="plain" type="button">Cancel</button></div></div>
 <div id="hud" hidden>
   <div id="corner"><canvas id="map" width="440" height="440" role="img" aria-label="Minimap"></canvas><div id="street"><b id="st-latin"></b><span id="st-local" dir="auto"></span></div></div>
-  <div id="wallet"><b id="cash">$0</b><span id="gain"></span><div id="stars" role="img" aria-label="Patrol attention"></div><small id="tally"></small></div>
+  <div id="wallet"><b id="cash">$0</b><span id="gain"></span><div id="stars" role="img" aria-label="Patrol attention"></div><small id="crew"></small><small id="tally"></small></div>
   <div id="speed" hidden><small id="mode" hidden>Autodrive</small><b id="kmh">0</b><span>km/h</span><em id="gear">1</em><i><u id="rpm"></u></i></div>
   <div id="keys"></div>
   <div id="way" hidden><i></i><b></b></div>
   <div id="finder" hidden><b></b></div>
   <div id="touch" hidden><div id="stick"><i></i></div>
     <div id="pads"><button data-k="KeyT" class="in-car" aria-pressed="false">Auto</button><button data-k="KeyQ" class="in-car" aria-pressed="false">Radio</button><button data-k="KeyH" class="in-car" id="p-horn">Horn</button><button data-k="KeyR" class="in-car" aria-label="Put the car back on the road">To road</button><button data-k="KeyF" class="on-foot" id="p-photo">Photo</button><button data-k="KeyR" class="riot" id="p-build">Build</button><button data-k="KeyG" class="riot">Mask</button><button data-k="KeyQ" class="riot" id="p-rocket">Fireworks</button><button data-k="KeyE" id="p-car">Car</button><button data-k="Space" id="p-space">Jump</button></div>
-    <button id="t-real" aria-pressed="false">Real</button><button id="t-pause">Pause</button></div>
+    <button id="t-real" aria-pressed="false">Real</button><button id="t-map">Map</button><button id="t-pause">Pause</button></div>
   <section id="real" aria-label="Real photo of this spot" hidden><div class="shot"></div><p></p><button id="real-x" class="plain" type="button">Close <kbd>V</kbd></button></section>
   <section id="front" aria-label="The front line" hidden><div class="ends"><span id="f-from">Protesters</span><b id="f-time">5:00</b><span id="f-to">Security forces</span></div><div class="line"><i id="f-crowd"></i><u id="f-mark"></u></div><p id="f-goal"></p></section>
   <section id="goals" aria-label="Your mission" hidden><h2>Your mission</h2><ol id="g-list"></ol></section>
@@ -38,10 +39,12 @@
   <div id="fumes" aria-hidden="true"></div>
   <div id="rail">
     <section id="objective" hidden><small id="o-title"></small><b id="o-step"></b><button id="o-retry" class="go" hidden>Try again <kbd>R</kbd></button><div><span id="o-time"></span><span id="o-dist"></span><span id="o-pips"></span></div><i id="o-bar"></i></section>
+    <div id="raise" role="status" hidden><b id="r-name"></b><i><u id="r-bar"></u></i></div>
+    <section id="meet" class="talk" aria-labelledby="e-title" hidden><button id="e-close" type="button" aria-label="Not now">×</button><small id="e-who"></small><h2 id="e-title"></h2><p id="e-text"></p><div id="e-list"></div></section>
     <div id="bust" role="status" hidden><b>Get away from the patrol</b><i><u></u></i></div>
     <section id="say" class="talk" hidden><small id="s-who"></small><p id="s-text"></p><strong id="s-cash"></strong></section>
     <section id="job" class="talk" aria-labelledby="m-title" hidden><small id="m-giver"></small><h2 id="m-title"></h2><button id="m-more" aria-expanded="false" aria-controls="m-text">Details</button><p id="m-text"></p><button id="m-go" class="go">Take the job <kbd>Enter</kbd></button><small id="m-note"></small></section>
-    <section id="done" class="talk" aria-labelledby="d-title" hidden><small>Job complete</small><h2 id="d-title"></h2><strong id="d-cash"></strong><p id="d-text"></p><small id="d-who"></small><button id="again" class="go">Next job <kbd>Enter</kbd></button></section>
+    <section id="done" class="talk" aria-labelledby="d-title" hidden><small>Job complete</small><h2 id="d-title"></h2><strong id="d-cash"></strong><p id="d-text"></p><small id="d-who"></small><button id="again" class="go">Keep exploring <kbd>Enter</kbd></button></section>
     <div id="found" role="status" hidden><small></small><b></b><i></i><span></span></div>
     <div id="phone" role="status" hidden></div>
     <div id="toast" role="status" hidden></div>
@@ -51,7 +54,7 @@
 <div id="flash"></div>
 <div id="pause" role="dialog" aria-modal="true" aria-labelledby="p-title" hidden><div class="sheet"><h2 id="p-title">Paused</h2>
   <div class="cols"><div class="menu">
-    <button id="resume" class="go">Keep playing</button><button id="another" hidden>Start another mission</button><button id="retry">Restart this stop</button><button id="drop">Drop this job</button><button id="p-credits">Credits</button><button id="leave">Leave to the main menu</button>
+    <button id="resume" class="go">Keep playing</button><button id="p-map">Open the map</button><button id="p-share">Share with friends</button><button id="another" hidden>Start another mission</button><button id="retry">Restart this stop</button><button id="drop">Drop this job</button><button id="p-credits">Credits</button><button id="leave">Leave to the main menu</button>
     <p id="p-found"></p></div>
   <form id="settings"><h3>Settings</h3>
     <label>Picture quality<select id="set-quality"><option value="auto">Automatic</option><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
@@ -62,24 +65,30 @@
     <label id="lock-row">Click to capture the mouse<input id="set-lock" type="checkbox"></label></form>
   <div class="controls"><h3>Controls</h3>
     <dl class="by-key riot-keys"><dt>W A S D</dt><dd>Move or drive</dd><dt>Mouse, J L</dt><dd>Look around and aim</dd><dt>Shift</dt><dd>Run</dd><dt>F or click</dt><dd>Throw a Molotov, or fire tear gas</dd><dt>Q</dt><dd>Protester: fire a round of fireworks where you look</dd><dt>R</dt><dd>Protester: burn tyres. Forces: shove with the shield</dd><dt>G</dt><dd>Gas mask on or off</dd><dt>E</dt><dd>Protester: throw a gas canister back. Forces: get in or out of a vehicle</dd><dt>H, F</dt><dd>Stuck in traffic: honk, yell. Travelling: honk, lift your suitcase</dd><dt>V</dt><dd>See the real street</dd><dt>M</dt><dd>Sound on or off</dd><dt>Esc</dt><dd>Pause</dd></dl>
-    <dl class="by-key"><dt>W A S D</dt><dd>Move or drive</dd><dt>Mouse, J L</dt><dd>Look around</dd><dt>Shift</dt><dd>Run</dd><dt>Space</dt><dd>Jump, or handbrake</dd><dt>E</dt><dd>Get in or out of a car</dd><dt>F</dt><dd>Take a photo</dd><dt>V</dt><dd>See the real street</dd><dt>T</dt><dd>Autodrive to the job</dd><dt>H</dt><dd>Horn</dd><dt>Q</dt><dd>Car radio</dd><dt>R</dt><dd>Retry a stop, or put the car back on the road</dd><dt>M</dt><dd>Sound on or off</dd><dt>Esc</dt><dd>Pause</dd><dt>Gamepad</dt><dd>Sticks, triggers, Y for cars</dd></dl>
+    <dl class="by-key"><dt>W A S D</dt><dd>Move or drive</dd><dt>Mouse, J L</dt><dd>Look around</dd><dt>Shift</dt><dd>Run</dd><dt>Space</dt><dd>Jump, or handbrake</dd><dt>E</dt><dd>Get in or out of any vehicle</dd><dt>F</dt><dd>Take a photo</dd><dt>V</dt><dd>See the real street</dd><dt>T</dt><dd>Autodrive to the job</dd><dt>N</dt><dd>Map: go anywhere, set a marker, take a taxi</dd><dt>1 to 5</dt><dd>Answer someone</dd><dt>H</dt><dd>Horn</dd><dt>Q</dt><dd>Car radio</dd><dt>R</dt><dd>Retry a stop, or put the car back on the road</dd><dt>M</dt><dd>Sound on or off</dd><dt>Esc</dt><dd>Pause</dd><dt>Gamepad</dt><dd>Sticks, triggers, Y for cars</dd></dl>
     <dl class="by-touch"><dt>Left stick</dt><dd>Move, steer and drive. On foot, push it all the way to run, or a little less to walk</dd><dt>Drag</dt><dd>Look around</dd><dt>Car</dt><dd>Get in. In a car, Exit gets you out</dd><dt>Real</dt><dd>Shows a photo of the real street</dd><dt>Auto</dt><dd>Drives to the job for you</dd><dt>Brake</dt><dd>Handbrake, hold it to slide</dd><dt>To road</dt><dd>Puts the car back on the road</dd></dl></div></div>
 </div></div>
 <div id="sides" role="dialog" aria-modal="true" aria-labelledby="v-title" hidden><div class="sheet"><h2 id="v-title">Beirut Standoff</h2><p id="v-text"></p><p id="v-today" hidden></p>
-  <section id="v-time" aria-label="Your time" hidden><p><span>Your time</span> <b id="v-ms"></b></p><p id="v-rank" role="status"></p>
+  <section id="v-time" aria-label="Your time" hidden><p><span>Your time</span> <b id="v-ms"></b></p><p id="v-dare" hidden></p><p id="v-rank" role="status"></p>
     <form id="v-sign" autocomplete="off" hidden><label for="v-name">Name for the leaderboard</label><div><input id="v-name" type="text" maxlength="14" autocapitalize="words" spellcheck="false" required><button class="go">Add my time</button></div><small>Everyone who opens the game can see it, so a nickname is best.</small></form>
     <button id="v-board" class="plain" type="button" hidden>See the leaderboard</button></section>
-  <button id="v-keep" class="go" type="button">Keep playing</button><h3>Or start another mission</h3>
+  <button id="v-keep" class="go" type="button">Keep playing</button> <button id="v-share" type="button">Challenge a friend</button><h3>Or start another mission</h3>
   <div class="pair"><button id="v-protest" type="button"><b>Protester</b><span>Push up the street to the cordon. You have fireworks, Molotovs, burning tyres and a gas mask.</span></button><button id="v-forces" type="button"><b>Security forces</b><span>Clear the road and push the crowd back. You have tear gas, a shield, an armoured carrier and a tank.</span></button><button id="v-driver" type="button"><b>Stuck in traffic</b><span>You only went out for bread. Honk, yell, and squeeze through to the other end.</span></button></div>
   <div class="pair" id="v-away" hidden><button id="v-landed" type="button"><b>Just landed</b><span>Take a moped to the cordon, walk your suitcase through, and find the getaway car.</span></button><button id="v-flight" type="button"><b>Catch your flight</b><span>Leave the car at the protest, walk your suitcase through, and ride to the airport.</span></button></div>
   <small>Inspired by the protests of December 2026. The people, the street battle and its outcome are invented.</small><button id="v-leave" class="plain" type="button">Leave the standoff</button></div></div>
 <div id="brief" role="dialog" aria-modal="true" aria-labelledby="b-title" hidden><div class="sheet"><h2 id="b-title">Your mission</h2><p id="b-text"></p>
   <div class="plan"><section><h3>Do this, in order</h3><ol id="b-goals"></ol><p class="arrow">An orange arrow marks where to go next.</p></section><section><h3>Your controls</h3><dl id="b-keys"></dl></section></div>
-  <p id="b-win"><b>How you win:</b> <span></span></p>
+  <p id="b-dare" hidden></p><p id="b-win"><b>How you win:</b> <span></span></p>
   <div id="b-foot"><button id="b-go" class="go" type="button">Start</button><button id="b-back" class="plain" type="button">Choose another side</button></div></div></div>
 <div id="board" role="dialog" aria-modal="true" aria-labelledby="l-title" hidden><div class="sheet"><div class="head"><h2 id="l-title">Fastest finishes</h2><button id="l-close" type="button">Close</button></div>
   <p>Win a mission before the five minutes run out to get a time. Every name keeps its best one.</p>
   <div id="l-roles" role="radiogroup" aria-label="Mission"></div><ol id="l-list"></ol><p id="l-none" hidden></p></div></div>
+<div id="atlas" role="dialog" aria-modal="true" aria-labelledby="a-title" hidden><div class="sheet"><div class="head"><h2 id="a-title">Beirut</h2><button id="a-close" type="button">Close</button></div>
+  <div class="a-body"><div id="a-map"><canvas width="1400" height="1400" role="img" aria-label="Map of central Beirut. Click a spot to set a marker"></canvas><div id="a-pins"></div></div>
+  <div id="a-side"><p id="a-who"></p><section id="a-pick" aria-live="polite"><h3 id="a-name"></h3><p id="a-note"></p><div><button id="a-go" class="go" type="button">Set a marker</button><button id="a-taxi" type="button">Take a taxi, $20</button></div></section><div id="a-stand"></div><div id="a-list"></div></div></div></div></div>
+<div id="share" role="dialog" aria-modal="true" aria-labelledby="h-title" hidden><div class="sheet"><div class="head"><h2 id="h-title">Share</h2><button id="h-close" type="button">Close</button></div>
+  <img id="h-shot" alt="The picture that goes with your message"><p id="h-text"></p><div id="h-link"><input id="h-url" type="text" readonly aria-label="Link to share"><button id="h-copy" type="button">Copy link</button></div>
+  <div id="h-ways"><button id="h-native" class="go" type="button">Share</button><a id="h-whatsapp" target="_blank" rel="noopener">WhatsApp</a><a id="h-telegram" target="_blank" rel="noopener">Telegram</a><a id="h-x" target="_blank" rel="noopener">X</a><a id="h-save" download="beirut-standoff.jpg">Save the picture</a></div><p id="h-said" role="status"></p></div></div>
 <div id="credits" role="dialog" aria-modal="true" aria-labelledby="c-title" hidden><div class="sheet" tabindex="-1"><div class="head"><h2 id="c-title">Credits</h2><button id="c-close">Close</button></div>
   <div class="two"><section><h3>Built by</h3>
     <p><a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a> on X.</p>

@@ -6,7 +6,7 @@
 
 *Click the preview for the full film (72 seconds, no sound).*
 
-A third-person browser game on the real streets of central Beirut. Join the protesters or the security forces in a street standoff, try to get home as a driver stuck in the traffic behind it, get a suitcase to or from the airport, or skip all that and drive around the city.
+A third-person browser game on the real streets of central Beirut. Join the protesters or the security forces in a street standoff, try to get home as a driver stuck in the traffic behind it, get a suitcase to or from the airport, or skip all that and live in the open city: join a side, switch sides, and take any vehicle you like.
 
 The game is inspired by the protests of December 2026. The people, the battle and its outcome are invented.
 
@@ -26,7 +26,7 @@ Needs Node 22 or newer. When you drive around the city, delivery jobs can be wri
 config folder (`~/.claude-personal`), and this counts toward that plan's usage. Without it, the game uses built-in jobs. Set `MISSION_MODEL` to change the model (default: haiku).
 
 ## Controls
-WASD move or drive, Shift run, Space jump or handbrake, E get in or out, T autodrive to the next stop, F photo, V real street photo,
+WASD move or drive, Shift run, Space jump or handbrake, E get in or out, T autodrive to the next stop, F photo, V real street photo, N map, 1 to 9 choose an answer when you talk to somebody,
 H horn, R retry a failed stop, drag (or J and L) to look, M sound on or off (a button shows at the start for a few seconds; later it is in the Esc menu), Esc menu. On phones there is a thumb stick (push it all the way to run, a little less to walk) and buttons; a gamepad should work but is untested.
 
 ## Beirut standoff
@@ -42,6 +42,19 @@ The start screen offers both sides of the standoff: a five-minute contest over o
 | E | Throw a gas canister back | Get in or out of the carrier or tank |
 
 The people, the battle and its outcome are invented. People who lose their nerve fall back and return. People who are run over or hit fall down, without blood. The yellow flags use an invented green wreath, not the movement's emblem. `standoff-rules.js` has the rules, `standoff.js` runs the match, and `standoff-models.js` has the outfits, vehicles, fire and smoke.
+
+## The open city
+
+You first choose where to start on the map: where you left off, a base, a person with a job, a sight you have found, or any spot you click. After that nothing here has an order. Three sides have a base on the map: the protesters, the security forces, and the Valets, who are invented.
+Each has jobs, a perk and a rank, and each remembers what you did. Helping one side costs you with its rival, some jobs let you decide who gets the goods, and a side you betray too often throws you out.
+You can take any vehicle, including the tank. Eight corners each have a flag to raise, and they pay you while you hold them, but the other sides take them back. Six people on the street hand out taxi shifts, races, photo walks, drifting and errands, and small things come up as you pass.
+The map (N, or click the small one) shows all of it. Set a marker there, or pay $20 for a taxi to a sight you have found.
+`city-rules.js` has the rules and the jobs, `city.js` runs them, and `atlas.js` is the map.
+
+## Sharing
+
+The start screen, the pause menu and the end of a mission can share a link with a picture of the game. After a mission the link carries your time (`/?side=protest&place=downtown&beat=95000`), and your friend sees it as the time to beat.
+The time in a link is not checked, so anybody can edit it. It never reaches the leaderboard. See `public/share.js`.
 
 ## Where things are
 - `server.mjs`, `fetchkit.mjs`: address search, map download, mission writer. Only reachable from this computer.
@@ -59,7 +72,7 @@ The address goes to OpenStreetMap's Nominatim search, and its coordinates to pub
 Business names are read from Overture's public files, which only sees which part of the file was read.
 Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordinates in the file names; delete that folder to clear them.
 
-The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, and the usual browser, device, country and referrer details.
+The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, which share button was used, and the usual browser, device, country and referrer details.
 It runs without cookies or anything stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.

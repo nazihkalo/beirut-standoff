@@ -1,11 +1,12 @@
 // The heads-up display: minimap, waypoint, speed, messages. Reads the game, never changes it.
 import { GOALS } from './standoff-rules.js';
 import { running } from './play.js';
+import { FACTIONS as SIDE } from './city-rules.js';
 const $ = (id) => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; }, put = (id, t) => { const e = $(id); if (e.textContent !== String(t)) e.textContent = t; };
 const again = (el, cls = 'on') => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
-const TAP = { E: 'Car', F: 'Photo', T: 'Auto', Q: 'Radio', R: 'Retry', H: 'Horn', G: 'Mask', Space: 'Jump' };
+const TAP = { E: 'Car', F: 'Photo', T: 'Auto', Q: 'Radio', R: 'Retry', H: 'Horn', G: 'Mask', N: 'Map', Space: 'Jump' };
 /** On a phone, "press E" becomes "tap Car". */
-export const words = (t) => (document.body.classList.contains('touching') ? t.replace(/\b([Pp])ress (Space|[EFTQRHG])\b/g, (_, p, k) => `${p === 'P' ? 'T' : 't'}ap ${TAP[k]}`) : t);
+export const words = (t) => (document.body.classList.contains('touching') ? t.replace(/\b([Pp])ress (Space|[EFTQRHGN])\b/g, (_, p, k) => `${p === 'P' ? 'T' : 't'}ap ${TAP[k]}`) : t);
 const mm = $('map').getContext('2d'), S = 220;
 
 export function makeHud(audio, pause) {
@@ -31,31 +32,41 @@ export function makeHud(audio, pause) {
   };
   const ui = {
     pause, side: null, // side: which one the player took in the street standoff
-    reset() { ui.side = null; put('p-photo', 'Photo'); put('p-car', 'Car'); document.body.classList.remove('standoff', 'stuck', 'travel'); put('p-space', 'Jump'); put('p-horn', 'Horn'); $('p-car').classList.remove('faint'); for (const i of ['front', 'kit', 'goals']) show(i, false); $('fumes').style.opacity = 0; streetT = 0; lastRun = null; bad0 = false; queue = []; clearTimeout(foundT); for (const i of ['objective', 'say', 'found', 'way', 'finder', 'toast', 'bust']) show(i, false); },
+    reset() { ui.side = null; put('p-photo', 'Photo'); put('p-car', 'Car'); document.body.classList.remove('standoff', 'stuck', 'travel'); put('p-space', 'Jump'); put('p-horn', 'Horn'); $('p-car').classList.remove('faint'); for (const i of ['front', 'kit', 'goals']) show(i, false); $('fumes').style.opacity = 0; streetT = 0; lastRun = null; bad0 = false; queue = []; clearTimeout(foundT); for (const i of ['objective', 'say', 'found', 'way', 'finder', 'toast', 'bust', 'meet', 'raise']) show(i, false); put('crew', ''); },
     busted(fine) { moment('busted', 'Caught by the patrol', 'Busted', fine ? `You pay a $${fine} fine` : 'They let you off with a lecture', 4200); },
     toast(t) { const bust = /^Busted!/.test(t) && t.match(/\$(\d+)/); if (/^Busted!/.test(t)) return ui.busted(bust ? +bust[1] : 0); streetT = 0; $('toast').textContent = words(t); show('toast', true); clearTimeout(toastT); toastT = setTimeout(() => show('toast', false), 3200); },
     car(on) {
-      $('keys').innerHTML = (['driver', 'landed', 'flight'].includes(ui.side) ? (on ? [['W A S D', 'drive'], ['Space', 'handbrake'], ['V', 'real street'], ['Esc', 'menu']] : [['W A S D', 'move'], ['Shift', 'run'], ['V', 'real street'], ['Esc', 'menu']]) : ui.side ? (on ? [['W A S D', 'drive'], ['F', 'tear gas'], ['E', 'get out'], ['Esc', 'menu']] : [['W A S D', 'move'], ['Shift', 'run'], ['Mouse', 'aim'], ['V', 'real street'], ['Esc', 'menu']]) : on ? [['W A S D', 'drive'], ['Space', 'handbrake'], ['E', 'get out'], ['T', 'autodrive'], ['H', 'horn'], ['Q', 'radio'], ['V', 'real street']] : [['W A S D', 'move'], ['Shift', 'run'], ['Space', 'jump'], ['E', 'get in a car'], ['F', 'photo'], ['V', 'real street'], ['Esc', 'menu']]).map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('');
+      $('keys').innerHTML = (['driver', 'landed', 'flight'].includes(ui.side) ? (on ? [['W A S D', 'drive'], ['Space', 'handbrake'], ['V', 'real street'], ['Esc', 'menu']] : [['W A S D', 'move'], ['Shift', 'run'], ['V', 'real street'], ['Esc', 'menu']]) : ui.side ? (on ? [['W A S D', 'drive'], ['F', 'tear gas'], ['E', 'get out'], ['Esc', 'menu']] : [['W A S D', 'move'], ['Shift', 'run'], ['Mouse', 'aim'], ['V', 'real street'], ['Esc', 'menu']]) : on ? [['W A S D', 'drive'], ['Space', 'handbrake'], ['E', 'get out'], ['T', 'autodrive'], ['H', 'horn'], ['Q', 'radio'], ['N', 'map'], ['V', 'real street']] : [['W A S D', 'move'], ['Shift', 'run'], ['Space', 'jump'], ['E', 'get in a car'], ['F', 'photo'], ['N', 'map'], ['V', 'real street'], ['Esc', 'menu']]).map(([k, t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('');
       show('speed', on); document.body.classList.toggle('driving', on); $('keys').classList.remove('quiet'); clearTimeout(keysT); keysT = setTimeout(() => $('keys').classList.add('quiet'), 14000); put('p-space', on ? 'Brake' : 'Jump'); put('p-car', on ? 'Exit' : 'Car');
     },
     objective(run) {
-      const bad = run.state === 'failed', el = $('objective'); show('objective', true); show('o-retry', bad); put('o-title', run.m.title); put('o-step', bad ? run.why : run.step.objective); el.classList.toggle('bad', bad); put('o-pips', run.m.steps.map((_, i) => (i < run.i ? '●' : '○')).join('')); $('o-pips').setAttribute('aria-label', `${run.i} of ${run.m.steps.length} stops done`);
-      streetT = 0; if (bad0 && !bad) quiet(); bad0 = bad; if (bad && stacked()) { quiet(); show('say', false); } else if (bad) moment('fail', run.m.title, run.why, '', 3200); else if (!bad && run !== lastRun) moment('begin', run.m.giver, run.m.title, `${run.m.steps.length} stops`, 3400); else if (run.i > lastStep) again(el, 'tick');
+      const bad = run.state === 'failed', el = $('objective'); show('objective', true); show('o-retry', bad); put('o-title', run.m.title); put('o-step', bad ? run.why : run.label || run.step.objective); el.classList.toggle('free', !!run.free); el.classList.toggle('bad', bad); put('o-pips', run.m.steps.map((_, i) => (i < run.i ? '●' : '○')).join('')); $('o-pips').setAttribute('aria-label', `${run.i} of ${run.m.steps.length} stops done`);
+      streetT = 0; if (bad0 && !bad) quiet(); bad0 = bad; if (bad && stacked()) { quiet(); show('say', false); } else if (bad) moment('fail', run.m.title, run.why, '', 3200); else if (!bad && run !== lastRun && !run.quiet) moment('begin', run.m.giver, run.m.title, `${run.m.steps.length} ${run.city ? run.m.steps.length === 1 ? 'step' : 'steps' : 'stops'}`, 3400); else if (run.i > lastStep) again(el, 'tick');
       lastRun = run; lastStep = run.i;
     },
-    line(who, text, cash) { put('s-who', who); put('s-text', text); put('s-cash', `+$${cash}`); show('say', true); streetT = 0; quiet(); clearTimeout(sayT); sayT = setTimeout(() => show('say', false), 6000); },
+    line(who, text, cash) { put('s-who', who); put('s-text', text); put('s-cash', cash ? `+$${cash}` : ''); show('say', true); streetT = 0; quiet(); clearTimeout(sayT); sayT = setTimeout(() => show('say', false), 6000); },
     complete(run) { show('objective', false); show('say', false); queue = []; clearTimeout(foundT); show('found', false); put('d-title', run.m.title); put('d-text', run.m.outro); put('d-who', run.m.giver); put('d-cash', `$${run.earned.toLocaleString('en')} earned`); show('done', true); },
     reward(n) { $('gain').textContent = `+$${n}`; again($('gain')); },
+    moment,
+    hideJob() { show('objective', false); streetT = 0; lastRun = null; },
+    finished(run, cash, note) { ui.hideJob(); ui.line(run.m.giver, run.m.outro, cash); if (note) ui.toast(note); },
+    /** The bar while a flag goes up. Null hides it. */
+    raise(k, name = '') { show('raise', k !== null); if (k === null) return; put('r-name', `Raising your flag at ${name}`); $('r-bar').style.transform = `scaleX(${k.toFixed(3)})`; },
+    /** Somebody to talk to: { who, title, text, options }, or null when you walk away. */
+    meet(p) {
+      const el = $('meet'); show('meet', !!p); streetT = 0; if (!p) return; put('e-who', p.who); put('e-title', p.title); put('e-text', p.text); el.style.setProperty('--side', p.colour || 'var(--amber)'); show('e-close', !!p.close); $('e-close').onclick = () => { $('e-close').blur(); p.close(); };
+      $('e-list').replaceChildren(...p.options.map((o, i) => { const b = Object.assign(document.createElement('button'), { type: 'button', disabled: !!o.off }), k = Object.assign(document.createElement('kbd'), { textContent: i + 1 }), t = Object.assign(document.createElement('span'), { textContent: o.label }), n = Object.assign(document.createElement('small'), { textContent: o.note || '' }); if (o.bad) n.className = 'bad'; b.append(k, t, n); b.onclick = () => { b.blur(); o.run(); }; return b; }));
+    },
     flash() { again($('flash')); },
     discovered(g, name) { ui.reward(100); moment('place', 'Discovered', name, `${g.count('l:')} of ${g.finds.length} landmarks`); g.onFound?.(); },
     postcard(g, name) { ui.reward(150); moment('place', 'Lost postcard', name, `${g.count('c:')} of ${g.cards.length} postcards`); g.onFound?.(); },
     frame(g) {
       const run = g.run, c = g.car; put('cash', '$' + g.cash.toLocaleString('en')); put('stars', '★'.repeat(Math.ceil(g.heat))); const bust = !g.screens && g.bust > 0.4; show('bust', bust); if (bust) $('bust').lastChild.firstChild.style.transform = `scaleX(${Math.min(1, g.bust / 3)})`;
-      show('mode', !!(c && g.auto)); press('KeyT', !!g.auto); press('KeyQ', !!audio.radio); put('tally', `${g.count('l:')}/${g.finds.length} landmarks  ·  ${g.count('c:')}/${g.cards.length} postcards`);
+      show('mode', !!(c && g.auto)); press('KeyT', !!g.auto); press('KeyQ', !!audio.radio); if (g.city) put('crew', g.city.title); put('tally', `${g.count('l:')}/${g.finds.length} landmarks  ·  ${g.count('c:')}/${g.cards.length} postcards`);
       if (c) { put('kmh', Math.round(Math.abs(c.f) * 3.6)); put('gear', c.f < -0.5 ? 'R' : c.gear || 1); $('rpm').style.transform = `scaleX(${c.rpm || 0.2})`; $('rpm').className = c.rpm > 0.9 ? 'hot' : ''; }
-      if (run?.target) { const s = Math.ceil(run.time); put('o-time', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); put('o-dist', Math.round((!g.car && g.distance < 90 ? g.distance : g.pathLength) / 10) * 10 + ' m'); $('o-time').classList.toggle('low', s < 15); $('o-bar').style.transform = `scaleX(${Math.min(1, run.time / (run.full || 1))})`; }
+      if (run?.target || (run?.city && run.state !== 'complete')) { const s = Math.ceil(run.time); put('o-time', run.free ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); put('o-dist', !run.target ? '' : Math.round((!g.car && g.distance < 90 ? g.distance : g.pathLength) / 10) * 10 + ' m'); $('o-time').classList.toggle('low', s < 15); $('o-bar').style.transform = `scaleX(${Math.min(1, run.time / (run.full || 1))})`; }
       else show('objective', false);
-      if (g.t > streetT || g.t < 1) { streetT = g.t + 0.6; const r = g.street(); put('st-latin', r ? r.latin || r.name : ''); put('st-local', r && r.latin && r.latin !== r.name ? r.name : ''); blocks = ['pads', 'stick', 't-pause', 'objective', 'corner', 'wallet', 'speed', 'job', 'say', 'toast', 'phone', 'bust', 'done', 'found', 'keys', 'real', 'front', 'kit', 'goals'].map((i) => $(i)).filter((e) => !e.classList.contains('quiet')).map((e) => { const q = e.getBoundingClientRect(); return { left: q.left, right: q.right, top: q.top, bottom: q.bottom, side: e.id === 'corner' && !touching() && stacked(), down: e.parentNode.id === 'rail' && stacked() || (q.top + q.bottom) / 2 < innerHeight * 0.45 }; }).filter((q) => q.right > q.left); }
+      if (g.t > streetT || g.t < 1) { streetT = g.t + 0.6; const r = g.street(); put('st-latin', r ? r.latin || r.name : ''); put('st-local', r && r.latin && r.latin !== r.name ? r.name : ''); blocks = ['pads', 'stick', 't-pause', 'objective', 'corner', 'wallet', 'speed', 'job', 'say', 'toast', 'phone', 'bust', 'done', 'found', 'keys', 'real', 'meet', 'raise', 'front', 'kit', 'goals'].map((i) => $(i)).filter((e) => !e.classList.contains('quiet')).map((e) => { const q = e.getBoundingClientRect(); return { left: q.left, right: q.right, top: q.top, bottom: q.bottom, side: e.id === 'corner' && !touching() && stacked(), down: e.parentNode.id === 'rail' && stacked() || (q.top + q.bottom) / 2 < innerHeight * 0.45 }; }).filter((q) => q.right > q.left); }
       if (g.standoff) standoff(g, g.standoff); stepOffer(g); waypoint(g); minimap(g);
     },
   };
@@ -93,6 +104,8 @@ export function makeHud(audio, pause) {
     if (!g.car) for (const k of g.cars) if (k.mode === 'parked') dot(k.x, k.z, 3, '#2f7fd0');
     for (const f of g.finds) if (g.found.has('l:' + f.name)) dot(f.x, f.z, 3, '#8a6d3b');
     for (const k of g.cards) if (k.m.visible && Math.hypot(k.x - me.x, k.z - me.z) < 60) dot(k.x, k.z, 3.5, '#fff', '#c4417a'); // only shown once you are close
+    const rim = (q, r, col, edge) => { const dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz), far = (C - 10) / zoom; if (d > far && !edge) return; const k = Math.min(1, far / (d || 1)); dot(me.x + dx * k, me.z + dz * k, r, col); }; // the sides stay on the edge of the map, so you always know the way
+    if (g.city) { for (const t of g.city.turf) rim(t, 3.5, t.owner ? SIDE[t.owner].colour : '#9aa3a8'); for (const p of g.city.posts) rim(p, p.kind === 'hq' ? 5.5 : 4, p.kind === 'hq' ? SIDE[p.faction].colour : p.kind === 'event' ? '#2f9e5f' : '#1a2126', p.kind !== 'contact'); }
     for (const k of g.cops) dot(k.x, k.z, 4.5, Math.floor(g.t * 5) % 2 ? '#e3342f' : '#2f6fe0');
     if (g.run?.target) { const dx = g.targetNode.x - me.x, dz = g.targetNode.z - me.z, d = Math.hypot(dx, dz), k = Math.min(1, (C - 13) / zoom / (d || 1)); dot(me.x + dx * k, me.z + dz * k, 6.5, '#ef7d0e'); }
     c.setTransform(2, 0, 0, 2, 0, 0); c.translate(C, C); c.save(); c.rotate(-(g.car ? g.car.h : me.h) + g.yaw); c.fillStyle = '#1a2126'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -10); c.lineTo(7, 8); c.lineTo(0, 4); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke(); c.restore();

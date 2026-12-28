@@ -156,7 +156,7 @@ body.touching:has(#hud:not([hidden])) footer a{pointer-events:none}
 /* where: two places, one switch */
 .pair{grid-template-columns:repeat(3,1fr)}@media(max-width:760px){.pair{grid-template-columns:1fr}}
 /* stuck in traffic */
-.standoff:not(.stuck) #p-icos{display:none}.standoff:not(.stuck) .icos,.driving .icos{display:none}
+.standoff:not(.stuck) #p-iqos{display:none}.standoff:not(.stuck) .iqos,.driving .iqos{display:none}
 .stuck #k-worn{display:none!important}.touching.standoff.stuck.driving .in-car[data-k=KeyH],.touching.standoff.stuck.driving .in-car[data-k=KeyQ]{display:block}.touching.standoff.stuck .riot{display:none}.touching.standoff.stuck.driving #pads{grid-template-columns:repeat(2,66px)}
 .touching.stuck #speed{display:none}.touching.stuck #pads #p-photo,.touching.stuck.driving #pads [data-k=KeyH]{background:var(--amber);color:#1c1408;border-color:var(--amber)}
 @media(max-height:520px){.touching.standoff.stuck.driving #pads{grid-template-columns:repeat(3,66px)}}

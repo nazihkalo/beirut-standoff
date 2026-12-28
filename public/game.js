@@ -11,7 +11,7 @@ import { clamp, damp, wrap, gearbox, junctions, Locks, clearance, discoveries, h
 import { Screens } from './screens.js';
 import { Crowd } from './crowd.js';
 import { Effects, makeBeacon, makeCard, makeRoadworks } from './effects.js';
-import { Icos } from './icos.js';
+import { Iqos } from './iqos.js';
 import { settle, sendWaiting } from './device.js';
 
 const LOW = 1.5; // parked cars and street furniture are lower than this: people see over them, but nothing walks or drives through
@@ -45,7 +45,7 @@ export class Game {
     this.car = null; this.addCar(at.x, at.z, h, 0xf2a93b, 'parked');
     const c0 = this.cars[0], sp = world.walls.resolve(c0.x - Math.sin(h) * 4.2 + Math.cos(h) * 1.6 * this.lane, c0.z - Math.cos(h) * 4.2 - Math.sin(h) * 1.6 * this.lane, 0.5);
     this.me = { ...makePerson({ shirt: 0xe4572e, pants: 0x2e4057, skin: 0xd99e73, hair: 0x2a1d17 }), x: sp.x, z: sp.z, y: 0, vy: 0, h, speed: 0, state: 'foot', anim: 0 };
-    this.scene.add(this.me.root); this.icos = new Icos(this);
+    this.scene.add(this.me.root); this.iqos = new Iqos(this);
     this.yaw = h; this.pitch = 0.22; this.lookIdle = 9; this.camDist = 5; this.camPos = new THREE.Vector3(sp.x - Math.sin(h) * 6, 3, sp.z - Math.cos(h) * 6);
     for (let i = 0; i < 24; i++) this.spawnTraffic(null, i < 14);
     this.pg = buildGraph(world.roads.map((r) => ({ ...r, drivable: true })), world.walls); // people also use streets closed to cars
@@ -95,7 +95,7 @@ export class Game {
   /** Ground height under a walker, eased so a kerb is a step and not a jolt. */
   footY(o, dt) { const y = this.y(o.x, o.z); return o.gy = o.gy === undefined || Math.abs(y - o.gy) > 0.6 ? y : damp(o.gy, y, 16, dt); }
   press(code) {
-    if (code === 'KeyI' && !this.arrest) return this.icos.press();
+    if (code === 'KeyI' && !this.arrest) return this.iqos.press();
     if (this.arrest || this.standoff?.press(code) || this.city?.press(code)) return;
     const f = { KeyE: 'useCar', KeyT: 'toggleAuto', KeyH: 'horn', KeyM: 'toggleSound', KeyF: 'photo', KeyQ: 'toggleRadio', KeyR: this.run?.state === 'failed' ? 'retry' : 'backOnRoad', Space: 'jump', Digit1: 'buy1', Digit2: 'buy2' }[code]; if (f) this[f]();
   }
@@ -528,8 +528,8 @@ export class Game {
     }
     if (me.state !== 'car' && !me.down) { me.root.position.set(me.x, this.footY(me, dt) + me.y, me.z); me.root.rotation.y = me.h; }
     if (me.state === 'foot') { const v = Math.hypot(me.x - (me.px ?? me.x), me.z - (me.pz ?? me.z)) / dt; me.moved = damp(me.moved || 0, Math.min(v, me.speed + 0.5), 14, dt); if (me.moved < 0.15) me.moved = 0; } me.px = me.x; me.pz = me.z; // legs follow the ground really covered
-    animatePerson(me, dt, { speed: me.state === 'foot' && !me.y ? me.moved : me.speed, mode: me.down ? 'down' : mode, turn, hold: me.state === 'foot' && this.standoff?.live && !this.icos.on ? this.standoff.hold() : null });
-    this.icos.step(dt);
+    animatePerson(me, dt, { speed: me.state === 'foot' && !me.y ? me.moved : me.speed, mode: me.down ? 'down' : mode, turn, hold: me.state === 'foot' && this.standoff?.live && !this.iqos.on ? this.standoff.hold() : null });
+    this.iqos.step(dt);
   }
 
   surface(x, z) { return this.road(x, z) ? 'asphalt' : this.lawns.some((a) => inRing(x, z, a.pts)) ? 'grass' : 'stone'; }
@@ -623,7 +623,7 @@ export class Game {
       else if (!car && me.speed > 1 && !this.down('KeyS', 'ArrowDown')) this.yaw += wrap(me.h - this.yaw) * (1 - Math.exp(-1.1 * dt));
       this.pitch = damp(this.pitch, car ? 0.24 : 0.2, 1.5, dt);
     }
-    const smoke = this.icos.view(dt); this.yaw += smoke.turn;
+    const smoke = this.iqos.view(dt); this.yaw += smoke.turn;
     const sp = car ? Math.abs(car.f) : 0, y0 = this.y(me.x, me.z); this.groundY = this.groundY === undefined ? y0 : damp(this.groundY, y0, 9, dt);
     // The point we orbit trails the player slightly, which gives cars weight. A jump in position (new game, tests) snaps it.
     const f = this.focus ||= { x: me.x, z: me.z }; if (Math.hypot(f.x - me.x, f.z - me.z) > 6) Object.assign(f, { x: me.x, z: me.z }); const fk = car ? 16 : 20; f.x = damp(f.x, me.x, fk, dt); f.z = damp(f.z, me.z, fk, dt);

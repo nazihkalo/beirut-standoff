@@ -163,7 +163,7 @@ export class Trip {
     bag.visible = true; if (bag.parent !== g.scene) g.scene.add(bag);
     if (how === 'head') { const s = Math.sin(me.h), c = Math.cos(me.h); frame(bag, [c, 0, -s], [0, 1, 0]); bag.position.set(me.x - c * 0.36, me.root.position.y + 1.97 + Math.sin((me.stride || 0) * 6.6) * 0.012, me.z + s * 0.36); return; }
     if (how === 'fallen') { const t = bag.turn || 0; frame(bag, [Math.sin(t), 0, Math.cos(t)], [0, 1, 0]); bag.position.set(bag.at.x - Math.sin(t) * 0.36, g.y(bag.at.x, bag.at.z) + 0.13, bag.at.z - Math.cos(t) * 0.36); return; }
-    if (g.icos?.on) { pull(bag, { x: bag.at.x + Math.sin(me.h) * 0.02, z: bag.at.z + Math.cos(me.h) * 0.02 }, bag.at, me.root.position.y + 0.8, g.y(bag.at.x, bag.at.z)); return; } // both hands are busy: the case stands by itself
+    if (g.iqos?.on) { pull(bag, { x: bag.at.x + Math.sin(me.h) * 0.02, z: bag.at.z + Math.cos(me.h) * 0.02 }, bag.at, me.root.position.y + 0.8, g.y(bag.at.x, bag.at.z)); return; } // both hands are busy: the case stands by itself
     const h = this.hand(); bag.at = trail(h, bag.at); pull(bag, h, bag.at, me.root.position.y + 0.8, g.y(bag.at.x, bag.at.z)); if (me.speed > 1 && g.t > (this.roll || 0)) { this.roll = g.t + 0.12; g.audio.hiss('bandpass', 900 + Math.random() * 500, 1.5, 0, 0.1, 0.035 + me.speed * 0.006); }
   }
   stepCousin(dt) {

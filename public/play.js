@@ -147,7 +147,7 @@ export function divided(walls, x, z, tx, tz) {
   return false;
 }
 
-/** An Icos break, second by second: load the stick, wait for the lights, two puffs, take the stick out. Every value runs from 0 to 1. */
+/** An IQOS break, second by second: load the stick, wait for the lights, two puffs, take the stick out. Every value runs from 0 to 1. */
 export const BREAK = 10.4;
 export function smokeBreak(t) {
   const e = (a, len) => { const k = clamp((t - a) / len, 0, 1); return k * k * (3 - 2 * k); }, there = (a, b, len = 0.45) => e(a, len) * (1 - e(b, len)), PUFFS = [2.9, 5.9];

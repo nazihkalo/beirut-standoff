@@ -1,10 +1,10 @@
-// The Icos break: a small heated-tobacco device that people on foot can take out. It changes nothing in the game.
+// The IQOS break: a small heated-tobacco device that people on foot can take out. It changes nothing in the game.
 import * as THREE from 'three';
 import { headPoint, reachFor, nod } from './people.js';
 import { damp, wrap, smokeBreak } from './play.js';
 
 const TALL = 0.15, STICK = 0.085, SHOWS = 0.05, UP = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), w = new THREE.Vector3(), D = new THREE.Vector3(), A = new THREE.Vector3(), T = new THREE.Vector3(), M = new THREE.Vector3();
-const AFTER = ['Yalla, back to it.', 'Last one. I promise.', 'Not smoking. Icos-ing.', 'Habibi, you want one?', 'Now I can think.'];
+const AFTER = ['Yalla, back to it.', 'Last one. I promise.', 'Not smoking. IQOS-ing.', 'Habibi, you want one?', 'Now I can think.'];
 
 function device() {
   const g = new THREE.Group(), blue = new THREE.MeshStandardMaterial({ color: 0x1f5fae, roughness: 0.35, metalness: 0.45 }), dark = new THREE.MeshStandardMaterial({ color: 0x0f3f7d, roughness: 0.25, metalness: 0.5 }), add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
@@ -13,12 +13,12 @@ function device() {
 }
 function tobacco() { const g = new THREE.Group(), part = (len, y, color) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, len, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.8 })); m.position.y = y; g.add(m); }; part(STICK * 0.7, STICK * 0.15, 0xf6f4ee); part(STICK * 0.3, -STICK * 0.35, 0xb98a4e); return g; }
 
-export class Icos {
+export class Iqos {
   constructor(g) { this.g = g; this.on = false; this.t = 0; this.fade = 0; this.k = 0; this.swing = 0; }
   /** I takes it out, and puts it away again. */
   press() {
     const { g } = this, me = g.me, s = g.standoff; if (this.on) return this.stop(); if (me.state !== 'foot' || me.down || me.y) return; if (s && !s.live) return;
-    if (s && (s.side === 'protest' || s.side === 'forces')) return g.ui.toast('No Icos on duty'); if (s?.trip?.on && s.trip.how === 'head') return g.ui.toast('Put your suitcase down first');
+    if (s && (s.side === 'protest' || s.side === 'forces')) return g.ui.toast('No IQOS on duty'); if (s?.trip?.on && s.trip.how === 'head') return g.ui.toast('Put your suitcase down first');
     this.kit ||= { box: device(), stick: tobacco() }; this.on = true; this.t = 0; this.fade = 1; this.told = 0; this.breath = 0; this.swing = wrap(me.h + Math.PI - 0.5 - g.yaw); g.audio.click();
   }
   stop() { this.on = false; }

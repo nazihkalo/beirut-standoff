@@ -59,6 +59,9 @@ The address goes to OpenStreetMap's Nominatim search, and its coordinates to pub
 Business names are read from Overture's public files, which only sees which part of the file was read.
 Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordinates in the file names; delete that folder to clear them.
 
+The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, and the usual browser, device, country and referrer details.
+It runs without cookies or anything stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
+
 ## Real street photos
 Press V (Real on a phone) for the closest real photo, from Mapillary. It needs `MAPILLARY_ACCESS_TOKEN` in `.env`, here or one folder up. The token
 stays on the local server, photos are not saved to disk, and nothing is sent to Mapillary until the view is first opened. Photos are CC BY-SA: keep the credit line.

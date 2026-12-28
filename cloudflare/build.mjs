@@ -11,6 +11,9 @@ await mkdir(path.join(out, 'vendor/addons/geometries'), { recursive: true });
 for (const f of ['three.module.js', 'three.core.js']) await cp(path.join(three, 'build', f), path.join(out, 'vendor', f));
 await cp(path.join(three, 'examples/jsm/geometries/RoundedBoxGeometry.js'), path.join(out, 'vendor/addons/geometries/RoundedBoxGeometry.js'));
 await cp(path.join(three, 'LICENSE'), path.join(out, 'vendor/LICENSE.txt'));
+const posthog = path.join(root, 'node_modules/posthog-js'); // visitor counts, see public/stats.js
+await writeFile(path.join(out, 'vendor/posthog.js'), (await readFile(path.join(posthog, 'dist/module.slim.js'), 'utf8')).replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n'));
+await cp(path.join(posthog, 'LICENSE'), path.join(out, 'vendor/posthog-LICENSE.txt'));
 let page = await readFile(path.join(out, 'index.html'), 'utf8');
 const swap = (a, b) => { if (!page.includes(a)) throw new Error('index.html no longer says: ' + a); page = page.replace(a, b); };
 swap('<span id="s-writer"> Place names in the game go to Claude to write jobs.</span>', '');

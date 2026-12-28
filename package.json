@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.2",
+    "posthog-js": "1.467.13",
     "three": "0.188.0"
   }
 }

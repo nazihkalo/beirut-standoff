@@ -15,4 +15,5 @@ for (const dir of ['actors', 'downtown', 'ground', 'light', 'mosque', 'props']) 
     const r = await (f.endsWith('jpg') ? im.jpeg({ quality: 82, chromaSubsampling: '4:4:4' }) : im.webp({ quality: 84, alphaQuality: 95, exact: true })).toFile(path.join(out, dir, f)); total += r.size;
   }));
 }
+await import('./people/phone.mjs'); await import('./downtown/statue-pack.mjs');
 console.log('phone pictures:', (total / 1e6).toFixed(1), 'MB');

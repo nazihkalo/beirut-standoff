@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { hash, onRoad, WallGrid, WORLD_R } from './world.js';
 import { v2 } from './kit.js';
 import { EXTRA } from './places/beirut.js';
-import { LITE, asset, handOver } from './device.js';
+import { LITE, asset, handOver, once } from './device.js';
 
 export const DIP = 0.11;
 const CELL = 1.5, N = 961, R = 720, CHUNK = 160, MASK = 2048, LAYERS = 8, PX = LITE ? 512 : 1024;
@@ -37,8 +37,7 @@ function noiseTexture() { // four tiling noises of rising detail, one per channe
   });
   const t = new THREE.DataTexture(px, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
-export async function preload() {
-  if (textures) return;
+export const preload = once(async () => {
   const c = document.createElement('canvas'); c.width = c.height = PX; const x = c.getContext('2d', { willReadFrequently: true });
   const load = async (kind, flat, srgb) => {
     const all = new Uint8Array(PX * PX * 4 * LAYERS), imgs = await Promise.all(Array.from({ length: LAYERS }, (_, i) => new Promise((ok) => { const m = new Image(); m.onload = () => ok(m); m.onerror = () => ok(null); m.src = asset(`./assets/ground/${kind}${i}.jpg`); })));
@@ -48,7 +47,7 @@ export async function preload() {
   };
   const [color, normal] = await Promise.all([load('c', '#777', true), load('n', '#8080c0', false)]);
   textures = { color, normal, noise: noiseTexture() };
-}
+});
 
 // ---------- distance field ----------
 function stamp(a, b, reach, f) { // visit grid nodes within `reach` of a segment

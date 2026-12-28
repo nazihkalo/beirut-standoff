@@ -44,6 +44,16 @@ export function inRing(x, z, r) {
   return c;
 }
 
+/** Tells whether a point is inside a building that stands on the ground. Buildings are filed by 40 m squares, because the props ask this many thousand times. */
+export function buildingAt(buildings, size = 40) {
+  const file = new Map(), key = (i, j) => i * 65536 + j;
+  for (const b of buildings) {
+    if (!(b.minH < 3)) continue; const xs = b.pts.map((p) => p[0]), zs = b.pts.map((p) => p[1]), at = (v) => Math.floor(v / size);
+    for (let i = at(Math.min(...xs)); i <= at(Math.max(...xs)); i++) for (let j = at(Math.min(...zs)); j <= at(Math.max(...zs)); j++) { const k = key(i, j); if (file.has(k)) file.get(k).push(b.pts); else file.set(k, [b.pts]); }
+  }
+  return (x, z) => !!file.get(key(Math.floor(x / size), Math.floor(z / size)))?.some((r) => inRing(x, z, r));
+}
+
 function cleanRing(pts) { // drop repeats, including the closing point
   const out = [];
   for (const p of pts) {

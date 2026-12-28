@@ -22,10 +22,11 @@ const near = (w) => { const p = w.toLocal(33.8955, 35.5052); return Math.hypot(p
 export async function preload(w) {
   if (!near(w)) return;
   const L = new THREE.TextureLoader(), load = async (n, srgb) => { const t = await L.loadAsync(asset(BASE + n + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return handOver(t); };
+  const sites = Promise.all(SITES.flat().map((s) => s.preload?.(w))), wall = load('wall', true); // everything at once
   const names = ['ashlar', 'smooth', 'tiles', 'egg'], got = await Promise.all(names.flatMap((n) => [load(n, true), load(n + '_n', false)]));
   tex = Object.fromEntries(names.flatMap((n, i) => [[n, got[i * 2]], [n + '_n', got[i * 2 + 1]]]));
-  tex.mural = await load('wall', true); tex.mural.wrapT = THREE.ClampToEdgeWrapping;
-  await Promise.all(SITES.flat().map((s) => s.preload?.(w)));
+  tex.mural = await wall; tex.mural.wrapT = THREE.ClampToEdgeWrapping;
+  await sites;
 }
 
 function materials() {

@@ -33,3 +33,8 @@ test('downtown starts in front of the mosque, and the Serail map holds the palac
   const { PLACES } = await import('../public/places/index.js'), { parseWorld } = await import('../public/world.js'), { readFile } = await import('node:fs/promises');
   for (const [id, building, most] of [['downtown', 201251194, 90], ['serail', 7097787, 130]]) { const p = PLACES[id], w = parseWorld(JSON.parse(await readFile(new URL('../public/' + p.map + 'world.json', import.meta.url))), p.lat, p.lon), b = w.buildings.find((q) => q.id === building), at = w.toLocal(...p.street.at); assert.ok(b, id); assert.ok(Math.min(...b.pts.map(([x, z]) => Math.hypot(x - at[0], z - at[1]))) < most, id); }
 });
+test('after the result the player can stay, and only then', async () => {
+  const { Standoff } = await import('../public/standoff.js'), s = Object.assign(Object.create(Standoff.prototype), { live: true, over: null, free: false, side: 'protest', nerve: 1, tally: {}, g: {} });
+  assert.equal(s.carryOn(), false, 'not while the match is on'); s.hurt(0.1); assert.equal(s.nerve, 0.9);
+  s.over = 'protest'; s.hurt(0.1); assert.equal(s.nerve, 0.9, 'nothing hurts behind the end screen'); assert.equal(s.carryOn(), true); s.hurt(0.1); assert.ok(s.nerve < 0.81); s.mark('build'); assert.deepEqual(s.tally, {}, 'the goals are closed');
+});

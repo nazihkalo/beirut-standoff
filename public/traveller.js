@@ -135,7 +135,7 @@ export class Trip {
     if (me.state === 'entering' && me.target === this.ride && !this.cousin.inside && me.anim > 0.9) { this.seatCousin(true); g.say(this.ride, pick(LINES.cousin.home)); }
     if (this.how === 'head') { if ((this.arms -= dt / 8) <= 0) { this.arms = 0; this.lift(); g.ui.toast('Your arms give up'); } } else this.arms = Math.min(1, this.arms + dt / 6);
     this.placeBag(dt); this.stepCousin(dt); for (const w of this.walkers) this.stepWalker(w, dt); if (s.live && !s.over) this.check();
-    if ((this.nextPath = (this.nextPath || 0) - dt) < 0) { this.nextPath = 0.25; this.left; const p = this.projected; g.path = [{ x: me.x, z: me.z }, ...this.way.slice(p.i + 1)]; g.targetNode = this.way.at(-1); g.distance = 999; }
+    if (s.free) g.path = null; else if ((this.nextPath = (this.nextPath || 0) - dt) < 0) { this.nextPath = 0.25; this.left; const p = this.projected; g.path = [{ x: me.x, z: me.z }, ...this.way.slice(p.i + 1)]; g.targetNode = this.way.at(-1); g.distance = 999; }
   }
   /** No vehicle goes into the closed street from either end. */
   stopLine(c) {
@@ -154,7 +154,7 @@ export class Trip {
     if (s.nerve <= 0) this.giveUp(); if ((this.talk -= dt) < 0) { this.talk = 1.8 + Math.random() * 2; const who = s.agents.filter((o) => !o.down && !o.out && Math.hypot(o.x - me.x, o.z - me.z) < 6).sort((o, p) => Math.hypot(o.x - me.x, o.z - me.z) - Math.hypot(p.x - me.x, p.z - me.z))[0]; if (who) { if (Math.random() < 0.3) g.say(me, pick(LINES.me)); else if (who.side === 'forces' && !this.told.army) { this.told.army = true; g.say(who, LINES.forces[0]); } else g.say(who, pick(who.side === 'protest' && Math.random() < 0.4 ? LINES[this.kind] : LINES[who.side])); } }
   }
   /** Too much gas or fire: someone walks the traveller back out on the side they came from. */
-  giveUp() { const { g, s } = this; if (g.dark) return; s.nerve = 0.01; g.audio.fail(); g.ui.toast('It is too much. Someone walks you back out'); g.blink(() => { const own = this.kind === 'landed', p = s.world(own ? LENGTH + 5 : -17, 0); g.me.down = null; this.stand(p.x, p.z, own ? s.h + Math.PI : s.h); s.nerve = 0.8; }); }
+  giveUp() { const { g, s } = this; if (s.free) { s.nerve = 0.05; return; } if (g.dark) return; s.nerve = 0.01; g.audio.fail(); g.ui.toast('It is too much. Someone walks you back out'); g.blink(() => { const own = this.kind === 'landed', p = s.world(own ? LENGTH + 5 : -17, 0); g.me.down = null; this.stand(p.x, p.z, own ? s.h + Math.PI : s.h); s.nerve = 0.8; }); }
   unload() { const { g } = this; this.how = 'hand'; const q = this.hand(); this.bag.at = { x: q.x - Math.sin(g.me.h) * REACH, z: q.z - Math.cos(g.me.h) * REACH }; if (this.kind === 'flight' && !this.told.bye && Math.hypot(this.ride.x - g.me.x, this.ride.z - g.me.z) < 5) { this.told.bye = true; g.say(this.ride, pick(LINES.cousin.bye)); } }
 
   placeBag() {

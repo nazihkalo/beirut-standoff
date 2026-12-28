@@ -44,7 +44,7 @@ export class Standoff {
   add(side, p, masked, at) { const a = { side, p, masked, at, nerve: 1, out: 0, x: 0, z: 0, h: 0, speed: 0, moved: 0, act: 0, wander: Math.random() * 9, pace: 0.9 + Math.random() * 0.25, slow: side === 'protest' && Math.random() < 0.5 }; this.g.scene.add(p.root); this.agents.push(a); return a; }
 
   reset(keep) {
-    const g = this.g; this.front = END / 2; this.left = MATCH; this.drift = 0; this.over = null; this.push = 0; this.nerve = 1; this.mask = false; this.filter = 1; this.busy = null; this.rescue = null; this.tally = {}; this.goal = null; this.barrage = 0; this.g.me.down = null; for (const s of this.shots) if (s.m) s.m.visible = false; for (const c of this.clouds) if (c.m) c.m.visible = false;
+    const g = this.g; this.front = END / 2; this.left = MATCH; this.drift = 0; this.over = null; this.free = false; this.push = 0; this.nerve = 1; this.mask = false; this.filter = 1; this.busy = null; this.rescue = null; this.tally = {}; this.goal = null; this.barrage = 0; this.g.me.down = null; for (const s of this.shots) if (s.m) s.m.visible = false; for (const c of this.clouds) if (c.m) c.m.visible = false;
     this.stock = { protest: { throw: 3, build: 3, rocket: 4 }, forces: { throw: 4, build: 1 }, driver: { throw: 0, build: 0, rocket: 0 } }; this.stock.landed = this.stock.flight = this.stock.driver; this.jam?.reset(); this.trip?.reset(); this.wait = { crowd: 3, forces: 5, armour: this.side === 'forces' ? 60 : 22 }; for (const r of this.rows) for (const b of r.items) g.scene.remove(b.m);
     this.rows = []; this.shots = []; this.clouds = []; if (!keep) this.fires = []; this.fires = [];
     this.buildRow(this.front - 1.5, ['tyres', 'barrel', 'tyres', 'mound', 'barrel', 'tyres', 'tyres']); this.buildRow(this.front - 27, ['barrel', 'tyres', 'mound', 'tyres', 'barrel']); if (keep) return;
@@ -72,6 +72,8 @@ export class Standoff {
     if (me.root.parent) me.root.parent.remove(me.root); const p = this.looks[side]; for (const k in this.looks) this.looks[k].root.visible = k === side; g.scene.add(p.root); p.root.scale.setScalar(1); Object.assign(me, { root: p.root, rig: p.rig, wear: p.wear, state: 'foot' }); setMask(p, false);
     this.looks[side].root.visible = true; this.live = true; if (side !== 'driver') { this.jam.seat(false); g.ui.car(false); } this.home(); p.root.rotation.x = 0; this.goal = nextGoal(side, this.tally);
   }
+  /** After the result, the player may stay: no clock and no goals, but the street goes on. */
+  carryOn() { if (this.live && this.over) this.free = true; return this.free; }
   /** Someone who belongs to neither side: the stuck driver, or a traveller. */
   get civil() { return this.side === 'driver' || !!this.trip?.on; }
   pace(want) { return this.live && this.trip?.on ? this.trip.pace(want) : want; }
@@ -152,7 +154,7 @@ export class Standoff {
   /** Runs someone over: they stay on the ground until carried off, and those beside them flinch. */
   runOver(a, c) { this.g.knock(a, c.vx, c.vz, 24 + Math.random() * 8); a.carried = true; a.throwing = null; for (const o of this.agents) if (o !== a && o.side === a.side && Math.hypot(o.x - a.x, o.z - a.z) < 5) this.shake(o, 0.2); }
   /** The player's own nerve. At zero they are helped back to their own line. */
-  hurt(n) { if (this.civil) { this.nerve -= n * 0.5; return; } if (!this.live || this.over || this.g.dark || this.rescue) return; this.nerve -= n; if (this.nerve > 0) return; this.nerve = 0; const g = this.g, own = this.side; g.audio.fail(); if (g.me.state === 'foot' && !g.me.down) { g.knock(g.me, -Math.sin(g.me.h) * 3, -Math.cos(g.me.h) * 3, 9); } for (const a of this.agents) if (a.side === own) this.shake(a, 0.1); g.ui.toast(own === 'protest' ? 'Friends pull you back' : 'Your unit pulls you back'); this.rescue = { t: g.me.down ? 1.5 : 0, fn: () => { if (g.car) { g.car.mode = 'armour'; g.car.vx = g.car.vz = 0; g.car = null; g.scene.add(g.me.root); g.me.root.scale.setScalar(1); g.ui.car(false); } this.home(); } }; }
+  hurt(n) { if (this.civil) { this.nerve -= n * 0.5; return; } if (!this.live || (this.over && !this.free) || this.g.dark || this.rescue) return; this.nerve -= n; if (this.nerve > 0) return; this.nerve = 0; const g = this.g, own = this.side; g.audio.fail(); if (g.me.state === 'foot' && !g.me.down) { g.knock(g.me, -Math.sin(g.me.h) * 3, -Math.cos(g.me.h) * 3, 9); } for (const a of this.agents) if (a.side === own) this.shake(a, 0.1); g.ui.toast(own === 'protest' ? 'Friends pull you back' : 'Your unit pulls you back'); this.rescue = { t: g.me.down ? 1.5 : 0, fn: () => { if (g.car) { g.car.mode = 'armour'; g.car.vx = g.car.vz = 0; g.car = null; g.scene.add(g.me.root); g.me.root.scale.setScalar(1); g.ui.car(false); } this.home(); } }; }
   stepMe(dt) {
     if (this.civil) { this.ring.visible = this.bottle.visible = false; const me = this.g.me; if (me.down) this.lieDown(me, dt); return; }
     if (this.rescue && (this.rescue.t -= dt) <= 0) { this.g.blink(this.rescue.fn); this.rescue = null; }
@@ -218,7 +220,7 @@ export class Standoff {
   }
   step(dt) {
     if (!this.at || (this.over && !this.live)) return; const g = this.g; if (this.live) this.extra?.step(dt); blow(g.t); const eye = g.camera.position;
-    if (this.live && !this.over) { this.left -= dt; this.stepBots(dt); this.stepFront(dt); }
+    if (this.live && (!this.over || this.free)) { if (!this.over) this.left -= dt; this.stepBots(dt); this.stepFront(dt); }
     if (this.live && g.car && this.side === 'forces') this.mark('drive');
     const aim = this.live && !this.over ? this.target() : null; this.pointer.visible = !!aim; if (aim) { this.pointer.position.set(aim.x, g.y(aim.x, aim.z) + aim.y + Math.sin(g.t * 3) * 0.15, aim.z); this.pointer.rotation.y = g.t * 1.5; this.pointer.scale.setScalar(clamp(Math.hypot(aim.x - eye.x, aim.z - eye.z) / 14, 0.8, 2.6)); }
     if (this.live) this.stepMe(dt); else this.ring.visible = this.bottle.visible = false; this.stepShots(dt); this.stepArmour(dt); this.jam.step(dt); this.trip?.step(dt); for (const a of this.agents) this.stepAgent(a, dt);

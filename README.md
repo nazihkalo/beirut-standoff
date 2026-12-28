@@ -31,7 +31,7 @@ H horn, R retry a failed stop, drag (or J and L) to look, M sound on or off (a b
 
 ## Beirut standoff
 
-The start screen offers both sides of the standoff: a five-minute contest over one street in central Beirut, inspired by the protests of December 2026. You join the protesters or the security forces and push the front line to the other side's end, or hold more than half the street when time runs out. A briefing lists four goals for your side, and an orange arrow marks the next one.
+The start screen offers both sides of the standoff: a five-minute contest over one street in central Beirut, inspired by the protests of December 2026. You join the protesters or the security forces and push the front line to the other side's end, or hold more than half the street when time runs out. A briefing lists four goals for your side, and an orange arrow marks the next one. After the result you can keep playing in the same street, with no clock or goals, and start another mission from the pause menu.
 
 | Key | Protester | Security forces |
 | --- | --- | --- |

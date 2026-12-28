@@ -78,7 +78,7 @@ It runs without cookies or anything stored on the device, records no screens, an
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.
 `cloudflare/street.mjs` (a Durable Object) keeps the date, that day's totals for protesters, security forces and travellers, and the leaderboard. `public/today.js` is the part in the page.
 
-The leaderboard has the ten fastest wins of each mission. For each it keeps the name the player typed, the time, and which of the three places they played; no addresses. Only wins before the five minutes run out count, and a time longer than the server saw the mission last is refused. That stops simple tricks, not someone who writes their own client. Names are filtered in `cloudflare/names.mjs`; to take one off, add it to `REMOVED` there and deploy.
+The start page shows the fastest player of each mission. The leaderboard has the ten fastest wins of each mission. For each it keeps the name the player typed, the time, and which of the three places they played; no addresses. Only wins before the five minutes run out count, and a time longer than the server saw the mission last is refused. That stops simple tricks, not someone who writes their own client. Names are filtered in `cloudflare/names.mjs`; to take one off, add it to `REMOVED` there and deploy.
 The count is hidden while fewer than five people are here. A local copy has neither, and if the counter cannot be reached the game plays on without it.
 
 ## Real street photos
@@ -122,3 +122,9 @@ Differences: missions are the built-in ones (the writer needs a Claude login on 
 ## Credits and rights
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Business names from [Overture Maps](https://docs.overturemaps.org/attribution/). The mosque's calligraphy and carved inscription are edited from a [Mapillary photo](https://www.mapillary.com/app/?pKey=4384105954957090) by kaartcam and stay under CC BY-SA 4.0, as do pictures that show them. Other sources and licences are listed in `public/assets/*/CREDITS.md`.
+
+## Voices and music
+
+The people in the street shout recordings from `public/assets/sound`. To add one, trim it to a second or two, make it mono, put it there and add its name to `LINES` in `public/standoff-rules.js`, under the side that says it. Each speaker plays it slightly higher or lower, so one recording sounds like several people. A shout only carries `EARSHOT` metres (12).
+
+The security forces hear the Lebanese Army's anthem (`army-anthem.mp3`) softly for their first 20 seconds, then more faintly near their armour. `anthem()` in `public/standoff-rules.js` sets how loud. It is only downloaded for that side.

@@ -548,7 +548,7 @@ export class Game {
   /** Keep to the route we have while we are on it. A fresh one from the nearest node can point behind the car, and would then flip back and forth. */
   reroute(force) {
     if (!this.run?.target) { this.path = null; return; }
-    const T = this.run.target, walk = !!this.me.girl && !this.car, G = walk ? this.pg : this.g, to = walk ? T.foot ??= nearestNode(this.pg, T.x ?? this.g.nodes[T.node].x, T.z ?? this.g.nodes[T.node].z) : T.node; // the It girl is shown the way through the streets closed to cars
+    const T = this.run.target, walk = !!this.me.girl && !this.car, G = walk ? this.pg : this.g, to = walk ? T.foot ??= nearestNode(this.pg, T.x ?? this.g.nodes[T.node].x, T.z ?? this.g.nodes[T.node].z) : T.node; // the Matcha Girl is shown the way through the streets closed to cars
     if (walk) { const d = Math.hypot(T.x - this.me.x, T.z - this.me.z); if (this.world.walls.cast(this.me.x, this.me.z, T.x, T.z, LOW) === 1) { this.path = [{ x: T.x, z: T.z }]; this.pathTo = null; this.pathLength = d; return; } } // straight across an open square
     if (!force && this.path?.length && this.pathTo === to && this.onFoot === walk) {
       const p = along(this.path, this.me.x, this.me.z); if (p.off < (this.car ? 9 : 14)) { if (p.i) this.path = this.path.slice(p.i); this.pathLength = p.left + p.off; return; }

@@ -1,4 +1,4 @@
-// What the It girl does all day: a short scene at each of her three stops, and two friends who are always at the café.
+// What the Matcha Girl does all day: a short scene at each of her three stops, and two friends who are always at the café.
 import * as THREE from 'three';
 import { animatePerson, makePerson } from './people.js';
 import { makeGirl, poseGirl } from './girl.js';

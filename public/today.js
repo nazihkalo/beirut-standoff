@@ -10,7 +10,7 @@ export const held = ({ p, f }) => Math.round((100 * (p + 5)) / (p + f + 10));
 const many = (n, one, more) => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
 
 export function crowdText({ n, r }) {
-  if (n < FEW) return null; const parts = [[r.protest, 'protesting'], [r.forces, 'on the cordon'], [r.driver, 'stuck in traffic'], [(r.landed || 0) + (r.flight || 0), 'with a suitcase'], [r.drive, 'out driving'], [r.girl, 'on the way to Pilates']].filter(([k]) => k);
+  if (n < FEW) return null; const parts = [[r.protest, 'protesting'], [r.forces, 'with the soldiers'], [r.driver, 'stuck in traffic'], [(r.landed || 0) + (r.flight || 0), 'with a suitcase'], [r.drive, 'out driving'], [r.girl, 'on the way to Pilates']].filter(([k]) => k);
   return { here: `${many(n, 'person', 'people')} here now`, doing: parts.map(([k, t]) => `${k.toLocaleString('en')} ${t}`).join(', ') };
 }
 /** Who is ahead in the war for the corners right now, for the start page. */

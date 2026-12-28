@@ -1,4 +1,4 @@
-// The It girl's day: Pilates, matcha, gossip. The words and the places, without any drawing. Everybody in it is invented.
+// The Matcha Girl's day: Pilates, matcha, gossip. The words and the places, without any drawing. Everybody in it is invented.
 import { nearestNode, inRing } from './world.js';
 
 export const GIRL_DAY = { id: 'girl', by: null, title: 'A Very Busy Day', giver: 'You, to your phone', pay: 300, intro: 'Pilates, matcha, the girls. I have not sat down since I woke up. At eleven.',

@@ -1,4 +1,4 @@
-// The It girl: an invented character and a joke about a way of life, not about anybody real. The make-up and clothes are painted in people.js (suit 5).
+// The Matcha Girl: an invented character and a joke about a way of life, not about anybody real. The make-up and clothes are painted in people.js (suit 5).
 import * as THREE from 'three';
 import { makePerson, wear, reachFor, headPoint, nod } from './people.js';
 import { merge, box, tube } from './standoff-models.js';

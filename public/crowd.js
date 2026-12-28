@@ -54,7 +54,7 @@ export class Crowd {
   gather(open = false) {
     const g = this.g, m = g.me, bench = pose('bench') !== 'move', all = this.spots.filter((s) => !s.on && (bench || !s.seats) && Math.hypot(s.x - m.x, s.z - m.z) < FAR && (open || Math.hypot(s.x - m.x, s.z - m.z) > POP || (Math.hypot(s.x - m.x, s.z - m.z) > 22 && !g.onScreen(s)))); if (!all.length) return;
     const ahead = all.filter((s) => Math.abs(wrap(Math.atan2(s.x - m.x, s.z - m.z) - (g.yaw || 0))) < 0.9), seen = ahead.filter((s) => g.onScreen(s)), list = seen.length && Math.random() < 0.6 ? seen : ahead.length && Math.random() < 0.7 ? ahead : all; // most of them where the player is going
-    if (g.peds.filter((p) => p.stay).length >= SEATED) return; const s = list[Math.floor(Math.random() * list.length)];
+    if (g.peds.filter((p) => p.stay && !p.keep).length >= SEATED) return; const s = list[Math.floor(Math.random() * list.length)];
     const seats = s.seats && s.seats.slice().sort(() => Math.random() - 0.5), n = seats ? Math.min(seats.length, s.kind === 'planter' ? 1 : 1 + Math.floor(Math.random() * 2.4)) : s.kind === 'look' ? 1 + (Math.random() < 0.6) : 2 + (Math.random() < 0.4), turn = Math.random() * 6.3; s.on = [];
     for (let i = 0; i < n; i++) {
       let x, z, h, mode, lift = 0;

@@ -94,7 +94,7 @@ export class Game {
   /** Ground height under a walker, eased so a kerb is a step and not a jolt. */
   footY(o, dt) { const y = this.y(o.x, o.z); return o.gy = o.gy === undefined || Math.abs(y - o.gy) > 0.6 ? y : damp(o.gy, y, 16, dt); }
   press(code) {
-    if (this.arrest || this.standoff?.press(code)) return;
+    if (this.arrest || this.standoff?.press(code) || this.city?.press(code)) return;
     const f = { KeyE: 'useCar', KeyT: 'toggleAuto', KeyH: 'horn', KeyM: 'toggleSound', KeyF: 'photo', KeyQ: 'toggleRadio', KeyR: this.run?.state === 'failed' ? 'retry' : 'backOnRoad', Space: 'jump', Digit1: 'buy1', Digit2: 'buy2' }[code]; if (f) this[f]();
   }
   // Everything below may be called by buttons as well as keys.
@@ -103,7 +103,7 @@ export class Game {
   horn() { if (!this.car) return; this.audio.horn(); for (const c of this.cars) if (c.mode === 'traffic' && Math.hypot(c.x - this.car.x, c.z - this.car.z) < 16) c.hurry = 3; for (const p of this.peds) if (Math.hypot(p.x - this.car.x, p.z - this.car.z) < 14) this.dodge(p, this.car); }
   toggleSound() { this.ui.toast(this.audio.toggle() ? 'Sound on' : 'Sound off'); }
   toggleRadio() { this.ui.toast(this.car ? (this.audio.toggleRadio() ? 'Radio on: Mina Sound 92' : 'Radio off') : 'The radio is in the car'); }
-  retry() { if (!this.run?.target) return; this.heat = 0; this.beginStep(true); }
+  retry() { if (this.run?.state !== 'failed' && !this.run?.target) return; this.heat = 0; this.beginStep(true); }
   backOnRoad() { if (this.me.state !== 'car') return; if (Math.abs(this.car.f) > 3) return this.ui.toast('Slow down first'); this.blink(() => { if (this.car && this.toRoad(this.car, this.targetNode)) { this.reroute(true); this.ui.toast('Back on the road'); } }); }
   /** Fade to black, do something the player should not see, fade back. */
   blink(fn) { if (!this.dark) this.dark = { t: 0, fn }; }
@@ -127,7 +127,7 @@ export class Game {
   paint(c, color, type) { const old = c.m, riders = [...old.seat.children]; c.m = makeCar(color, this.lane, c.cop, type || old.type); c.color = color; for (const r of riders) c.m.seat.add(r); this.scene.remove(old.root); disposeCar(old); this.scene.add(c.m.root); this.placeCar(c); }
   stepGarage() {
     const g = this.garage; if (!g) return; g.m.tick(this.t); g.m.visible = this.near(g, 220) && !this.atGarage; this.fitText(g.sign, 130);
-    const at = this.car && !this.car.cop && !this.auto && this.me.state === 'car' && Math.hypot(g.x - this.car.x, g.z - this.car.z) < 5 && Math.abs(this.car.f) < 2.5;
+    const at = this.car && !this.car.cop && !this.car.m.armour && !this.car.m.slim && !this.auto && this.me.state === 'car' && Math.hypot(g.x - this.car.x, g.z - this.car.z) < 5 && Math.abs(this.car.f) < 2.5;
     if (at !== this.atGarage || (at && this.shopT === 0)) { this.atGarage = at; this.shopT = 1;  this.screens.garage(at ? this.offers() : null); }
   }
   /** What to remember between visits. */
@@ -443,7 +443,7 @@ export class Game {
     this.bust = closest < 8 && slow && this.t > (this.grace || 0) ? this.bust + dt : Math.max(0, this.bust - dt * 2);
     if (this.bust > 3) { const cop = this.cops.reduce((a, b) => (Math.hypot(a.x - me.x, a.z - me.z) < Math.hypot(b.x - me.x, b.z - me.z) ? a : b)), fine = Math.min(this.cash, 100); this.cash -= fine; this.arrest = { t: 0, cop }; this.auto = false; for (const c of this.cops) c.vx = c.vz = c.f = 0; this.audio.fail(); this.screens.busted(fine ? `The patrol fines you $${fine} and lets you go` : 'The patrol lets you off with a lecture'); return; }
     this.chase = seen ? 99 : (this.chase || 0) + dt; // they only give up once they have found you, or after a long search
-    if (!seen && closest > 40 && this.chase > 30) { this.calm += dt; if (this.calm > 3) { this.heat -= dt * 0.16; if (this.heat <= 0) { this.heat = 0; this.ui.toast('You lost them'); } } } else this.calm = 0;
+    if (!seen && closest > 40 && this.chase > 30 / (this.city?.cool || 1)) { this.calm += dt; if (this.calm > 3) { this.heat -= dt * 0.16 * (this.city?.cool || 1); if (this.heat <= 0) { this.heat = 0; this.ui.toast('You lost them'); } } } else this.calm = 0;
   }
 
   /** The patrol has you: a few seconds on their car, then everyone goes their own way. */
@@ -463,15 +463,16 @@ export class Game {
     }
     if (me.state !== 'foot' || me.y > 0) return;
     let best = null, bd = 6.5;
-    for (const c of this.cars) { const d = Math.hypot(c.x - me.x, c.z - me.z); if (!c.cop && c.mode !== 'queue' && d < bd && Math.hypot(c.vx, c.vz) < 12 && this.world.walls.cast(me.x, me.z, c.x, c.z, LOW) === 1) { bd = d; best = c; } }
+    for (const c of this.cars) { const d = Math.hypot(c.x - me.x, c.z - me.z); if ((!c.cop || this.city) && c.mode !== 'queue' && d < bd && Math.hypot(c.vx, c.vz) < 12 && this.world.walls.cast(me.x, me.z, c.x, c.z, LOW) === 1) { bd = d; best = c; } }
     if (!best) return this.ui.toast('No unlocked car close enough');
     const c = best; me.state = 'entering'; me.anim = 0; me.target = c; const dr = this.doorPoint(c); me.via = this.world.walls.cast(c.x, c.z, dr.x, dr.z, LOW) === 1 && this.world.walls.cast(me.x, me.z, dr.x, dr.z, LOW) === 1 ? 1 : -1; me.sx = me.x; // a door against a wall: climb in from the other side
     me.sz = me.z;
-    if (c.driver) {
+    const driver = !!c.driver; if (driver) {
       const p = c.driver; c.driver = null; c.m.seat.remove(p.root); p.root.scale.setScalar(1);
       const d = this.doorPoint(c, -1), w = this.world.walls.resolve(d.x, d.z, 0.4), ped = Object.assign(p, { y: 0, vy: 0 });
-      this.scene.add(p.root); this.peds.push(ped); this.spawnPed(ped, w); this.say(ped, pick(TAKEN)); this.addHeat(1);
+      this.scene.add(p.root); this.peds.push(ped); this.spawnPed(ped, w); this.say(ped, pick(TAKEN)); if (!this.city) this.addHeat(1);
     }
+    this.city?.took(c, driver); // what it costs depends on whose it was
     this.release(c, 'parked'); c.vx = c.vz = c.f = 0;
   }
   doorPoint(c, s = 1, out = 1.45 + (c.m.wide || 0)) { const k = this.lane * s; return { x: c.x + Math.cos(c.h) * out * k - Math.sin(c.h) * 0.15, z: c.z - Math.sin(c.h) * out * k - Math.cos(c.h) * 0.15 }; }
@@ -533,6 +534,7 @@ export class Game {
   // ---------- missions ----------
   startMission(m) { this.run = new MissionRun(m, this.world.places); this.beginStep(); }
   beginStep(retry = false) {
+    if (this.run.city) return this.city.begin(retry);
     const t = this.run.target; this.targetNode = this.g.nodes[t.node]; this.reroute(true);
     this.run.begin(this.pathLength, retry); this.beacon.visible = true; const tn = this.targetNode; this.beacon.position.set(tn.x, Math.max(...[[0, 0], [4.8, 0], [-4.8, 0], [0, 4.8], [0, -4.8]].map(([a, b]) => this.y(tn.x + a, tn.z + b))), tn.z); // clear of the kerbs it spans
     this.subject = this.run.kind === 'photo' ? { ...t, h: this.finds.find((f) => f.name === t.name)?.h || 6 } : null;
@@ -551,6 +553,7 @@ export class Game {
     if (r) { this.path = r.path.map((i) => N[i]); this.pathTo = to; this.pathLength = r.length + Math.hypot(this.path[0].x - this.me.x, this.path[0].z - this.me.z); }
   }
   stepMission(dt) {
+    if (this.run?.city) return void (this.arrest || this.city.stepRun(dt));
     if (!this.run?.target || this.arrest) return;
     this.reroute();
     const d = Math.hypot(this.me.x - this.targetNode.x, this.me.z - this.targetNode.z), was = Math.ceil(this.run.time), before = this.run.earned, i = this.run.i; this.distance = d;
@@ -661,7 +664,7 @@ export class Game {
     for (const p of [...this.peds]) this.stepPed(p, dt);
     this.crowd.step(dt);
     this.stepArrest(dt); this.stepBlink(dt); this.stepGarage(); this.screens.bust(this.arrest ? 0 : this.bust / 3);
-    if (!this.standoff) { this.stepMission(dt); this.stepFinds(); } this.stepCamera(dt); this.stepEffects(dt);
+    if (!this.standoff) { this.stepMission(dt); this.city?.step(dt); this.stepFinds(); } this.stepCamera(dt); this.stepEffects(dt);
     for (const c of this.cards) if (c.m.visible) { c.m.card.rotation.y = this.t * 1.4; c.m.card.position.y = 1 + Math.sin(this.t * 2) * 0.08; }
     if (this.beacon.visible) this.beacon.tick(this.t);
     const c = this.car; this.audio.engine(c ? Math.abs(c.f) : -1, this.axis()[1] > 0 || this.auto, this.cops.length > 0, c ? { rpm: c.rpm, gear: c.gear, slip: c.slip } : {});

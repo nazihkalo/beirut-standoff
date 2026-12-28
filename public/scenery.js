@@ -9,6 +9,7 @@ import * as ground from './ground.js';
 import * as bigroads from './bigroads.js';
 import * as props from './props.js';
 import * as actors from './actors.js';
+import * as people from './people.js';
 import { buildHorizon } from './horizon.js';
 
 /** Small floating text: a slim place marker, or a speech bubble. Game.fitText sets its size and fade every frame. */
@@ -25,6 +26,9 @@ export function textSprite(text, { bubble = false, dot = '#ffffff' } = {}) {
 
 /** Every module may load images or models before the world is built. */
 export async function preload(w) { await Promise.all([render, landmarks, facades, ground, bigroads, props, actors].map((m) => m.preload?.(w))); }
+
+/** What every place needs, fetched while the player still reads the menu. A failure here is quiet: loading a place tries again and reports it. */
+export const early = () => Promise.all([people, ground, props, bigroads].map((m) => m.preload())).catch(() => {});
 
 /** Builds the city in steps, so that the browser can breathe and tidy its memory in between. */
 export async function buildScenery(scene, w, rest = () => {}) {

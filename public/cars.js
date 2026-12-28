@@ -54,7 +54,7 @@ function mats() {
     hull: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x0a1012, transparent: true, opacity: 0.5, roughness: 0.03, metalness: 0, ior: 1.6, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false }),
     tail: () => new THREE.MeshPhysicalMaterial({ map, roughness: 0.12, clearcoat: 1, emissive: 0xffffff, emissiveMap: em, emissiveIntensity: 0.12 }),
-    paint: (c) => paints[c] ||= dirty(new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.12, roughness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.FrontSide })),
+    paint: (c) => paints[c] ||= dirty(new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.38, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.025, side: THREE.FrontSide })),
   };
 }
 const paints = {};
@@ -65,9 +65,9 @@ const dirty = (m) => {
       varying float vDirt; varying vec3 vPos;
       float dh(vec3 p){ p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float dn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(dh(i),dh(i+vec3(1,0,0)),f.x),mix(dh(i+vec3(0,1,0)),dh(i+vec3(1,1,0)),f.x),f.y),mix(mix(dh(i+vec3(0,0,1)),dh(i+vec3(1,0,1)),f.x),mix(dh(i+vec3(0,1,1)),dh(i+vec3(1,1,1)),f.x),f.y),f.z); }`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat dd = clamp(vDirt * (.55 + .9 * (dn(vPos * vec3(9., 7., 5.)) * .6 + dn(vPos * 38.) * .4)), 0., 1.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.27, .22, .165), dd * .5);')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .95, dd);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - dd;')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1. - dd * .9;');
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat dd = clamp(vDirt * (.55 + .9 * (dn(vPos * vec3(9., 7., 5.)) * .6 + dn(vPos * 38.) * .4)), 0., 1.); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.25, .22, .18), dd * .30); { float fl = dh(floor(vPos * 900.)); diffuseColor.rgb *= 1. + (fl - .5) * .22 * smoothstep(7., 1.5, length(vViewPosition)); } // dust, and the flakes in metallic paint')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .95, dd * .7);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - dd;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= 1. - dd * .6;');
   };
   return m;
 };

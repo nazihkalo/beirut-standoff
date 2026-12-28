@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { heightAt } from './ground.js';
 import { nearestNode, route, onRoad, inRing, buildGraph, WORLD_R } from './world.js';
 import { buildScenery, textSprite, paintMap } from './scenery.js';
-import { View } from './render.js';
+import { View, BEST } from './render.js';
 import { buildStorefronts } from './storefronts.js';
 import { makePerson, animatePerson, layDown, makeCar, animateCar, disposeCar, disposePerson, CAR_COLORS } from './actors.js';
 import { MissionRun } from './mission.js';
@@ -672,7 +672,7 @@ export class Game {
   resize() { const w = innerWidth, h = innerHeight; this.view.resize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   render() { this.view.render(1 / 60); }
   /** 'auto' lets the view step down by itself when frames are slow; the rest pin a level (0 is the best picture). */
-  setQuality(q) { this.settings.quality = q; this.view.autoQuality = q === 'auto'; this.view.setQuality?.({ auto: 0, high: 0, medium: 2, low: 4 }[q] ?? 0); }
+  setQuality(q) { this.settings.quality = q; this.view.autoQuality = q === 'auto'; this.view.setQuality?.({ ultra: 0, auto: BEST, high: BEST, medium: 2, low: 4 }[q] ?? BEST); }
   /** For the camera rig: put the camera anywhere. */
   freeCamera(x, y, z, tx, ty, tz) { this.camera.position.set(x, y, z); this.camera.lookAt(tx, ty, tz); this.view.follow(tx, tz); }
   start() {

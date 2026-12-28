@@ -7,6 +7,9 @@ export const LITE = ask ? ask === '1' : !!globalThis.matchMedia?.('(pointer: coa
 /** The half-size copy of a picture on phones. `npm run small` makes the copies. */
 export const asset = (p) => (LITE && /\.(webp|jpg)$/.test(p) ? p.replace('assets/', 'assets-s/') : p);
 
+/** Runs a loader one time and shares the answer. A failed try is forgotten, so that the next one starts fresh. */
+export const once = (f) => { let p = null; return () => (p ||= f().catch((e) => { p = null; throw e; })); };
+
 const waiting = [];
 /** On phones, drop the working copy of a texture once the graphics chip has it. Only for textures that never change. */
 export function handOver(t) {
@@ -21,12 +24,13 @@ export function handOver(t) {
 export function sendWaiting(renderer) { for (const t of waiting.splice(0)) renderer.initTexture(t); }
 
 const seen = new WeakSet();
+let plain = null; // one for all steps, or the graphics chip would prepare it again every time
 const short = (n) => { const a = new Int8Array(n.count * 4); for (let i = 0; i < n.count; i++) { a[i * 4] = Math.round(n.getX(i) * 127); a[i * 4 + 1] = Math.round(n.getY(i) * 127); a[i * 4 + 2] = Math.round(n.getZ(i) * 127); } return new THREE.BufferAttribute(a, 4, true); };
 const half = (t) => { const c = t.image, s = document.createElement('canvas'); s.width = c.width >> 1; s.height = c.height >> 1; const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); c.width = c.height = 1; t.image = s; t.needsUpdate = true; };
 /** On phones, hands what has been built so far to the graphics chip: drawn textures at half size, short normals, and no second copy of large models. */
 export async function settle(renderer, scene, rest) {
   if (!LITE) return rest();
-  const go = new THREE.Scene(), mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), eye = new THREE.Camera(), spot = new THREE.WebGLRenderTarget(1, 1), list = [];
+  const go = new THREE.Scene(), mat = plain ||= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), eye = new THREE.Camera(), spot = new THREE.WebGLRenderTarget(1, 1), list = [];
   scene.traverse((o) => {
     for (const m of [].concat(o.material || [])) for (const k in m) {
       const t = m[k]; if (!t?.isCanvasTexture || seen.has(t) || !t.image?.getContext) continue; seen.add(t);
@@ -41,5 +45,5 @@ export async function settle(renderer, scene, rest) {
   });
   sendWaiting(renderer); await rest(); renderer.setRenderTarget(spot); let sum = 0; // drawing a model anywhere is what sends it
   for (const [g, size] of list) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; go.add(m); if ((sum += size) > 8e6) { renderer.setRenderTarget(spot); renderer.render(go, eye); go.clear(); sum = 0; await rest(); } }
-  renderer.setRenderTarget(spot); renderer.render(go, eye); renderer.setRenderTarget(null); mat.dispose(); spot.dispose(); await rest();
+  renderer.setRenderTarget(spot); renderer.render(go, eye); renderer.setRenderTarget(null); spot.dispose(); await rest();
 }

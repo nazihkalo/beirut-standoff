@@ -5,19 +5,18 @@ import * as THREE from 'three';
 import { hash, inRing, WallGrid, WORLD_R } from './world.js';
 import { Mesher } from './kit.js';
 import { furniture, treeModels, foliageMaterial } from './props-models.js';
-import { asset, handOver } from './device.js';
+import { asset, handOver, once } from './device.js';
 
 const MAJOR = /^(motorway|trunk|primary|secondary)$/, FAST = /^(motorway|trunk)(_link)?$/, STEP = 2;
 const lin = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const CONCRETE = lin('#a3a29e'), PALE = lin('#b8b6b0'), DARK = lin('#6f6c66'), STEEL = lin('#9ba0a2'), SOIL = lin('#6b4a35'), BLACK = lin('#0b0b0c'), LAMP = lin('#e9e6d8');
 
 let leaves = null;
-export async function preload() {
-  if (leaves) return;
+export const preload = once(async () => {
   const l = new THREE.TextureLoader(), get = (n) => l.loadAsync(new URL(asset('./assets/props/' + n), import.meta.url).href);
   const [map, alpha] = await Promise.all([get('foliage.webp'), get('foliage-alpha.webp')]);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = alpha.anisotropy = 4; leaves = { map: handOver(map), alpha: handOver(alpha) };
-}
+});
 
 // ---------- geometry ----------
 /** Sweeps a convex outline [[across, up], ...] along a ground path. `across` is metres to the right of the direction of travel; `rise(i)` scales heights above 0. */

@@ -50,7 +50,7 @@ The people, the battle and its outcome are invented. People who lose their nerve
 - `public/scenery.js` puts the 3D world together from `facades.js`, `facadekit.js`, `ground.js`, `bigroads.js`, `props.js`, `horizon.js`.
 - `public/landmarks/`: hand-built models of real Beirut landmarks (the Mohammad Al-Amin Mosque, cathedrals, Martyrs' Square, the Egg and more).
 - `public/places/beirut.js`: what real photos show about 250 Beirut buildings: style, colour, floors.
-- `public/people.js`, `cars.js`, `crowd.js`: people, cars, and what they do. `public/render.js`: light, sky, shadows, quality levels.
+- `public/people.js`, `cars.js`, `crowd.js`: people, cars, and what they do. `public/render.js`: shadows, bounced light, sunlight in the air, reflections on wet ground, eye adaptation, quality levels. `public/sky.js`: the sun and the clouds.
 - `public/game.js`, `play.js`, `mission.js`, `screens.js`, `hud.js`: driving, walking, traffic, patrols, jobs, garage, screens.
 - `tools/`: scripts that made some of the assets, kept for reference. Paths starting with BUILD/ and the source downloads are not included; the CREDITS.md files say where from.
 

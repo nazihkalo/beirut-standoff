@@ -2,16 +2,17 @@
 // Mast position and height (35 m) triangulated from photos 524120828590027 and 1271021516632888 and panoramas 300551924885196 and 297800135256645;
 // moved 7 m east of that estimate, onto the traffic island, to keep the mapped service road clear. The flag flies in the 2020 panoramas. Statue: general shape from panoramas 375930333790108 and 1467063247019468, details from general knowledge.
 import * as THREE from 'three';
+import { unpack } from '../pack.js';
 
 let parts = null;
 const BRONZE = [0.115, 0.082, 0.05], PATINA = [0.17, 0.235, 0.185];
 
 export const square = {
   async preload() {
-    const b = await (await fetch('assets/downtown/statue.bin')).arrayBuffer(), dv = new DataView(b); let o = 0; parts = [];
+    const b = await (await fetch('assets/downtown/statue-s.bin')).arrayBuffer(), dv = new DataView(b); let o = 0; parts = []; // packed by tools/downtown/statue-pack.mjs
     while (o < b.byteLength) {
-      const nv = dv.getUint32(o, true), nt = dv.getUint32(o + 4, true); o += 8; const P = new Int16Array(b, o, nv * 3); o += nv * 6 + (nv * 6) % 4;
-      const N = new Int8Array(b, o, nv * 4); o += nv * 4; const I = new Uint16Array(b, o, nt * 3); o += nt * 6 + (nt * 6) % 4; parts.push({ nv, P, N, I });
+      const nv = dv.getUint32(o, true), nt = dv.getUint32(o + 4, true), next = (n, wide, bytes) => { const a = unpack(new Uint8Array(b, o, n * wide * bytes), wide, bytes); o += n * wide * bytes; return a; }; o += 8;
+      const P = new Int16Array(next(nv, 3, 2).buffer), N = new Int8Array(next(nv, 4, 1).buffer), I = next(nt, 3, 2); parts.push({ nv, P, N, I }); o += -o & 3;
     }
   },
   build(A, w, { scene, mats }) {

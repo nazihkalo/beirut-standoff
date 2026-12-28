@@ -2,9 +2,9 @@
 
 **Play it: [beirutstandoff.app](https://beirutstandoff.app)**
 
-[![Protesters and security forces face off on a street in Beirut, then a taxi passes the Al-Amin Mosque](docs/preview.gif)](docs/film.mp4)
+[![Protesters and security forces face off on a street in Beirut, a traveller carries a suitcase over a barricade on the airport road, then a taxi passes the Al-Amin Mosque](docs/preview.gif)](docs/film.mp4)
 
-*Click the preview for the full film (55 seconds, no sound).*
+*Click the preview for the full film (72 seconds, no sound).*
 
 A third-person browser game on the real streets of central Beirut. Join the protesters or the security forces in a street standoff, try to get home as a driver stuck in the traffic behind it, get a suitcase to or from the airport, or skip all that and drive around the city.
 

@@ -13,6 +13,11 @@ export function crowdText({ n, r }) {
   if (n < FEW) return null; const parts = [[r.protest, 'protesting'], [r.forces, 'on the cordon'], [r.driver, 'stuck in traffic'], [(r.landed || 0) + (r.flight || 0), 'with a suitcase'], [r.drive, 'out driving']].filter(([k]) => k);
   return { here: `${many(n, 'person', 'people')} here now`, doing: parts.map(([k, t]) => `${k.toLocaleString('en')} ${t}`).join(', ') };
 }
+/** Who is ahead in the war for the corners right now, for the start page. */
+export function warText(o) {
+  const n = { protest: 0, forces: 0, valet: 0 }; for (const f of Object.values(o)) n[f]++; const top = Math.max(...Object.values(n)), who = Object.keys(n).filter((f) => n[f] === top), name = { protest: 'The protesters hold', forces: 'The security forces hold', valet: 'The Valets hold' };
+  const free = 8 - Object.keys(o).length; return !top ? 'Every corner is free. Be the first to raise a flag.' : who.length > 1 ? `Nobody is ahead. ${free === 1 ? 'One corner is' : `${free || 'No'} corners are`} free.` : `${name[who[0]]} ${top} of 8 corners`;
+}
 export function scoreText({ p, f, t }) {
   const at = held({ p, f }), who = at === 50 ? 'Today the street is split down the middle' : at > 50 ? `Today the protesters hold ${at}% of the street` : `Today the security forces hold ${100 - at}% of the street`;
   if (!p && !f && !t) return { at, who: 'Today’s street is still even', from: 'Nobody has finished a mission yet today. Yours would be the first.' };
@@ -32,5 +37,5 @@ export function live(show, { url = `${location.protocol === 'https:' ? 'wss' : '
     me.onclose = () => { stop(); again = setTimeout(open, WAITS[Math.min(tries++, WAITS.length - 1)] * (0.7 + Math.random() * 0.6)); };
   }
   doc.addEventListener('visibilitychange', () => { clearTimeout(hide); if (doc.hidden) hide = setTimeout(stop, AWAY); else open(); }); open();
-  return { enter(r, p) { role = r; place = p; say({ t: 'in', r, p }); }, finish(won, ms) { say({ t: 'end', won: !!won, ms }); }, sign(n) { say({ t: 'name', n }); return ws?.readyState === 1; }, leave() { role = null; say({ t: 'out' }); } };
+  return { enter(r, p) { role = r; place = p; say({ t: 'in', r, p }); }, finish(won, ms) { say({ t: 'end', won: !!won, ms }); }, flag(c, f) { say({ t: 'flag', c, f }); return ws?.readyState === 1; }, sign(n) { say({ t: 'name', n }); return ws?.readyState === 1; }, leave() { role = null; say({ t: 'out' }); } };
 }

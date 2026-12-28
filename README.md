@@ -49,6 +49,11 @@ You first choose where to start on the map: where you left off, a base, a person
 Each has jobs, a perk and a rank, and each remembers what you did. Helping one side costs you with its rival, some jobs let you decide who gets the goods, and a side you betray too often throws you out.
 You can take any vehicle, including the tank. Eight corners each have a flag to raise, and they pay you while you hold them, but the other sides take them back. Six people on the street hand out taxi shifts, races, photo walks, drifting and errands, and small things come up as you pass.
 The map (N, or click the small one) shows all of it. Set a marker there, or pay $20 for a taxi to a sight you have found.
+
+On the live site the eight corners are shared by everyone. A flag one player raises changes the city for all of them, each corner earns its side a point a minute, and at midnight in Beirut the side with the most points wins the day. Flags stay up overnight; points start over.
+When one side holds five corners or more, its rivals sometimes send a street crew, which is not a player, and the game says so. A local copy has no shared war: there the game itself plays the other sides.
+`public/war.js` has the rules, used by both the page and the server. To try it on your own computer: `node cloudflare/build.mjs && npx wrangler dev --local --host localhost:8787`.
+The share window offers ten pictures (`public/share.js`, `public/assets/cards/`). Each has its own link, such as `/c/mosque`, so WhatsApp or X shows the chosen picture; `cloudflare/build.mjs` makes those pages.
 `city-rules.js` has the rules and the jobs, `city.js` runs them, and `atlas.js` is the map.
 
 ## Sharing
@@ -76,9 +81,9 @@ The live site counts visits and matches with PostHog (`public/stats.js`): which 
 It runs without cookies or anything stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.
-`cloudflare/street.mjs` (a Durable Object) keeps the date, that day's totals for protesters, security forces and travellers, and the leaderboard. `public/today.js` is the part in the page.
+`cloudflare/street.mjs` (a Durable Object) keeps the date, that day's totals for protesters, security forces and travellers, the leaderboard, and which side holds each corner. It never stores who raised a flag. `public/today.js` is the part in the page.
 
-The start page shows the fastest player of each mission. The leaderboard has the ten fastest wins of each mission. For each it keeps the name the player typed, the time, and which of the three places they played; no addresses. Only wins before the five minutes run out count, and a time longer than the server saw the mission last is refused. That stops simple tricks, not someone who writes their own client. Names are filtered in `cloudflare/names.mjs`; to take one off, add it to `REMOVED` there and deploy.
+The Leaderboard button on the start page opens the ten fastest wins of each mission. For each it keeps the name the player typed, the time, and which of the three places they played; no addresses. Only wins before the five minutes run out count, and a time longer than the server saw the mission last is refused. That stops simple tricks, not someone who writes their own client. Names are filtered in `cloudflare/names.mjs`; to take one off, add it to `REMOVED` there and deploy.
 The count is hidden while fewer than five people are here. A local copy has neither, and if the counter cannot be reached the game plays on without it.
 
 ## Real street photos

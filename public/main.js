@@ -22,12 +22,12 @@ const quit = (leaving) => { if (game?.standoff?.side && GOALS[game.standoff.side
 /** How many people are here, and the score everyone shares. Only the online version has them. */
 let mine = false, best = null, time = null, shown = 'protest'; // time: the player's last win before the clock ran out, { r, ms, rank }
 const crowd = $('today').dataset.live === undefined ? null : live((d) => {
-  if (d?.b) { best = d.b; drawBoard(); } if (d?.run && time) { Object.assign(time, d.run); drawTime(); } if (d?.signed) signed(d.signed);
+  if (d?.b) { best = d.b; drawBoard(); drawTop(); } if (d?.run && time) { Object.assign(time, d.run); drawTime(); } if (d?.signed) signed(d.signed);
   if (d?.mine) mine = true; const c = d && crowdText(d); $('today').classList.toggle('on', !!d); show('t-here', !!c); show('v-today', !!d && mine); if (!d) return; const s = scoreText(d.d);
   if (c) $('t-here').textContent = c.here; $('t-doing').textContent = c?.doing ? `Right now: ${c.doing}.` : '';
   $('t-who').textContent = s.who; $('t-from').textContent = s.from; $('today').style.setProperty('--at', s.at + '%'); $('v-today').textContent = `Your mission counts. ${s.who}.`;
 });
-if (crowd) $('today').hidden = $('s-board').hidden = $('v-board').hidden = false; // its space is kept from the start, so the buttons do not move under a thumb
+if (crowd) $('today').hidden = $('top').hidden = $('v-board').hidden = false; // its space is kept from the start, so the buttons do not move under a thumb
 const audio = new Audio();
 let game = null, talk = null, missionNo = 0, loadNo = 0, jobs = 0;
 const keep = { get(k, d) { try { return JSON.parse(localStorage.getItem('turf:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('turf:' + k, JSON.stringify(v)); } catch {} } };
@@ -118,8 +118,15 @@ function drawBoard() {
   document.querySelector(`#l-roles [value=${shown}]`).checked = true; show('l-none', !list.length); $('l-none').textContent = best ? 'Nobody has a time here yet. Yours could be the first.' : 'The leaderboard cannot be reached right now.';
   $('l-list').replaceChildren(...list.map((q) => { const li = document.createElement('li'); li.append(cell('bdi', q.n), cell('span', SPOT[q.p] || ''), cell('b', clock(q.ms))); return li; }));
 }
+/** The start page shows who is fastest in each mission. A row opens that mission's leaderboard. */
+function drawTop() {
+  const cell = (tag, text) => Object.assign(document.createElement(tag), { textContent: text }), at = document.activeElement?.dataset?.top;
+  $('top-list').replaceChildren(...BOARDS.map((r) => { const q = best?.[r]?.[0], li = document.createElement('li'), b = Object.assign(document.createElement('button'), { type: 'button' }); b.dataset.top = r; b.disabled = $('s-board').disabled; b.append(cell('span', TAB[r]), ...(q ? [cell('bdi', q.n), cell('b', clock(q.ms))] : [cell('i', best ? 'No time yet' : '')])); b.addEventListener('click', () => board(true, r)); li.append(b); return li; }));
+  if (at) document.querySelector(`[data-top=${at}]`).focus({ preventScroll: true });
+}
+drawTop();
 let from = null;
-function board(on, role) { if (on) { from = document.activeElement; shown = role || shown; } modal('board', on); if (on) { drawBoard(); $('board').scrollTop = 0; $('l-close').focus(); } else from?.focus(); }
+function board(on, role) { if (on) { from = document.activeElement; shown = role || shown; } modal('board', on); if (on) { drawBoard(); $('board').scrollTop = 0; $('l-close').focus(); } else (from?.isConnected ? from : document.querySelector(`[data-top=${shown}]`))?.focus(); }
 $('s-board').addEventListener('click', () => board(true)); $('v-board').addEventListener('click', () => board(true, time?.r)); $('l-close').addEventListener('click', () => board(false)); $('board').addEventListener('click', (e) => { if (e.target === $('board')) board(false); });
 const KEYS = {
   protest: [['W A S D', 'Move. Hold Shift to run'], ['Mouse', 'Look and aim'], ['Q', 'Fire a round of fireworks where you look'], ['F', 'Throw a Molotov at the orange ring'], ['R', 'Build a burning tyre barricade'], ['G', 'Gas mask on or off'], ['E', 'Throw a gas canister back']],

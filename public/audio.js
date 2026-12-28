@@ -1,6 +1,6 @@
-// Every sound is synthesised here, so there are no audio files to load.
+// Every sound is synthesised here, except the voices and the anthem: those are recordings in assets/sound.
 export class Audio {
-  constructor() { this.on = true; this.volume = 0.7; this.radio = false; this.nextBeat = 0; this.beat = 0; this.nextAmb = 0; this.shift = 0; this.vox = new Map(); }
+  constructor() { this.on = true; this.volume = 0.7; this.radio = false; this.nextBeat = 0; this.beat = 0; this.nextAmb = 0; this.shift = 0; this.vox = new Map(); this.clips = new Map(); }
   init() {
     if (this.ctx) return this.ctx.resume();
     const c = this.ctx = new AudioContext(), G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
@@ -72,6 +72,24 @@ export class Audio {
     }
   }
   step(surface, run) { const v = run ? 0.2 : 0.11, r = 0.9 + Math.random() * 0.2; if (surface === 'grass') this.hiss('bandpass', 900 * r, 0.6, 0, 0.13, v * 0.9); else { this.tone(95 * r, 0, 0.07, 'sine', v * 1.4, this.sfx, 50); this.hiss('bandpass', (surface === 'stone' ? 2300 : 1300) * r, 1.1, 0, surface === 'stone' ? 0.05 : 0.08, v); } }
+  /** Fetches recordings ahead of time. One that fails is tried again the next time it is wanted. */
+  load(urls) { if (this.ctx) for (const u of urls) if (!this.clips.has(u)) { this.clips.set(u, null); fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b)).then((b) => this.clips.set(u, b)).catch(() => this.clips.delete(u)); } }
+  /** Plays a recording from a spot in the street, or up close without one. `rate` shifts the voice, so one recording can be several people. Returns its length in seconds, or 0 if it cannot play yet. */
+  say(url, at, rate = 1, v = 1) {
+    if (!this.ctx) return 0; const b = this.clips.get(url); if (!b) { this.load([url]); return 0; }
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(at ? this.panner(at.x, at.z, 1.7) : this.sfx); s.start(); return b.duration / rate;
+  }
+  /** Background music at `level`, 0 to 1. It fades out by itself when this stops being called, so a pause, a menu or a new game needs no extra care. */
+  band(url, level) {
+    if (!this.ctx) return; const t = this.ctx.currentTime, b = this.tune ||= { url, wait: 0, next: 0 }; if (t < b.next) return; b.next = t + 0.2;
+    if (!b.src) {
+      if (b.loading || t < b.wait || !level) return; b.loading = true; // kept at 22 kHz: at full rate two minutes would take 27 MB of a phone's memory
+      fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((d) => new OfflineAudioContext(1, 1, 22050).decodeAudioData(d)).then((d) => { if (this.tune !== b) return; b.g = this.ctx.createGain(); b.g.gain.value = 0; b.g.connect(this.out); b.src = this.ctx.createBufferSource(); b.src.buffer = d; b.src.loop = true; b.src.connect(b.g); b.src.start(); }).catch(() => { b.loading = false; b.wait = this.ctx.currentTime + 10; }); return;
+    }
+    const v = b.g.gain; v.cancelScheduledValues(t); v.setTargetAtTime(level, t, 0.8); v.setTargetAtTime(0, t + 0.6, 0.25);
+  }
+  /** Ends the music, so the next mission starts it from the top. */
+  bandStop() { const b = this.tune; this.tune = null; if (b?.src) { b.src.stop(); b.g.disconnect(); } }
   click() { this.tone(1400, 0, 0.04, 'sine', 0.09); }
   chime() { [587, 740, 880, 1175].forEach((f, i) => { this.tone(f, i * 0.075, 0.5, 'sine', 0.13); this.tone(f * 2, i * 0.075, 0.25, 'sine', 0.04); }); }
   find() { [440, 659, 880].forEach((f, i) => this.tone(f, i * 0.16, 1.1, 'sine', 0.1)); }

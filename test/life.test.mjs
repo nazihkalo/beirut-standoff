@@ -55,6 +55,7 @@ test('nobody walks through the barriers of a median, and whoever stands still fo
   const W = new WallGrid(), ring = (x, z, w, d, h, prop = true) => { const pts = [[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]], owner = { prop, pts }; pts.forEach((p, i) => W.add(p, pts[(i + 1) % 4], h, owner)); };
   for (let i = 0; i < 5; i++) ring(0, i * 4, 0.25, 2, 0.9); ring(10, 0, 0.12, 0.12, 0.8); ring(20, 0, 0.9, 2.2, 1.4);
   assert.ok(barred(W, -3, 1, 3, 12)); assert.ok(!barred(W, -3, 1, -1, 12)); assert.ok(!barred(W, 9, 0, 11, 0), 'round a bollard'); assert.ok(!barred(W, 17, 0, 23, 0), 'round a car');
+  for (const pts of [[], [[40, 0]], [[40, -3], [40, 3]]]) { const V = new WallGrid(); V.add([40, -3], [40, 3], 0.9, { prop: true, pts }); assert.equal(barred(V, 38, 0, 42, 0), pts.length === 2, `an owner with ${pts.length} points`); assert.ok(!byCars(V, [], 38, 0, 0.7)); }
   const p = { x: 0, z: 0, from: 1, to: 2, side: 1 }; let n = 0; while (!stuck(p, 0.35)) n++; assert.ok(n * 0.35 > 2.6 && n * 0.35 < 3.5); const w = { x: 0, z: 0, waits: true }; for (let i = 0; i < 30; i++) assert.ok(!stuck(w, 0.35), 'waiting at the kerb'); const m = { x: 0, z: 0 }; for (let i = 0; i < 30; i++) { m.x += 0.3; assert.ok(!stuck(m, 0.35)); }
   turn(p, []); assert.deepEqual([p.from, p.to, p.side], [2, 1, -1]); turn(p, []); assert.deepEqual([p.from, p.to, p.side], [1, 2, -1]);
   const lost = { from: null, to: 0, side: 1 }; turn(lost, [{ adj: [{ to: 4 }] }]); assert.equal(lost.to, 4); turn({ from: null, to: 0 }, [{ adj: [] }]);

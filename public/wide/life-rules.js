@@ -54,7 +54,7 @@ export function share(list, cap, reach) {
 /** Does the way between two points cross a barrier, such as the concrete blocks between two carriageways? They are too low for the sight tests, and stand end to end, so nobody gets round them. */
 export function barred(walls, x0, z0, x1, z1) {
   const rx = x1 - x0, rz = z1 - z0; for (const s of walls.near(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1))) {
-    const p = s.owner?.prop && s.h < 1.2 && s.owner.pts; if (!p || Math.max(Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1])) < 1.9) continue;
+    const p = s.owner?.prop && s.h < 1.2 && s.owner.pts; if (!p || !p.some((q, i) => i && i < 3 && Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) >= 1.9)) continue; // an outline, or a plain line of two points
     const sx = s.bx - s.ax, sz = s.bz - s.az, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue; const t = ((s.ax - x0) * sz - (s.az - z0) * sx) / den, u = ((s.ax - x0) * rz - (s.az - z0) * rx) / den; if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return true;
   } return false;
 }

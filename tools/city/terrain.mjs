@@ -1,3 +1,4 @@
+const TIE = 0.06; // slope left across two main roads side by side, twice that for lanes
 // The bare ground. The satellite's radar saw roofs as much as streets and has several metres of noise, so the measured heights cannot be used as they are:
 //   1. bare()   takes off what the buildings add and draws a smooth surface that trusts open ground and streets more than roofs;
 //   2. grade()  makes every street follow that surface as an engineer would have built it: no bumps, no step steeper than an engineer would allow;
@@ -35,16 +36,21 @@ export function net(roads, inside, flat) {
   const P = [], E = [], shared = new Map();
   for (const r of roads) { if (!r.drivable || r.tunnel || r.bridge || r.layer) continue; let prev = -1;
     for (let i = 0; i < r.pts.length; i++) { const [x, z] = r.pts[i]; if (!inside(x, z)) { prev = -1; continue; } let k = shared.get(r.ids[i]); if (k === undefined) { k = P.length; P.push({ x, z, w: r.width }); shared.set(r.ids[i], k); } P[k].w = Math.max(P[k].w, r.width);
-      if (prev >= 0) { const [a, b] = r.pts[i - 1], L = Math.hypot(x - a, z - b), m = Math.max(1, Math.round(L / 10)); let q = prev; for (let s = 1; s <= m; s++) { let e = k; if (s < m) { e = P.length; P.push({ x: a + (x - a) * s / m, z: b + (z - b) * s / m, w: r.width }); } E.push([q, e, L / m || 0.1]); q = e; } } prev = k; } }
-  for (const p of P) p.flat = flat(p.x, p.z); return { P, E }; // `flat`: already in the hand-made downtown, where the ground is 0
+      if (prev >= 0) { const [a, b] = r.pts[i - 1], L = Math.hypot(x - a, z - b), m = Math.max(1, Math.round(L / 10)); let q = prev; for (let s = 1; s <= m; s++) { let e = k; if (s < m) { e = P.length; P.push({ x: a + (x - a) * s / m, z: b + (z - b) * s / m, w: r.width }); } E.push([q, e, L / m || 0.1, +/^(motorway|trunk|primary|secondary|tertiary)/.test(r.kind)]); q = e; } } prev = k; } }
+  // Streets that run side by side share the ground between them: tie their heights, or the grid would have to tilt both. [from, to, metres, steepest]
+  const cells = new Map(), R = 30, ties = [], dir = P.map(() => null), big = P.map(() => 0), key = (x, z) => Math.floor(x / R) + '_' + Math.floor(z / R); P.forEach((p, i) => { const k = key(p.x, p.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }); for (const [a, b, L, main] of E) for (const i of [a, b]) { dir[i] = [(P[b].x - P[a].x) / L, (P[b].z - P[a].z) / L]; big[i] |= main; }
+  const joined = new Set(E.map(([a, b]) => a * 1e6 + b));
+  P.forEach((p, i) => { for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) for (const j of cells.get(key(p.x + u * R, p.z + v * R)) || []) { if (j <= i || !dir[i] || !dir[j] || joined.has(i * 1e6 + j) || joined.has(j * 1e6 + i)) continue; const q = P[j], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < 0.5 || d > (p.w + q.w) / 2 + 12 || Math.abs(dir[i][0] * dir[j][0] + dir[i][1] * dir[j][1]) < 0.9 || Math.abs(dx * dir[i][0] + dz * dir[i][1]) > Math.max(5, d * 0.5)) continue; ties.push([i, j, d, big[i] && big[j] ? TIE : TIE * 2]); } });
+  for (const p of P) p.flat = flat(p.x, p.z); return { P, E, ties }; // `flat`: already in the hand-made downtown, where the ground is 0
 }
 /** Gives every point of the net a height: the ground, smoothed along the street, never steeper than max(x, z). */
-export function grade(grid, H, { P, E }, max) {
+export function grade(grid, H, { P, E, ties }, max) {
   const at = sampler(grid, H), n = P.length, y = new Float64Array(n), y0 = new Float64Array(n), deg = new Float32Array(n), sum = new Float64Array(n); P.forEach((p, i) => { y[i] = y0[i] = p.flat ? 0 : at(p.x, p.z); }); for (const [a, b, L] of E) { deg[a] += 1 / L; deg[b] += 1 / L; }
   const M = E.map(([a, b, L]) => max((P[a].x + P[b].x) / 2, (P[a].z + P[b].z) / 2) * L);
   for (let q = 0; q < 160; q++) { sum.fill(0); for (const [a, b, L] of E) { sum[a] += y[b] / L; sum[b] += y[a] / L; }
     for (let i = 0; i < n; i++) if (P[i].flat) y[i] = 0; else if (deg[i]) y[i] += 0.5 * (sum[i] / deg[i] - y[i]) + 0.03 * (y0[i] - y[i]);
-    for (let e = 0; e < E.length; e++) { const [a, b] = E[e], dy = y[b] - y[a], over = Math.abs(dy) - M[e]; if (over > 0) { const c = Math.sign(dy) * over / 2, fa = P[a].flat, fb = P[b].flat; if (!fa) y[a] += fb ? 2 * c : c; if (!fb) y[b] -= fa ? 2 * c : c; } } }
+    for (let e = 0; e < E.length; e++) { const [a, b] = E[e], dy = y[b] - y[a], over = Math.abs(dy) - M[e]; if (over > 0) { const c = Math.sign(dy) * over / 2, fa = P[a].flat, fb = P[b].flat; if (!fa) y[a] += fb ? 2 * c : c; if (!fb) y[b] -= fa ? 2 * c : c; } }
+    for (const [a, b, L, t] of ties) { const dy = y[b] - y[a], over = Math.abs(dy) - t * L; if (over > 0) { const c = Math.sign(dy) * over / 2 * 0.8, fa = P[a].flat, fb = P[b].flat; if (!fa) y[a] += fb ? 2 * c : c; if (!fb) y[b] -= fa ? 2 * c : c; } } }
   P.forEach((p, i) => { p.y = y[i]; });
 }
 

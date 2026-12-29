@@ -8,6 +8,7 @@
     "deploy": "node cloudflare/build.mjs && npx wrangler@4 deploy",
     "photo-key": "node cloudflare/photo-key.mjs",
     "seed-maps": "node cloudflare/seed.mjs",
+    "pack": "node tools/city/pack.mjs",
     "small": "npm exec --yes --package=sharp@0.34 -- node tools/small.mjs"
   },
   "dependencies": {

@@ -2,25 +2,23 @@
 import { L } from '../facadekit.js';
 import { hash } from '../world.js';
 import { LITE } from '../device.js';
+import { trade, crowded, armenian, ARMENIAN } from './shops-kinds.js';
 
 // ---------- names ----------
 const SPLIT = /^(\p{L}{4,}?)(concept ?store|jewelry|jewellery|hairdresser|beauty|boutique|gallery|kitchen|bakery|clothing|fashion)$/iu;
 /** Some businesses are listed under their social media name: "papablond_beirut" becomes "Papablond Beirut". Proper names stay as they are. */
 export function tidy(name) {
   let n = name.normalize('NFKC').replace(/\s+/g, ' ').trim(); const one = !n.includes(' '), was = n;
-  n = n.replace(/[\s,-]*(tel|phone|mob)?\.?:?\s*\+?\d[\d\s/-]{6,}$/i, '').replace(/\.(com|net)\b/gi, '').replace(/^@/, '').replace(/[._-]+(lb|leb)$/i, ''); if (one) n = n.replace(/^([\p{L}\d]{4,})(?<!u)lb$/u, '$1');
+  n = n.replace(/[\s,-]*(tel|phone|mob)?\.?:?\s*\+?\d[\d\s/-]{6,}$/i, '').replace(/\.(com|net)\b/gi, '').replace(/^@/, '').replace(/(?:[._-]+|\s+(?=LB$))(lb|leb)$/i, ''); if (one) n = n.replace(/^([\p{L}\d]{4,})(?<!u)lb$/u, '$1');
   n = n.replace(/[_@]+/g, ' ').replace(/(\p{L}{3,})\.(?=\p{L}{3,})/gu, '$1 ').replace(/\s+/g, ' ').trim(); if (n.length < 2) return was;
   const handle = n !== was, small = !/\p{Lu}/u.test(n); if (!handle && !small) return n;
   return n.split(' ').flatMap((w) => { const m = one && SPLIT.exec(w); return m ? [m[1], m[2].replace(/^conceptstore$/i, 'concept Store')] : [w]; }).map((w) => (/^\p{Ll}/u.test(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
 }
 
 // ---------- shops without a name on the map ----------
-// Only the trade, as it is written over countless doors: [Arabic, Latin, kind, type, how common]
-const TRADES = [['مخبز', 'Boulangerie', 'food', 'bakery', 3], ['ميني ماركت', 'Mini Market', 'shop', 'convenience', 5], ['حلاق', 'Coiffeur', 'style', 'hairdresser', 4], ['صيرفة', 'Exchange', 'service', 'bureau_de_change', 2], ['مصبغة', 'Pressing', 'service', 'laundry', 2], ['خضار وفواكه', 'Fruits & Légumes', 'shop', 'greengrocer', 3], ['ملحمة', 'Boucherie', 'shop', 'butcher', 2], ['مكتبة', 'Librairie', 'shop', 'books', 2],
-  ['نظارات', 'Optique', 'style', 'optician', 1], ['أدوات كهربائية', 'Électricité', 'shop', 'electrical', 2], ['خياط', 'Couture', 'style', 'tailor', 1], ['خليوي', 'Cellulaire', 'shop', 'mobile_phone', 3], ['أزهار', 'Fleurs', 'shop', 'florist', 1], ['عطورات', 'Parfumerie', 'style', 'perfumery', 1], ['أحذية', 'Chaussures', 'style', 'shoes', 2], ['ألبسة', 'Vêtements', 'style', 'clothes', 4], ['مجوهرات', 'Bijouterie', 'style', 'jewelry', 1], ['مفروشات', 'Meubles', 'shop', 'furniture', 1], ['سناك', 'Snack', 'food', 'fast_food', 4], ['قهوة', 'Café', 'food', 'cafe', 3], ['عصير', 'Fresh Juice', 'food', 'juice_bar', 1], ['محمصة', 'Roastery', 'food', 'deli', 2], ['خردوات', 'Quincaillerie', 'shop', 'hardware', 2], ['قرطاسية', 'Papeterie', 'shop', 'stationery', 1]];
-const DECK = TRADES.flatMap((t) => Array(t[4]).fill(t));
-const SHARE = { primary: 0.5, secondary: 0.55, tertiary: 0.5, trunk: 0.3, pedestrian: 0.35, unclassified: 0.3, residential: 0.2, living_street: 0.2 }, STEP = 5.4, MOST = LITE ? 18 : 40;
+const SHARE = { primary: 0.55, secondary: 0.6, tertiary: 0.6, trunk: 0.3, pedestrian: 0.4, unclassified: 0.34, residential: 0.2, living_street: 0.2 }, STEP = 5.4, MOST = LITE ? 20 : 44;
 
+const off = (s, p) => { const u = Math.max(0, Math.min(s.l, (p[0] - s.x) * s.dx + (p[1] - s.z) * s.dz)); return Math.hypot(p[0] - s.x - s.dx * u, p[1] - s.z - s.dz * u); };
 /** Walls that look at a street: { b, a, t, n, l, s: nearest piece of street, d: metres to its middle }, a at the left end seen from the street. */
 export function* streetWalls(C) {
   const { t } = C, out = []; let k = 0;
@@ -33,14 +31,16 @@ export function* streetWalls(C) {
   return out;
 }
 export function* unnamed(C, walls, named) {
-  const { wide } = C, out = [], busy = Math.min(0.2, named.length / 200), at = []; const hall = (w) => /حمرا|Hamra Street/.test(w.s.r.name + w.s.r.latin);
+  const { wide } = C, out = [], busy = Math.min(0.2, named.length / 200), at = [], mx = C.t.x + 120, mz = C.t.z + 120, old = crowded(mx, mz), arm = armenian(mx, mz), more = 0.7 + old * 0.6; const hall = (w) => /حمرا|Hamra Street/.test(w.s.r.name + w.s.r.latin);
   for (const w of walls) {
-    const p = SHARE[w.s.r.kind]; if (!p || w.d - w.s.r.width / 2 < 0.9 || w.d - w.s.r.width / 2 > 9) continue; const m = Math.floor((w.l - 0.7) / STEP); if (!m) continue; let last = '';
+    const p = SHARE[w.s.r.kind]; if (!p || w.d - w.s.r.width / 2 < 0.9 || w.d - w.s.r.width / 2 > 9) continue; const m = Math.floor((w.l - 0.7) / STEP); if (!m) continue; let last = ''; const main = /primary|secondary|tertiary|pedestrian/.test(w.s.r.kind);
     for (let i = 0; i < m; i++) {
-      const s = w.l * (i + 0.5) / m, x = w.a[0] + w.t[0] * s, z = w.a[1] + w.t[1] * s, k = Math.abs(Math.round(x * 3) * 31 + Math.round(z * 3)), r = hash(k); if (r > (hall(w) ? 0.8 : p + busy)) continue;
+      const s = w.l * (i + 0.5) / m, x = w.a[0] + w.t[0] * s, z = w.a[1] + w.t[1] * s, k = Math.abs(Math.round(x * 3) * 31 + Math.round(z * 3)), r = hash(k), end = [w.a[0] + w.t[0] * (i ? w.l : 0), w.a[1] + w.t[1] * (i ? w.l : 0)], corner = (i === 0 || i === m - 1) && C.segs.some((q) => q.r !== w.s.r && Math.abs(q.dx * w.t[0] + q.dz * w.t[1]) < 0.75 && off(q, end) < q.h + 7); if (r > (hall(w) ? 0.8 : p * more + busy + (corner ? 0.25 : 0))) continue;
+      if (w.b.doors?.some((q) => Math.hypot(q[0] - x, q[1] - z) < Math.min(4.9, w.l / m - 0.4) / 2 + 1.1)) continue; // the way up to the flats (buildings-life.js)
       if (named.some((f) => Math.hypot(f.at.x - x, f.at.z - z) < f.at.w / 2 + 2.6)) continue; const X = x + w.n[0] * 0.2, Z = z + w.n[1] * 0.2; if (wide.world.walls.cast(X, Z, X + w.n[0] * 2.8, Z + w.n[1] * 2.8) < 1) continue;
-      let d = DECK[Math.floor(hash(k + 5) * DECK.length)]; if (d[1] === last) d = DECK[Math.floor(hash(k + 9) * DECK.length)]; if (d[1] === last || at.some((o) => o.d === d && Math.hypot(o.x - x, o.z - z) < 45)) continue; last = d[1]; at.push({ d, x, z });
-      const h = hash(k + 3); out.push({ rank: hash(k + 7) - (hall(w) ? 1 : 0), key: d[1] + k, name: h < 0.25 ? d[0] : d[1], word: h < 0.25 || h > 0.8 ? '' : d[0], kind: d[2], type: d[3], at: { x, z, nx: w.n[0], nz: w.n[1], w: Math.min(4.9, w.l / m - 0.4), host: w.b } });
+      const near = (d) => d.key === last || (d.key !== 'shut' && at.some((o) => o.d === d.key && Math.hypot(o.x - x, o.z - z) < 40)); let d = trade(hash(k + 5), old, main, corner); for (let q = 0; q < 4 && near(d); q++) d = trade(hash(k + 9 + q), old, main, false); if (d.key === last && last !== 'shut') continue; last = d.key; at.push({ d: d.key, x, z });
+      const h = hash(k + 3), shut = d.key === 'shut', one = (a, j) => a[Math.floor(hash(k + j) * a.length)] || '', A = one(d.words.filter((q) => /[\u0600-\u06ff]/.test(q)), 11), F = one(d.words.filter((q) => /[a-z]/i.test(q)), 13), name = shut ? one(d.words, 11) : h < 0.35 + old * 0.2 ? A : F, two = shut || (h > 0.2 && h < 0.35) ? '' : (arm && h > 0.3 && ARMENIAN[d.key]) || (name === A ? F : A);
+      out.push({ rank: hash(k + 7) - (hall(w) ? 1 : 0) - (corner ? 0.3 : 0) - (main ? 0.25 : 0), key: d.key + k, trade: d.key, name, word: two, kind: 'shop', type: '', at: { x, z, nx: w.n[0], nz: w.n[1], w: Math.min(4.9, w.l / m - 0.4), host: w.b } });
     }
     yield;
   }

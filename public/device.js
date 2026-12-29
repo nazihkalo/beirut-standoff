@@ -27,6 +27,12 @@ export function sendWaiting(renderer) { for (const t of [...waiting]) renderer.i
 const seen = new WeakSet();
 let plain = null; // one for all steps, or the graphics chip would prepare it again every time
 const short = (n) => { const a = new Int8Array(n.count * 4); for (let i = 0; i < n.count; i++) { a[i * 4] = Math.round(n.getX(i) * 127); a[i * 4 + 1] = Math.round(n.getY(i) * 127); a[i * 4 + 2] = Math.round(n.getZ(i) * 127); } return new THREE.BufferAttribute(a, 4, true); };
+let desk = null;
+/** Hands one mesh to the graphics chip now, by drawing it where nobody sees it. Without this a mesh keeps its numbers in memory until the player happens to look its way. */
+export function sendMesh(renderer, mesh) {
+  desk ||= { scene: new THREE.Scene(), eye: new THREE.Camera(), spot: new THREE.WebGLRenderTarget(1, 1) }; plain ||= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const m = new THREE.Mesh(mesh.geometry, plain), was = renderer.getRenderTarget(); m.frustumCulled = false; desk.scene.add(m); renderer.setRenderTarget(desk.spot); renderer.render(desk.scene, desk.eye); renderer.setRenderTarget(was); desk.scene.clear();
+}
 const half = (t) => { const c = t.image, s = document.createElement('canvas'); s.width = c.width >> 1; s.height = c.height >> 1; const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); c.width = c.height = 1; t.image = s; t.needsUpdate = true; };
 /** On phones, hands what has been built so far to the graphics chip: drawn textures at half size, short normals, and no second copy of large models. */
 export async function settle(renderer, scene, rest) {

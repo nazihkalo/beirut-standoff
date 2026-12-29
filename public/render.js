@@ -329,6 +329,7 @@ export class View {
     } finally { for (const [o, v, f, l, u] of back) { if (o.isLOD) o.autoUpdate = u; o.layers.mask = l; o.visible = v; o.frustumCulled = f; } }
     this.shot = null; this.redraw(); this.render(); this.slow.wait = 120;
     const gl = r.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); // wait until the graphics card has really done it all, still behind the loading screen
+    this.warmed = true;
   }
   /** Makes all three shadow maps redraw with the next frame. */
   redraw() { for (const s of this.suns) s.a = undefined; }

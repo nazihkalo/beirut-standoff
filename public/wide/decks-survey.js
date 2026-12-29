@@ -18,13 +18,14 @@ function spread(net, src, slope, only = null, most = Infinity, land = null, sign
   while (h.size) { const v = h.pop(), d = h.key; if (d > out[v]) continue; for (let e = head[v]; e >= 0; e = next[e]) { if (only !== null && kind[e] !== only) continue; const n = d + (land ? Math.max(len[e] * slope, Math.min(kind[e] ? len[e] * 0.135 : BIG, (land[to[e]] - land[v]) * sign + len[e] * 0.035)) : len[e] * slope); if (n < out[to[e]] - 1e-6 && n < most) { out[to[e]] = n; h.push(n, to[e]); } } }
   return out;
 }
-/** Things by place, for quick lookups. */
+/** Things (objects) by place, for quick lookups. */
+let query = 0; // near() writes its number on what it has seen, which is much cheaper than a Set for every call
 export class Cells {
   constructor(size) { this.size = size; this.map = new Map(); }
   key(i, j) { return (i + 2048) * 4096 + j + 2048; }
   add(x0, z0, x1, z1, v) { const s = this.size; for (let i = Math.floor(x0 / s), a = Math.floor(x1 / s); i <= a; i++) for (let j = Math.floor(z0 / s), b = Math.floor(z1 / s); j <= b; j++) { const k = this.key(i, j), l = this.map.get(k); if (l) l.push(v); else this.map.set(k, [v]); } }
   at(x, z) { return this.map.get(this.key(Math.floor(x / this.size), Math.floor(z / this.size))); }
-  near(x0, z0, x1, z1) { const s = this.size, out = new Set(); for (let i = Math.floor(x0 / s), a = Math.floor(x1 / s); i <= a; i++) for (let j = Math.floor(z0 / s), b = Math.floor(z1 / s); j <= b; j++) for (const v of this.map.get(this.key(i, j)) || []) out.add(v); return out; }
+  near(x0, z0, x1, z1) { const s = this.size, out = [], n = ++query, b = Math.floor(z1 / s); for (let i = Math.floor(x0 / s), a = Math.floor(x1 / s); i <= a; i++) for (let j = Math.floor(z0 / s); j <= b; j++) { const l = this.map.get(this.key(i, j)); if (l) for (let k = 0; k < l.length; k++) if (l[k].seen !== n) { l[k].seen = n; out.push(l[k]); } } return out; }
 }
 const levelOf = (r) => (r.bridge ? Math.max(1, r.layer) : r.tunnel ? Math.min(-1, r.layer) : 0);
 
@@ -43,22 +44,22 @@ export function survey(roads, terrain) {
   while (h.size) { const v = h.pop(), d = h.key; if (d > way.get(v)) continue; const q = links.get(v); for (let k = 0; k < q.length; k += 2) { const n = d + q[k + 1]; if (n < 230 && !(n >= way.get(q[k]))) { way.set(q[k], n); h.push(n, q[k]); } } }
   const dug0 = underpasses(drive), levelAt = (r, a, b) => (dug0.flat.has(r) ? 0 : dug0.low.has(r) && dug0.under(r, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2) ? -1 : levelOf(r));
   // Cut them up.
-  const X = [], Z = [], ids = new Map(), segs = [], cells = new Cells(30), net = { head: [], next: [], to: [], len: [], kind: [] };
+  const rim = new Set(), X = [], Z = [], ids = new Map(), segs = [], cells = new Cells(30), net = { head: [], next: [], to: [], len: [], kind: [] };
   const node = (x, z) => { X.push(x); Z.push(z); net.head.push(-1); return X.length - 1; }, named = (id, p) => { let n = ids.get(id); if (n === undefined) ids.set(id, n = node(p[0], p[1])); return n; };
   const join = (a, b, l, k) => { for (const [u, v] of [[a, b], [b, a]]) { net.next.push(net.head[u]); net.to.push(v); net.len.push(l); net.kind.push(k); net.head[u] = net.to.length - 1; } };
   for (const r of drive) for (let i = 1; i < r.pts.length; i++) {
     const p = r.pts[i - 1], q = r.pts[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 0.01 && r.ids[i] === r.ids[i - 1]) continue; const mine = way.has(r.ids[i - 1]) || way.has(r.ids[i]);
-    if (!mine) { const s = { a: p, b: q, na: -1, nb: -1, road: r, level: levelOf(r), w: r.width }; cells.add(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), s); continue; }
+    if (!mine) { rim.add(r.ids[i - 1]); rim.add(r.ids[i]); const s = { a: p, b: q, na: -1, nb: -1, road: r, level: levelOf(r), w: r.width }; cells.add(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), s); continue; }
     const n = Math.max(1, Math.ceil(L / STEP)); let prev = named(r.ids[i - 1], p);
     for (let k = 1; k <= n; k++) { const x = p[0] + (q[0] - p[0]) * k / n, z = p[1] + (q[1] - p[1]) * k / n, cur = k === n ? named(r.ids[i], q) : node(x, z); if (cur === prev) continue; const a = [X[prev], Z[prev]], b = [X[cur], Z[cur]], level = levelAt(r, a, b), s = { a, b, na: prev, nb: cur, road: r, level, w: r.width, len: L / n }; if (dug0.flat.has(r)) s.keep = true; join(prev, cur, L / n, level > 0 ? 1 : level < 0 ? 2 : 0); segs.push(s); cells.add(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), s); prev = cur; }
   }
   const N = X.length, T = new Float64Array(N), up = new Uint8Array(N), down = new Uint8Array(N), street = new Uint8Array(N), core = new Uint8Array(N); for (let i = 0; i < N; i++) { T[i] = terrain.at(X[i], Z[i]); core[i] = +terrain.inCore(X[i], Z[i]); }
   for (const s of segs) { const m = s.level > 0 ? up : s.level < 0 ? down : street; m[s.na] = m[s.nb] = 1; }
   // Surfaces of one level that overlap and run the same way (two halves of a bridge, a slip road leaving a flyover) are one structure: tie them. Only the way along the road counts, or hopping from one half to the other would be a short cut for slopes.
-  const foot = new Float64Array(N).fill(BIG); for (let i = 0; i < N; i++) if (up[i]) foot[i] = 0; const ramp = spread(net, foot, 1, null, 70); // streets that lead up to a bridge fork while they are still in the air
+  const foot = new Float64Array(N).fill(BIG); for (let i = 0; i < N; i++) if (up[i]) foot[i] = 0; const ramp = spread(net, foot, 1, null, 90); // streets that lead up to a bridge fork while they are still in the air
   const tied = new Set(); for (const s of segs) for (const o of cells.near(Math.min(s.a[0], s.b[0]) - 6, Math.min(s.a[1], s.b[1]) - 6, Math.max(s.a[0], s.b[0]) + 6, Math.max(s.a[1], s.b[1]) + 6)) {
     if (o.na < 0 || o.road === s.road || (o.level < 0) !== (s.level < 0)) continue; const same = s.level && o.level === s.level, along = Math.abs((s.b[0] - s.a[0]) * (o.b[0] - o.a[0]) + (s.b[1] - s.a[1]) * (o.b[1] - o.a[1])) > 0.86 * s.len * o.len;
-    if (!(same && (along || cross(s, o))) && !(ramp[s.na] < 70 && ramp[o.na] < 70 && fork(s, o))) continue; const kind = same ? (s.level > 0 ? 1 : 2) : 0;
+    if (!(same && (along || cross(s, o))) && !(ramp[s.na] < 90 && ramp[o.na] < 90 && fork(s, o))) continue; const kind = same ? (s.level > 0 ? 1 : 2) : 0;
     for (const u of [s.na, s.nb]) for (const v of [o.na, o.nb]) { if (u >= v) continue; const d = Math.hypot(X[u] - X[v], Z[u] - Z[v]), k = u * N + v; if (d < (s.w + o.w) / 2 - 0.3 && !tied.has(k)) { tied.add(k); join(u, v, Math.max(0.3, Math.abs((X[u] - X[v]) * (s.b[0] - s.a[0]) + (Z[u] - Z[v]) * (s.b[1] - s.a[1])) / s.len), kind); } }
   }
   // Streets that join on the way down to a tunnel overlap in the same way. Close to its mouth a wall stands between them instead.
@@ -81,7 +82,7 @@ export function survey(roads, terrain) {
   { const deck = spread(net, lift, FLAT, 1); for (let i = 0; i < N; i++) if (up[i] && !core[i]) lift[i] = Math.min(deck[i], -(T[i] + (size.get(group[i]) > 150 ? Math.min(CLEAR, 0.055 * Math.min(toEnd[i], 1e3)) : 0))); }
   for (let i = 0; i < N; i++) if (down[i] && !core[i]) sink[i] = T[i] - Math.min(CLEAR, 0.055 * toStreet[i]);
   // Downtown is flat and stays so. A street under a flyover may dip but not climb, and one over a tunnel may climb but not dip: ramps have to be done before they get there.
-  const noUp = new Float64Array(N).fill(BIG), noDown = new Float64Array(N).fill(BIG); for (let i = 0; i < N; i++) if (core[i]) noUp[i] = noDown[i] = 0;
+  const noUp = new Float64Array(N).fill(BIG), noDown = new Float64Array(N).fill(BIG); for (let i = 0; i < N; i++) if (core[i]) noUp[i] = noDown[i] = 0; for (const id of rim) { const n = ids.get(id); if (n !== undefined && !up[n] && !down[n]) noUp[n] = noDown[n] = 0; } /* beyond here nothing is raised or dug, so it has to be done by then */
   for (const { hi, lo } of over) for (const [s, m] of [[hi, noDown], [lo, noUp]]) if (!s.level && s.na >= 0) for (const n of [s.na, s.nb]) if (!up[n] && !down[n]) m[n] = 0;
   const most = spread(net, noUp, 0.11, null, 40), least = spread(net, noDown, 0.11, null, 40);
   const y = new Float64Array(N), solve = () => { const lo = spread(net, lift, GRADE, null, Infinity, T, -1), hi = spread(net, sink, GRADE, null, Infinity, T, 1); for (let i = 0; i < N; i++) y[i] = T[i] + Math.max(-least[i], Math.min(most[i], Math.max(0, -lo[i] - T[i]) + Math.min(0, hi[i] - T[i]))); };
@@ -100,16 +101,22 @@ export function survey(roads, terrain) {
       if (at(hi, u) - at(lo, v) > ROOM - 0.05) continue; const [s, m, want] = !lo.level ? [lo, sink, at(hi, u) - ROOM] : !hi.level ? [hi, lift, -at(lo, v) - ROOM] : []; if (!s || s.na < 0) continue; if ([s.na, s.nb].some((n) => (lo.level ? -want - T[n] > most[n] : T[n] - want > least[n]))) continue; /* no room to give either */ for (const n of [s.na, s.nb]) if (want < m[n] - 0.01) { m[n] = want; more = true; }
     } if (!more) break; solve();
   }
+  // Where downtown's flat edge leaves a ramp no way to climb over a street, the two cross on the level and the ramp starts behind it.
+  const level = new Set(); for (const { hi, lo, u, v } of over) if (hi.level > 0 && !lo.level && at(hi, u) - at(lo, v) < 1.5) { const g = at(lo, v); for (const n of [hi.na, hi.nb]) if (!core[n]) { y[n] = g; level.add(n); } }
   // Round off the kinks at the top and the foot of the ramps.
   const still = new Float64Array(N).fill(BIG); for (let i = 0; i < N; i++) if (core[i] || ((!noUp[i] || !noDown[i]) && Math.abs(y[i] - T[i]) < 0.02)) still[i] = 0;
   for (const q of segs) if (q.keep) for (const n of [q.na, q.nb]) if (!core[n]) still[n] = BIG; // a street-level bridge may still be graded, where the hill is too steep to drive
+  for (const n of level) still[n] = 0; for (let i = 0; i < N; i++) if (!up[i] && !down[i] && net.head[i] >= 0 && net.next[net.head[i]] < 0 && Math.abs(y[i] - T[i]) < 0.5) still[i] = 0; // a street that ends, ends on the ground
   const move = new Uint8Array(N); for (let i = 0; i < N; i++) move[i] = +(still[i] > 0 && (Math.abs(y[i] - T[i]) > 0.02 || (up[i] && !street[i]) || (down[i] && !street[i])));
   for (let q = 0; q < 8; q++) { const was = y.slice(); for (let i = 0; i < N; i++) if (move[i]) { let sum = 0, n = 0; for (let e = net.head[i]; e >= 0; e = net.next[e]) { const k = 1 / Math.max(1, net.len[e]); sum += was[net.to[e]] * k; n += k; } if (n) y[i] = was[i] * 0.5 + sum / n * 0.5; } }
   // Hills and ramps can add up. Wherever a road is too steep its two ends share the difference, and so on outwards until the slope has room.
   // Streets near a bridge are eased too: the ground grid is too coarse for a street that ends at the edge of a cutting.
   ease([...segs, ...dug], y, still);
-  const pieces = []; for (const s of segs) { if (core[s.na] && core[s.nb]) continue; if (s.level || s.keep || Math.abs(y[s.na] - T[s.na]) > 0.03 || Math.abs(y[s.nb] - T[s.nb]) > 0.03) pieces.push({ a: s.a, b: s.b, na: s.na, nb: s.nb, ya: y[s.na], yb: y[s.nb], ta: T[s.na], tb: T[s.nb], w: s.w, road: s.road, level: s.level }); }
-  return { pieces, cells, flat: dug0.flat, over: over.map((o) => ({ ...o, gap: at(o.hi, o.u) - at(o.lo, o.v) })) };
+  // A few metres of drive that hang from a road in a cutting and end there: the map has them, but there is nowhere to go. They stay up on the street, behind the wall.
+  const ends = new Map(), stubs = new Set(); for (const r of drive) for (const i of [0, r.ids.length - 1]) ends.set(r.ids[i], (ends.get(r.ids[i]) || 0) + 1);
+  for (const r of drive) if (!r.bridge && !r.tunnel) for (const [i, j] of [[0, r.ids.length - 1], [r.ids.length - 1, 0]]) { const n = ids.get(r.ids[j]); if (n === undefined || Math.abs(y[n] - T[n]) < 1.2 || links.get(r.ids[i]).length > 2 || ends.get(r.ids[i]) > 1) continue; let l = 0; for (let k = 1; k < r.pts.length; k++) l += Math.hypot(r.pts[k][0] - r.pts[k - 1][0], r.pts[k][1] - r.pts[k - 1][1]); if (l < 40) stubs.add(r); }
+  const pieces = []; for (const s of segs) { if ((core[s.na] && core[s.nb]) || stubs.has(s.road)) continue; if (s.level || s.keep || Math.abs(y[s.na] - T[s.na]) > 0.03 || Math.abs(y[s.nb] - T[s.nb]) > 0.03) pieces.push({ a: s.a, b: s.b, na: s.na, nb: s.nb, ya: y[s.na], yb: y[s.nb], ta: T[s.na], tb: T[s.nb], w: s.w, road: s.road, level: s.level }); }
+  return { pieces, cells, stubs, flat: dug0.flat, over: over.map((o) => ({ ...o, gap: at(o.hi, o.u) - at(o.lo, o.v) })) };
 }
 /** Short bridges that have no room to climb: a street junction right at both ends, and below them only a main road that no other street crosses close by. Such a bridge is the street itself,
  *  and the main road dips under it (Selim Rustom Baz Street at Sassine). Returns the bridges that stay flat, the roads that dip, and where those are covered. */

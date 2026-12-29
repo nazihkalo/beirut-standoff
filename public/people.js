@@ -188,11 +188,18 @@ function reachTo(rig, up, goal) {
 const UPRIGHT = { idle: [1, 1, -22, 21, -1], talk: [0, 2, -22, 21, -1], walk: [-2, 4, -23, 22, -6], jog: [-2, -6, -32, 29, 2], sprint: [-9, -2, -32, 25, 8], jump: [4, 0, -31, 17, -12] };
 /** Lies someone down: k is 0 standing to 1 flat on their back. */
 export function layDown(p, k) { p.root.rotation.order = 'YXZ'; p.root.rotation.x = -Math.PI / 2 * k; p.root.position.y += 0.13 * k; }
+/** A body for across the street: corners closer than 5 cm become one, about a quarter of the lightest model. Made the first time an outfit is seen from afar. */
+function tiny(L) {
+  if (L.tiny) return L.tiny; const from = L.geo.at(-1), ix = from.index.array, P = from.attributes.position.array, S = from.attributes.slot.array, N = S.length / 4, w = from.attributes.position.array.length / N, C = 0.05, seen = new Map(), as = new Int32Array(N).fill(-1), out = [];
+  const one = (i) => { if (as[i] >= 0) return as[i]; const k = Math.round(P[i * w] / C) + 64 + 128 * (Math.round(P[i * w + 1] / C) + 16 + 128 * (Math.round(P[i * w + 2] / C) + 64 + 128 * S[i * 4])); if (!seen.has(k)) seen.set(k, i); return as[i] = seen.get(k); };
+  for (let i = 0; i < ix.length; i += 3) { const a = one(ix[i]), b = one(ix[i + 1]), c = one(ix[i + 2]); if (a !== b && b !== c && a !== c) out.push(a, b, c); }
+  const g = new THREE.BufferGeometry(); for (const k in from.attributes) g.setAttribute(k, from.attributes[k]); g.setIndex(new THREE.BufferAttribute(new (N > 65535 ? Uint32Array : Uint16Array)(out), 1)); return L.tiny = g;
+}
 const REST = { down: 'idle', stand: 'idle', phone: 'idle', talk: 'talk', bench: 'bench', benchtalk: 'benchtalk', sit: 'sit', ride: 'sit', jump: 'jump', reach: 'reach' };
 export const POSES = Object.keys(REST);
 export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold = null } = {}) {
-  const r = p.rig, L = r.look, d = r.view.d, rest = REST[mode]; r.mesh.geometry = L.geo.at(r.hero ? (d > 25 ? -2 : -3) : d > 24 ? -1 : d > 9 ? -2 : -3) || L.geo[0]; r.mesh.castShadow = d < 50;
-  r.wait += dt; if (!r.first && d > 22 && r.wait < (d > 60 ? 0.12 : rest ? 0.08 : 0.04)) return; dt = r.wait; r.wait = 0; r.t += dt;
+  const r = p.rig, L = r.look, d = r.view.d, rest = REST[mode]; r.mesh.geometry = d > 40 && !r.hero ? tiny(L) : L.geo.at(r.hero ? (d > 25 ? -2 : -3) : d > 24 ? -1 : d > 9 ? -2 : -3) || L.geo[0]; r.mesh.castShadow = d < 50;
+  r.wait += dt; if (!r.first && r.wait < (d > 60 ? 0.12 : d > 22 ? (rest ? 0.08 : 0.04) : p.stay?.act && (LITE || d > 8) ? 0.03 : 0)) return; dt = r.wait; r.wait = 0; r.t += dt;
   if (!treadmill && !rest && dt > 0) { const x = p.root.position.x, z = p.root.position.z, v = Math.hypot(x - r.x, z - r.z) / dt; r.x = x; r.z = z; if (v < 30) r.real = damp(r.real, v, 25, dt); speed = Math.min(speed, r.real * 1.05); }
   const T = {}, W = CLIPS.walk, J = CLIPS.jog, S = CLIPS.sprint, v = speed / r.size, WV = 1.9;
   if (rest) T[rest] = 1;
@@ -219,12 +226,30 @@ export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, tread
   if (sit) { spin(r.bones[2], ex, -0.16 * sit, r.mesh); spin(r.bones[4], ex, -0.06 * sit, r.mesh); spin(r.bones[6], ex, 0.2 * sit, r.mesh); }
   if (mode === 'ride' && d < 25) for (const s of [1, -1]) reachTo(r, s > 0 ? 8 : 12, vh.set(s * 0.33, 0.77, 0.53));
   if (mode === 'sit' && d < 25) for (const s of [1, -1]) { const a = s * 1.25 - r.turn * 0.9; reachTo(r, s > 0 ? 8 : 12, new THREE.Vector3(Math.sin(a) * 0.19, 0.87 + Math.cos(a) * 0.17, 0.47 + Math.cos(a) * -0.07)); }
-  if (mode === 'bench' && d < 25) for (const s of [1, -1]) reachTo(r, s > 0 ? 8 : 12, vh.set(s * 0.15, 0.665 * r.mesh.scale.y, -0.03));
+  if (mode === 'bench' && d < 25 && !p.stay?.act) for (const s of [1, -1]) reachTo(r, s > 0 ? 8 : 12, vh.set(s * 0.15, 0.665 * r.mesh.scale.y, -0.03));
   if (ph) {
     if (!r.phone) { r.phone = new THREE.Mesh(PHONE, PHONE_MAT); r.mesh.add(r.phone); }
     const y = L.dims.neck - 0.24, z = 0.33; spin(r.bones[5], ex, 0.2, r.mesh); spin(r.bones[6], ex, 0.28, r.mesh); reachTo(r, 12, vh.set(-0.09, y - 0.07, z - 0.06)); r.phone.position.set(-0.035, y + 0.01, z + 0.02); r.phone.rotation.set(-0.75, 0, 0);
   }
+  p.stay?.act?.(p, dt, d); // what their hands are busy with, see wide/life.js
 }
+const g1 = new THREE.Vector3(), g2 = new THREE.Vector3(), g3 = new THREE.Vector3(), g4 = new THREE.Vector3(), g5 = new THREE.Vector3(), g6 = new THREE.Vector3(), qw = new THREE.Quaternion(), qp = new THREE.Quaternion();
+/** Turns a bone by a rotation given in world space. Trusts the matrices of its parents, which makes it far cheaper than spin. */
+function twist(b, q) { b.parent.matrixWorld.decompose(g5, qp, g6); b.quaternion.premultiply(qp).premultiply(q).premultiply(qp.invert()); b.updateWorldMatrix(false, true); }
+/** Puts a palm (12 right, 8 left) on a point in person space, as reachFor does, but worked out directly and without making anything: for many people at once. The palm goes into `out`, the way the fingers point into `way`. The person's matrices must be up to date. */
+export function grip(p, up, goal, out, way = g2) {
+  const r = p.rig, m = r.mesh, u = r.bones[up], f = r.bones[up + 1], h = r.bones[up + 2];
+  for (let i = 0; i < 3; i++) {
+    m.worldToLocal(out.setFromMatrixPosition(h.matrixWorld)); m.worldToLocal(g1.setFromMatrixPosition(f.matrixWorld)); way.copy(out).sub(g1).normalize(); if (i === 2) break;
+    m.localToWorld(g3.copy(goal).addScaledVector(way, -0.08)); const S = va.setFromMatrixPosition(u.matrixWorld), E = vb.setFromMatrixPosition(f.matrixWorld), H = vc.setFromMatrixPosition(h.matrixWorld);
+    // First open or close the elbow until the hand is as far from the shoulder as the goal, then swing the whole arm.
+    const l1 = S.distanceTo(E), l2 = E.distanceTo(H), far = clamp(S.distanceTo(g3), Math.abs(l1 - l2) + 0.02, l1 + l2 - 0.004), is = g1.copy(S).sub(E).angleTo(g4.copy(H).sub(E)), want = Math.acos(clamp((l1 * l1 + l2 * l2 - far * far) / (2 * l1 * l2), -1, 1)); g1.cross(g4); if (g1.lengthSq() < 1e-8) g1.copy(ex).transformDirection(m.matrixWorld); g1.normalize();
+    twist(f, qw.setFromAxisAngle(g1, want - is)); H.setFromMatrixPosition(h.matrixWorld).sub(S).normalize(); twist(u, qw.setFromUnitVectors(H, g3.sub(S).normalize()));
+  }
+  return out.addScaledVector(way, 0.08);
+}
+/** Turns one bone about an axis of the person's space ('x' nods, 'y' turns, 'z' tilts). Call after animatePerson has posed them. */
+export function bend(p, bone, axis, a) { if (Math.abs(a) > 1e-3) twist(p.rig.bones[bone], qw.setFromAxisAngle(g1.copy(axis === 'x' ? ex : axis === 'y' ? ey : ez).transformDirection(p.rig.mesh.matrixWorld), a)); }
 
 /** Fix a shape to a bone. It is drawn in the person's standing space: feet at 0, facing +z. */
 export function wear(p, bone, obj) { obj.matrixAutoUpdate = false; obj.matrix.copy(p.rig.look.inv[bone]); p.rig.bones[bone].add(obj); return obj; }

@@ -3,8 +3,10 @@ import * as actors from './actors.js';
 import * as people from './people.js';
 import { hash } from './world.js';
 import { wrap } from './play.js';
+import { LITE } from './device.js';
+import { bustle, footfall, pace } from './wide/life-rules.js';
 
-const NEAR = 35, FAR = 90, WALKERS = 36, SEATED = 26, KEEP = 95, POP = 44; // beyond POP metres a person is small enough to appear in plain sight
+const NEAR = 35, FAR = 90, WALKERS = LITE ? 24 : 36, SEATED = LITE ? 12 : 26, KEEP = 95, POP = 44; // beyond POP metres a person is small enough to appear in plain sight
 const FOOD = /cafe|restaurant|fast_food|bar|pub|bakery|ice_cream|coffee|food/i;
 /** Poses the character model offers beyond walking. Anything it lacks falls back to a quiet standing idle. */
 const POSES = new Set(people.POSES);
@@ -38,7 +40,7 @@ export class Crowd {
   }
   /** More of the city arrived: its streets, and the spots where people linger. */
   widen(edges, t) {
-    const g = this.g, W = g.world.walls, from = (e) => ({ e, x: (g.pg.nodes[e.a].x + g.pg.nodes[e.b].x) / 2, z: (g.pg.nodes[e.a].z + g.pg.nodes[e.b].z) / 2, w: /pedestrian|living/.test(e.road.kind) ? 2 : /trunk|motorway/.test(e.road.kind) ? 0.02 : 1 });
+    const g = this.g, W = g.world.walls, from = (e) => ({ e, x: (g.pg.nodes[e.a].x + g.pg.nodes[e.b].x) / 2, z: (g.pg.nodes[e.a].z + g.pg.nodes[e.b].z) / 2, ...footfall(e.road) });
     this.edges.push(...edges.filter((e) => e.road.kind !== 'service' && e.len > 4).map(from)); t.spots = spots({ seats: t.seats, fronts: t.fronts, roads: t.newRoads.filter((r) => r.kind === 'pedestrian'), places: [] }, g.road, (x, z, r) => !W.resolve(x, z, r).hit).filter((s) => s.x >= t.x && s.x < t.x + t.size && s.z >= t.z && s.z < t.z + t.size); this.spots.push(...t.spots);
   }
   narrow(t) { if (!t.spots) return; for (const s of t.spots) if (s.on) this.clear(s); const gone = new Set(t.spots); this.spots = this.spots.filter((s) => !gone.has(s)); }
@@ -47,20 +49,20 @@ export class Crowd {
   street(quiet, ped) {
     const g = this.g, m = g.me, near = this.edges.filter((q) => { const d = Math.hypot(q.x - m.x, q.z - m.z); return d < FAR && d > (quiet ? NEAR : 6); }); if (!near.length) return null;
     for (let k = 0; k < 24; k++) {
-      const q = near[Math.floor(Math.random() * near.length)], e = q.e; if (Math.random() > q.w) continue; const side = Math.random() < 0.5 ? 1 : -1, ab = Math.random() < 0.5, from = ab ? e.a : e.b, to = ab ? e.b : e.a;
+      const q = near[Math.floor(Math.random() * near.length)], e = q.e; if (Math.random() * 1.6 > q.w && k < 20) continue; const side = Math.random() < 0.5 ? 1 : -1, ab = Math.random() < 0.5, from = ab ? e.a : e.b, to = ab ? e.b : e.a;
       const p = g.pavement(from, to, e, side), o = g.pavement(to, from, e, -side), u = Math.random(), x = p.x + (o.x - p.x) * u, z = p.z + (o.z - p.z) * u;
       if (g.road(x, z) || g.world.walls.resolve(x, z, 0.45).hit || (quiet && Math.hypot(x - m.x, z - m.z) < POP && g.onScreen({ x, z })) || g.peds.some((c) => !c.lost && Math.hypot(c.x - x, c.z - z) < 1.5)) continue;
       if (k < (quiet ? 12 : 4) && Math.abs(wrap(Math.atan2(x - m.x, z - m.z) - (g.yaw || 0))) > 0.8) continue; // prefer the side the player is looking at
       if (k < 20 && ped && this.twin(x, z, ped.rig?.look?.name, ped)) continue;
-      return { x, z, from, to, side, h: Math.atan2(p.x - x, p.z - z) };
+      const look = ped?.rig?.look?.name || '', sporty = /tee|pony|long|white|bob/.test(look); return { x, z, from, to, side, h: Math.atan2(p.x - x, p.z - z), walk: pace(q.shore, sporty ? Math.random() * 0.45 : 1, Math.random()) }; // by the sea those dressed for it jog
     }
     return null;
   }
   /** Bring one group to life at a nearby spot. */
   gather(open = false) {
-    const g = this.g, m = g.me, bench = pose('bench') !== 'move', all = this.spots.filter((s) => !s.on && (bench || !s.seats) && Math.hypot(s.x - m.x, s.z - m.z) < FAR && (open || Math.hypot(s.x - m.x, s.z - m.z) > POP || (Math.hypot(s.x - m.x, s.z - m.z) > 22 && !g.onScreen(s)))); if (!all.length) return;
+    const g = this.g, m = g.me, bench = pose('bench') !== 'move', all = this.spots.filter((s) => !s.on && !s.off && (bench || !s.seats) && Math.hypot(s.x - m.x, s.z - m.z) < FAR && (open || Math.hypot(s.x - m.x, s.z - m.z) > POP || (Math.hypot(s.x - m.x, s.z - m.z) > 22 && !g.onScreen(s)))); if (!all.length) return;
     const ahead = all.filter((s) => Math.abs(wrap(Math.atan2(s.x - m.x, s.z - m.z) - (g.yaw || 0))) < 0.9), seen = ahead.filter((s) => g.onScreen(s)), list = seen.length && Math.random() < 0.6 ? seen : ahead.length && Math.random() < 0.7 ? ahead : all; // most of them where the player is going
-    if (g.peds.filter((p) => p.stay && !p.keep).length >= SEATED) return; const s = list[Math.floor(Math.random() * list.length)];
+    if (g.peds.filter((p) => p.stay && !p.keep).length >= SEATED * Math.min(1, this.busy || 1)) return; const s = list[Math.floor(Math.random() * list.length)];
     const seats = s.seats && s.seats.slice().sort(() => Math.random() - 0.5), n = seats ? Math.min(seats.length, s.kind === 'planter' ? 1 : 1 + Math.floor(Math.random() * 2.4)) : s.kind === 'look' ? 1 + (Math.random() < 0.6) : 2 + (Math.random() < 0.4), turn = Math.random() * 6.3; s.on = [];
     for (let i = 0; i < n; i++) {
       let x, z, h, mode, lift = 0;
@@ -73,13 +75,13 @@ export class Crowd {
   /** Someone stops lingering, usually because a car came too close. */
   leave(p) { const s = p.stay.s; p.stay = null; p.from = null; p.to = nearest(this.g.pg, p.x, p.z); s.on = s.on.filter((q) => q !== p); if (!s.on.length) s.on = null; }
   step(dt) {
-    if ((this.next -= dt) > 0) return; this.next = 0.35; const g = this.g, m = g.me, away = (p) => Math.hypot(p.x - m.x, p.z - m.z);
+    if ((this.next -= dt) > 0) return; this.next = 0.35; const g = this.g, m = g.me; this.busy = g.world.wide ? bustle(m.x, m.z) : 1; const away = (p) => Math.hypot(p.x - m.x, p.z - m.z);
     for (const s of this.spots) if (s.on && Math.hypot(s.x - m.x, s.z - m.z) > KEEP && !g.onScreen(s)) this.clear(s);
     if (this.at && Math.hypot(m.x - this.at.x, m.z - this.at.z) > 25) this.refill(); this.at = { x: m.x, z: m.z };
     if (g.peds.filter((p) => !p.lost && away(p) < 85 && g.onScreen(p)).length < 7) { // too quiet ahead: bring over people nobody is looking at
       const s = this.spots.find((q) => q.on && Math.hypot(q.x - m.x, q.z - m.z) > 32 && !g.onScreen(q)); if (s) this.clear(s); const w = g.peds.find((p) => !p.stay && !p.fear && away(p) > 32 && !g.onScreen(p)); if (w) g.spawnPed(w, null, true);
     }
-    this.gather(); const walk = g.peds.filter((p) => !p.stay), extra = walk.length - WALKERS;
+    this.gather(); const walk = g.peds.filter((p) => !p.stay), extra = walk.length - Math.round(WALKERS * this.busy);
     if (extra > 0) { const p = walk.find((q) => q.lost || (away(q) > 45 && !g.onScreen(q))); if (p) this.drop(p); } else if (extra < 0) g.spawnPed(null, null, true);
   }
   clear(s) { for (const p of s.on) if (p.stay) { p.stay = null; p.lost = 1; p.root.visible = false; } s.on = null; }

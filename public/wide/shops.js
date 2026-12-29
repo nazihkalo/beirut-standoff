@@ -10,8 +10,10 @@ import { namePlates, roadSigns } from './shops-signs.js';
 import { fuelStations } from './shops-fuel.js';
 import { tidy, streetWalls, unnamed, covered } from './shops-more.js';
 import { baseOf } from './buildings.js';
+import { KINDS, kindOf, crowded } from './shops-kinds.js';
+import { kit, GOODS, terrace } from './shops-goods.js';
 
-const NEAR = LITE ? 45 : 90, TEXT = LITE ? 110 : 190, FAR = LITE ? 200 : 330; // metres from the eye to the square
+const NEAR = LITE ? 40 : 80, TEXT = LITE ? 110 : 190, FAR = LITE ? 200 : 330; // metres from the eye to the square
 const BOARDS = { food: ['#6f2a22', '#1f3f35', '#8a5a2a', '#26343f', '#ece4d2'], style: ['#1c1c22', '#cfc6b6', '#4e2a3a', '#2f3b52', '#e9e6df'], service: ['#1d4467', '#125049', '#3a3f55', '#e6e6e2'], shop: ['#7d3322', '#24505f', '#9a7a34', '#33492f', '#e8dfc8'] };
 const ROOMS = ['cafe', 'rest', 'bake', 'deli', 'rail', 'bags', 'goods', 'books', 'wares', 'desk']; // in the order of facadekit.js
 const seed = (s) => { let h = 7; for (const c of s) h = Math.imul(h, 31) + c.codePointAt(0) | 0; return hash(Math.abs(h)); };
@@ -19,22 +21,12 @@ const dark = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < 140;
 
 /** What a business looks like from outside: the room behind the glass, its board colours, and what stands in front. */
 function look(f, r) {
-  const t = f.type || '', is = (re) => re.test(t) || re.test(f.name), out = { bg: BOARDS[f.kind][Math.floor(r * BOARDS[f.kind].length)] };
+  const t = f.type || '', out = { bg: BOARDS[f.kind][Math.floor(r * BOARDS[f.kind].length)] };
   if (/pharmacy|drug|chemist/.test(t)) return { bg: '#eef0ea', fg: '#0d6b41', room: 'desk', cross: true, word: 'صيدلية', edge: '#0d6b41' };
-  if (/bank|credit_union|bureau_de_change/.test(t)) return { bg: ['#16324f', '#23262b', '#5a1f28', '#e4e2da'][Math.floor(r * 4)], room: 'desk', bank: /bank|credit/.test(t), word: /bank/.test(t) ? 'مصرف' : 'صيرفة' };
-  if (f.kind === 'food') {
-    if (/baker|pastry|confection|chocolate/.test(t)) return { ...out, bg: ['#8a5a2a', '#ece4d2', '#6b3a24'][Math.floor(r * 3)], room: 'bake', awning: true, word: /baker/.test(t) ? 'مخبز' : 'حلويات' };
-    if (is(/caf[eé]|coffee|espresso|tea_/i)) return { ...out, room: 'cafe', awning: r < 0.7, seats: 2, word: '' };
-    if (/juice|ice_cream|fast_food|casual/.test(t)) return { ...out, room: 'deli', awning: r < 0.5, seats: r < 0.4 ? 1 : 0 };
-    return { ...out, room: 'rest', awning: r < 0.45, seats: /bar$|pub|lounge|restaurant/.test(t) && r > 0.45 ? 2 : 0 };
-  }
-  if (/book|station|copy|librar/.test(t)) return { ...out, room: 'books', word: /book|station/.test(t) ? 'مكتبة' : '' };
-  if (/supermarket|convenience|grocer|butcher|food_and_beverage|deli|seafood|farmers/.test(t)) return { ...out, room: 'deli', awning: r < 0.6, word: /supermarket/.test(t) ? 'سوبرماركت' : '' };
-  if (/florist|flower/.test(t)) return { ...out, room: 'deli', awning: true, bg: '#33492f' };
-  if (/shoe|bag|jewel|optic|watch|sport/.test(t)) return { ...out, room: 'bags' };
-  if (/hair|beauty|personal|cosmetic|perfum/.test(t)) return { ...out, room: /hair|service/.test(t) ? 'wares' : 'bags' };
-  if (f.kind === 'style') return { ...out, room: 'rail', awning: r < 0.2 };
-  if (/furnit|decor|gallery|home|carpet|antiq|houseware|kitchen|curtain|gift/.test(t)) return { ...out, room: 'wares' };
+  if (/bank|credit_union/.test(t)) return { bg: ['#16324f', '#23262b', '#5a1f28', '#e4e2da'][Math.floor(r * 4)], room: 'desk', bank: true, word: 'مصرف' };
+  const key = kindOf(f), K = KINDS[key]; if (K) return { ...K, key, bg: K.bg[Math.floor(r * K.bg.length)], sign: K.sign[Math.floor(r * 97 % 1 * K.sign.length)], awning: K.awn > r * 31 % 1, word: f.word || '' };
+  if (/bag|sport/.test(t)) return { ...out, room: 'bags' };
+  if (/decor|gallery|home|carpet|antiq|kitchen|curtain|gift|art/.test(t)) return { ...out, room: 'wares', sign: 'letters' };
   return { ...out, room: f.kind === 'service' ? 'desk' : 'goods' };
 }
 /** The number that makes the shader show a given room behind the glass. Must match roomAt in facadekit.js. */
@@ -45,7 +37,11 @@ function context(t, wide) {
   const q = new Quads(true), near = new Quads(true), ink = new Ink(), segs = [], W = wide.world.walls;
   for (const r of t.roads) if (r.drivable && !r.tunnel && !r.bridge) for (let i = 1; i < r.pts.length; i++) { const [a, b] = [r.pts[i - 1], r.pts[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 0.05) segs.push({ x: a[0], z: a[1], dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, l, h: r.width / 2, r }); }
   const off = (s, x, z) => { const u = Math.max(0, Math.min(s.l, (x - s.x) * s.dx + (z - s.z) * s.dz)); return Math.hypot(x - s.x - s.dx * u, z - s.z - s.dz * u); };
-  return { t, wide, q, near, ink, hex, paint, segs,
+  const C = { t, wide, q, near, ink, hex, paint, segs, terraces: [], goods: [], old: crowded(t.x + 120, t.z + 120),
+    /** Metres of pavement to the kerb as it is drawn (ground.js). */
+    free: (x, z) => (t.kerb ? (t.motorway?.(x, z) || t.median?.(x, z) ? -1 : Math.min(t.kerb(x, z), C.clear(x, z) + 0.4)) : C.clear(x, z)),
+    /** Does another shop front lie on this stretch of wall? */
+    taken: (p, n, half, me) => C.fronts.some((f) => f !== me && f.at.nx * n[0] + f.at.nz * n[1] > 0.7 && Math.hypot(f.at.x - p[0], f.at.z - p[1]) < f.at.w / 2 + half),
     y: (x, z) => wide.y(x, z, wide.terrain.at(x, z)),
     /** Metres to the edge of the nearest carriageway, negative on it. */
     clear: (x, z) => { let d = 60; for (const s of segs) if (Math.abs(s.x - x) < s.l + d + s.h && Math.abs(s.z - z) < s.l + d + s.h) d = Math.min(d, off(s, x, z) - s.h); return d; },
@@ -53,41 +49,65 @@ function context(t, wide) {
     nearest: (x, z, most) => { let best = null; for (const s of segs) { const d = off(s, x, z); if (d < most) { most = d; const u = Math.max(0, Math.min(s.l, (x - s.x) * s.dx + (z - s.z) * s.dz)); best = { x: s.x + s.dx * u, z: s.z + s.dz * u, dx: s.dx, dz: s.dz, r: s.r }; } } return best; },
     /** Makes the newest quads glow, from quad colour number `from` on. */
     glow: (m, from) => { for (let i = from + 3; i < m.c.length; i += 4) m.c[i] = 0; } };
+  return C;
 }
 const inside = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > z !== r[j][1] > z && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
 
 function shopFront(C, f, low) {
-  const { q, near, ink, wide } = C, { at } = f, n = [at.nx, at.nz], t = [n[1], -n[0]], o = [at.x, at.z], h = at.w / 2, id = f.key || f.name, r = seed(id), r2 = seed(id + 'x'), k = look(f, r2); if (f.key) k.word = f.word;
+  const { q, near, ink, wide } = C, { at } = f, n = [at.nx, at.nz], t = [n[1], -n[0]], o = [at.x, at.z], h = at.w / 2, id = f.key || f.name, r = seed(id), r2 = seed(id + 'x'), k = look(f, r2), flat = k.sign === 'paint' || k.sign === 'faded', light = k.sign === 'light', front = k.front || 'glass';
   const P = (s, y, d) => [o[0] + t[0] * s + n[0] * d, y, o[1] + t[1] * s + n[1] * d], G = (s, d) => { const p = P(s, 0, d); return C.y(p[0], p[2]); }, on = (s, d) => { const p = P(s, 0, d); return [p[0], p[2]]; };
   // On a slope the floor sits at the doorstep, with a plinth below it. The board must stay under the first balcony, which the building counts from its own ground floor.
   const g = [G(-h, 0.5), G(0, 0.5), G(h, 0.5)], hi = Math.max(...g), y0 = Math.max(g[1], hi - 0.35) + 0.04, rise = y0 - low, floor = (at.floor || 4) - rise, roof = low + at.host.h - y0;
-  const B = 0.62; let top = Math.max(2.35, Math.min(2.7, floor - B - 0.35)); if (at.hole) top = Math.max(top, at.hole - rise); if (top + B > roof - 0.1) top = roof - B - 0.1; if (f.cover) top = Math.min(top, f.cover.y - y0 - B - 0.12); if (top < 2 || h < 1) return;
+  const B = k.sign === 'stack' && k.word && floor > 3.7 ? 0.95 : k.sign === 'letters' ? 0.72 : 0.62; let top = Math.max(2.35, Math.min(2.7, floor - B - 0.35)); if (at.hole) top = Math.max(top, at.hole - rise); if (top + B > roof - 0.1) top = roof - B - 0.1; if (f.cover) top = Math.min(top, f.cover.y - y0 - B - 0.12); if (top < 2 || h < 1) return;
   const bg = hex(k.bg), wall = at.wall || (r > 0.5 ? [206, 198, 182] : [178, 174, 166]), glass = /stone|ottoman|derelict/.test(at.style || '') ? L.stoneDoorShop : r < 0.62 ? L.modDoorShop : L.flatDoorShop, F = 0.16;
   q.box(o, t, n, -h, h, Math.min(...g) - 0.4, y0, 0, F + 0.03, L.concrete, mul(wall, 0.8), { bottom: false });
-  q.box(o, t, n, -h, h, y0, y0 + top, 0, F, L.panel, [...(k.bank ? [214, 208, 196] : r2 < 0.5 ? mul(bg, dark(bg) ? 1 : 0.8) : wall), roomKey(k.room, r)], { front: glass, bottom: false });
+  const skin = k.bank ? [214, 208, 196] : r2 < 0.5 ? mul(bg, dark(bg) ? 1 : 0.8) : wall;
+  if (front === 'glass') q.box(o, t, n, -h, h, y0, y0 + top, 0, F, L.panel, [...skin, roomKey(k.room, r)], { front: glass, bottom: false }); else openFront(C, { o, t, n, P, h, y0, top, F, r, front, room: k.room, skin: front === 'shut' ? wall : skin, deep: at.hole && Math.abs(rise) < 0.25 ? 1.5 : 0 });
   // the board and the name
-  const y1 = y0 + top, ym = y1 + B / 2, fg = k.fg || (dark(bg) ? (r > 0.6 ? '#e8cf96' : '#f5efe2') : r > 0.6 ? '#5a2a20' : '#24211e'), col = paint(fg), face = FACES[Math.floor(seed(id + 'f') * FACES.length)], w2 = h * 2;
+  const y1 = y0 + top, ym = y1 + B / 2, fg = k.fg || (light ? (dark(bg) ? '#ffffff' : '#1c1a18') : dark(bg) ? (r > 0.6 ? '#e8cf96' : '#f5efe2') : r > 0.6 ? '#5a2a20' : '#24211e'), col = paint(fg), face = FACES[Math.floor(seed(id + 'f') * FACES.length)], w2 = h * 2;
   // Uphill the first balcony comes down to the height of the board: there the board hangs in front of it, on a flat canopy, as it does in the real streets.
-  const kerb = C.clear(...on(0, 1.5)), out = !f.cover && rise > 0.35 && !at.hole && kerb > -0.2 ? 1.45 : 0, X = out || F; if (out) q.box(o, t, n, -h, h, y1 - 0.02, y1 + 0.1, F, out, L.metal, mul(bg, 0.65), { back: true });
-  q.box(o, t, n, -h, h, y1, y1 + B, out && out - 0.05, X + 0.07, L.metal, bg, { back: !!out }); q.box(o, t, n, -h - 0.02, h + 0.02, y1 + B, y1 + B + 0.06, out && out - 0.05, X + 0.12, L.metal, k.edge ? hex(k.edge) : mul(bg, 0.65), { back: !!out }); f.signTop = y1 + B + 0.06; f.signHalf = h;
+  const kerb = C.clear(...on(0, 1.5)); let out = !f.cover && rise > 0.35 && !at.hole && kerb > -0.2 ? 1.45 : 0, X = out || F, bare = flat && !out; if (out) q.box(o, t, n, -h, h, y1 - 0.02, y1 + 0.1, F, out, L.metal, mul(bg, 0.65), { back: true });
+  if (flat && !out) { q.box(o, t, n, -h, h, y1, y1 + B, 0, F, L.plaster, wall, { bottom: false }); if (k.sign === 'paint') q.box(o, t, n, -h + 0.08, h - 0.08, y1 + 0.04, y1 + B - 0.05, F, F + 0.012, L.plaster, bg.map((v, i) => v * 0.78 + wall[i] * 0.22)); X = F - 0.055; } // painted straight on the wall, a little washed out
+  else if (light) { const a = q.c.length, pale = bg.map((v) => Math.min(255, v * 0.8 + 8)); q.box(o, t, n, -h + 0.04, h - 0.04, y1 + 0.02, y1 + B, out && out - 0.05, X + 0.14, L.metal, pale, { back: !!out }); C.glow(q, a); for (const y of [y1 - 0.01, y1 + B - 0.02]) q.box(o, t, n, -h, h, y, y + 0.045, out && out - 0.06, X + 0.16, L.metal, [176, 178, 178], { back: !!out }); X += 0.07; }
+  else { q.box(o, t, n, -h, h, y1, y1 + B, out && out - 0.05, X + 0.07, L.metal, bg, { back: !!out }); if (k.sign !== 'letters') q.box(o, t, n, -h - 0.02, h + 0.02, y1 + B, y1 + B + 0.06, out && out - 0.05, X + 0.12, L.metal, k.edge ? hex(k.edge) : mul(bg, 0.65), { back: !!out }); } f.signTop = y1 + B + 0.06; f.signHalf = h;
   if (f.cover && r2 > 0.45) { const c = f.cover, y = c.y + 0.18, d = c.depth; q.box(o, t, n, -h + 0.2, h - 0.2, y - 0.31, y + 0.31, d, d + 0.08, L.metal, bg, { back: true }); ink.put(boardText(tidy(f.name)), P(0, y, d + 0.095), n, 0.62, w2 - 0.7, col, face); } // again on the edge of the canopy, for the street
-  const word = k.word && !isArabic(f.name) && w2 > 3 ? k.word : '', side = word ? Math.min(1.25, w2 * 0.28) : 0; // the name as mapped, and the plain Arabic word for the trade beside it
-  ink.put(boardText(tidy(f.name)), P(-side / 2, ym, X + 0.085), n, 0.66, w2 - 0.3 - side, col, face); if (word) ink.put(word, P(h - side / 2 - 0.08, ym, X + 0.085), n, 0.6, side - 0.08, col);
-  if (r > 0.45 && !k.awning) { const a = near.c.length; near.box(o, t, n, -h + 0.1, h - 0.1, y1 - 0.05, y1 - 0.01, F + 0.01, F + 0.05, L.lamp, [255, 244, 220]); C.glow(near, a); }
+  const word = k.word && (f.key || !isArabic(f.name)) && w2 > 3 ? k.word : '', stack = word && B > 0.9, side = word && !stack ? Math.min(f.key ? w2 * 0.42 : 1.25, w2 * (f.key ? 0.42 : 0.28)) : 0, name = boardText(tidy(f.name)), tone = k.sign === 'faded' ? paint('#6a5f54') : col, big = k.sign === 'letters' ? 0.8 : 0.66; // the name as mapped, and the trade in another language beside or below it
+  if (name) { if (stack) { ink.put(name, P(0, y1 + 0.62, X + 0.085), n, 0.62, w2 - 0.3, tone, face); ink.put(word, P(0, y1 + 0.2, X + 0.085), n, 0.36, w2 - 0.5, tone); } else { ink.put(name, P(-side / 2, ym, X + 0.085), n, big, w2 - 0.3 - side, tone, bare ? FACES[2] : face); if (word) ink.put(word, P(h - side / 2 - 0.08, ym, X + 0.085), n, 0.56, side - 0.08, tone); } }
+  // a small sign across the pavement, for those who come along it
+  if (k.key && !out && !f.cover && !k.cross && r2 > 0.52 && front !== 'shut' && kerb > -0.6 && name) { const s = (r > 0.5 ? 1 : -1) * (h - 0.12), v = y1 + B - 0.27, c = on(s, F + 0.62), T = [n[0], n[1]], N = [-t[0], -t[1]], text = word || name; const a = q.c.length; q.box(c, T, N, -0.44, 0.44, v - 0.27, v + 0.27, -0.05, 0.05, L.metal, bg, { back: true }); if (light) C.glow(q, a); q.box(o, t, n, s - 0.02, s + 0.02, v + 0.2, v + 0.24, 0, F + 0.2, L.metal, [90, 92, 94]); for (const e of [1, -1]) ink.put(text, [c[0] + N[0] * e * 0.062, v, c[1] + N[1] * e * 0.062], [N[0] * e, N[1] * e], 0.4, 0.8, col, FACES[3]); }
+  if (r > 0.45 && !k.awning && front === 'glass') { const a = near.c.length; near.box(o, t, n, -h + 0.1, h - 0.1, y1 - 0.05, y1 - 0.01, F + 0.01, F + 0.05, L.lamp, [255, 244, 220]); C.glow(near, a); }
   if (k.cross) { // a green cross on an arm, to be seen from along the pavement
     const c = on(h - 0.25, X + 0.6), yc = y1 + (out || f.cover ? -0.45 : B + 0.1), a = near.c.length, green = [40, 178, 92]; near.box(c, n, [-t[0], -t[1]], -0.36, 0.36, yc - 0.13, yc + 0.13, -0.06, 0.06, L.metal, green, { back: true }); near.box(c, n, [-t[0], -t[1]], -0.13, 0.13, yc - 0.36, yc + 0.36, -0.065, 0.065, L.metal, green, { back: true }); C.glow(near, a); near.box(o, t, n, h - 0.27, h - 0.23, yc - 0.02, yc + 0.02, 0, X + 0.26, L.metal, [90, 92, 94]);
   }
   if (k.bank) { const s = glass === L.modDoorShop ? h - 0.75 : -h + 0.75; near.box(o, t, n, s - 0.42, s + 0.42, y0 + 0.55, y0 + 1.95, F, F + 0.12, L.metal, bg); const a = near.c.length; near.box(o, t, n, s - 0.2, s + 0.2, y0 + 1.3, y0 + 1.58, F + 0.12, F + 0.13, L.metal, [96, 150, 190]); C.glow(near, a); near.box(o, t, n, s - 0.2, s + 0.2, y0 + 1.02, y0 + 1.16, F + 0.12, F + 0.2, L.metal, [60, 62, 66]); ink.put('ATM', P(s, y0 + 1.78, F + 0.135), n, 0.26, 0.7, paint(dark(bg) ? '#ffffff' : '#222222')); }
-  if (k.awning && !out && !f.cover && kerb > -0.1) { const c = dark(bg) ? bg : [150, 60, 44], reach = 1.2, ya = y1 - 0.02, drop = 0.42, m = r2 * 7 % 1 < 0.45 ? Math.max(4, Math.round(w2 / 0.6)) : 1, white = [232, 226, 212];
+  if (k.awning && !out && !f.cover && kerb > -0.1) { const c = dark(bg) ? bg : [150, 60, 44], reach = 1.2, ya = y1 - 0.02, drop = 0.42, m = k.stripes || r2 * 7 % 1 < 0.3 ? Math.max(4, Math.round(w2 / 0.6)) : 1, white = [232, 226, 212];
     for (let i = 0; i < m; i++) { const a = -h + w2 * i / m, b = -h + w2 * (i + 1) / m, cc = i % 2 ? white : c, A = P(a, ya - drop, reach), D = P(b, ya - drop, reach), low2 = (v) => [v[0], v[1] - 0.2, v[2]]; near.flat(A, D, P(b, ya, F), P(a, ya, F), L.plaster, cc, 2); near.flat(low2(A), low2(D), D, A, L.plaster, cc, 2); near.flat(D, A, P(a, ya, F), P(b, ya, F), L.plaster, mul(cc, 0.65), 2); near.flat(low2(D), low2(A), A, D, L.plaster, mul(cc, 0.65), 2); }
     near.tri(P(-h, ya - drop, F), P(-h, ya - drop, reach), P(-h, ya, F), L.plaster, mul(c, 0.85)); near.tri(P(h, ya - drop, reach), P(h, ya - drop, F), P(h, ya, F), L.plaster, mul(c, 0.85)); }
-  if (k.seats) { const right = glass !== L.flatDoorShop, N = LITE ? 1 : k.seats; for (let i = 0; i < N; i++) { const s = (right ? 1 : -1) * (h - 0.95 - i * 1.9), c = on(s, 1.15); if (Math.abs(s) > h - 0.8 || (i && (right ? s < -h + 2 : s > h - 2)) || C.clear(...c) < 0.55 || C.solid(...c, 0.6)) continue; table(near, c, t, n, C.y(...c), r2); } }
+  if (k.goods?.length || k.seat) outside(C, f, k, { at: o, t, n, h, y1, F, r, w2, glass, front });
 }
-/** A small round-the-corner cafe table with two chairs. */
-function table(q, c, t, n, y, r) {
-  const wood = r < 0.5 ? [128, 88, 54] : [70, 74, 74], iron = [44, 44, 46], o = { back: true, bottom: false }; q.box(c, t, n, -0.32, 0.32, y + 0.7, y + 0.74, -0.32, 0.32, L.metal, wood, { back: true }); q.box(c, t, n, -0.03, 0.03, y, y + 0.7, -0.03, 0.03, L.metal, iron, o); q.box(c, t, n, -0.2, 0.2, y, y + 0.03, -0.2, 0.2, L.metal, iron, o);
-  for (const s of [-1, 1]) { const a = s * 0.66; q.box(c, t, n, a - 0.2, a + 0.2, y + 0.43, y + 0.47, -0.2, 0.2, L.metal, wood, { back: true }); q.box(c, t, n, Math.min(a + s * 0.18, a + s * 0.21), Math.max(a + s * 0.18, a + s * 0.21), y + 0.47, y + 0.88, -0.19, 0.19, L.metal, wood, o); for (const u of [-0.18, 0.15]) for (const v of [-0.18, 0.15]) q.box(c, t, n, a + u, a + u + 0.03, y, y + 0.43, v, v + 0.03, L.metal, iron, o); }
+/** A shop without a window: its picture lies in a frame, set back into the wall where the house has an opening for it. */
+function openFront(C, { o, t, n, P, h, y0, top, F, r, front, room, skin, deep }) {
+  const { q } = C, side = 0.14, a = -h + side, b = h - side, lid = y0 + top - 0.1, sill = front === 'hatch' ? y0 + 1.02 : y0, D = front === 'shut' ? F - 0.09 : deep ? -deep : 0.03, dim = [150, 146, 138];
+  q.box(o, t, n, -h, a, y0, y0 + top, 0, F, L.panel, skin, { bottom: false }); q.box(o, t, n, b, h, y0, y0 + top, 0, F, L.panel, skin, { bottom: false }); q.box(o, t, n, a, b, lid, y0 + top, 0, F, L.metal, [84, 86, 86]);
+  const roll = (from, to, d) => { const k = (to - from) / (lid - y0); q.quad(P(a, from, d), P(b, from, d), P(b, to, d), P(a, to, d), [n[0], 0, n[1]], [0.12, 0.02 + 0.6 * (1 - k), 0.88, 0.62], L.gate, b - a, to - from, [255, 255, 255]); };
+  if (front === 'shut') { roll(y0, lid, D); return; }
+  const from = q.c.length; if (room === 'empty') q.quad(P(a, sill, D), P(b, sill, D), P(b, lid, D), P(a, lid, D), [n[0], 0, n[1]], [0, 0, 1, 1], L.metal, 1, 1, [40, 38, 36]); /* a dark workshop */ else q.quad(P(a, sill, D), P(b, sill, D), P(b, lid, D), P(a, lid, D), [n[0], 0, n[1]], [0.02, front === 'hatch' ? 0.34 : 0.03, 0.98, 0.92], L['room_' + room], b - a, lid - sill, [255, 255, 255]); if (room !== 'empty') C.glow(q, from);
+  if (deep) { q.flat(P(a, sill, D), P(a, sill, 0.02), P(a, lid, 0.02), P(a, lid, D), L.plaster, dim); q.flat(P(b, sill, 0.02), P(b, sill, D), P(b, lid, D), P(b, lid, 0.02), L.plaster, dim); q.flat(P(a, sill, 0.02), P(b, sill, 0.02), P(b, sill, D), P(a, sill, D), L.panel, dim); q.flat(P(a, lid, D), P(b, lid, D), P(b, lid, 0.02), P(a, lid, 0.02), L.plaster, dim); }
+  if (front === 'hatch') { q.box(o, t, n, a, b, y0, sill, 0, F, L.panel, mul(skin, 0.9), { bottom: false }); q.box(o, t, n, a - 0.05, b + 0.05, sill, sill + 0.05, 0, F + 0.24, L.metal, [168, 170, 168]); }
+  if (front === 'half') { const y = lid - (lid - y0) * (0.18 + r * 0.4); roll(y, lid, F - 0.05); q.box(o, t, n, a, b, y - 0.05, y, 0.03, F - 0.03, L.metal, [92, 94, 94]); }
 }
+const PLACE = { dekkeneh: 0, coffee: 0.3, nargileh: 0, cafe: 0.15, food: 0.45 };
+/** Goods on both sides of the door and, now and then, people's chairs. A way of 1.2 m stays free along the kerb, and the door is never blocked. */
+function outside(C, f, k, { at, t, n, h, y1, F, r, w2, glass, front }) {
+  const spot = (s) => C.free(at[0] + t[0] * s + n[0] * 0.7, at[1] + t[1] * s + n[1] * 0.7) + 0.7, room = Math.min(spot(-h * 0.7), spot(0), spot(h * 0.7)) - 1.2 - F, K = kit(C, at, t, n, r), door = front === 'glass' ? (glass === L.flatDoorShop ? -h * 0.55 : h * 0.55) : 0, gap = front === 'hatch' ? 0.35 : 0.5, top = y1 - (k.awning ? 0.12 : 0);
+  if (C.solid(...[0, 1].map((i) => at[i] + n[i] * 0.8), 0.5)) return; const D = Math.min(1.05, room), sides = [[-h + 0.12, door - gap], [door + gap, h - 0.12]].filter(([a, b]) => b - a > 0.55).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+  // Who sits here? One group in about 60 m of shopping street, fewer elsewhere, and more often where the street is the living room.
+  if (k.seat && room > 0.72 && t2(C, f) && r * 13 % 1 > PLACE[k.seat]) { const a = sides[0]; let g = a && terrace(K, a[0], a[1], F + 0.02, room, k.seat); if (g) { sides.shift(); const p = K.P(door, 0, F); g.door = [p[0], p[2]]; } else { for (const e of r > 0.5 ? [1, -1] : [-1, 1]) { const s0 = e > 0 ? h + 0.1 : -h - 2.3, s1 = s0 + 2.2, mid = (s0 + s1) / 2, p = (s, d) => [at[0] + t[0] * s + n[0] * d, at[1] + t[1] * s + n[1] * d]; if (C.taken(p(mid, 0), n, 1.1, f) || !C.solid(...p(s0 + 0.1, -0.4), 0.05) || !C.solid(...p(s1 - 0.1, -0.4), 0.05) || Math.min(C.free(...p(s0, 0.7)), C.free(...p(s1, 0.7))) + 0.7 < 2.1) continue; g = terrace(K, s0, s1, 0.04, Math.min(room, 1.5), k.seat); if (g) break; } } if (g) { g.door ??= null; C.terraces.push(g); } }
+  if (!k.goods?.length) return; const list = LITE ? k.goods.slice(0, 2) : k.goods; let i = 0, used = 0;
+  for (const [a, b] of sides) for (let s = a; i < list.length && b - s > 0.55;) { const name = list[(i + (r > 0.5 && k.goods.length > 2 ? 1 : 0)) % list.length], thin = /hang|pole|posters|cloth|bulbs|rates|brooms|meat|spit|oven/.test(name); if (!thin && D < 0.42) { i++; continue; } const w = GOODS[name](K, s, Math.min(b, s + 2.4), Math.max(D, 0.12), F + 0.02, top); i++; if (/hang|cloth|bulbs/.test(name)) { if (used++ > 1) break; continue; } if (!w) continue; if (!/pole|posters|rates|brooms/.test(name)) for (let m = Math.ceil(w / 0.9), j = 0; j < m; j++) { const p = K.P(s + w * (j + 0.5) / m, 0, F + 0.3); C.goods.push([p[0], p[2], Math.max(0.35, w / m / 2)]); } s += w + 0.05; if (f.cover || f.key || i < 2) continue; break; }
+}
+/** Far enough from the last group? */
+function t2(C, f) { const { x, z } = f.at, kind = C.nearest(x, z, 18)?.r.kind || '', far = /primary|secondary|tertiary|pedestrian/.test(kind) ? 42 - C.old * 12 : 75 - C.old * 25; return !C.terraces.some((g) => Math.hypot(g.x - x, g.z - z) < far); }
 
 /** Neighbours on one wall must not run into each other. */
 function spread(list) {
@@ -99,14 +119,14 @@ export const layer = {
   name: 'shops', casts: false,
   *build(t, wide) {
     const C = context(t, wide), low = new Map(), named = t.fronts.filter((f) => !f.at.host.custom); spread(named); yield;
-    const walls = yield* streetWalls(C), list = [...named, ...(yield* unnamed(C, walls, named))]; yield* covered(C, walls, list);
-    for (const f of list) { const b = f.at.host; if (!low.has(b)) low.set(b, baseOf(b, wide)); shopFront(C, f, low.get(b)); yield; }
+    const walls = yield* streetWalls(C), list = [...named, ...(yield* unnamed(C, walls, named))]; yield* covered(C, walls, list); C.fronts = list;
+    for (const f of list) { const b = f.at.host; if (!low.has(b)) low.set(b, baseOf(b, wide)); shopFront(C, f, low.get(b)); yield; } t.terraces = C.terraces; t.goods = C.goods; /* for life.js: where people sit, and what stands on the pavement as [x, z, half width] */
     yield* fuelStations(C); yield* namePlates(C, list, low); yield* roadSigns(C);
     const g = new THREE.Group(), [solid] = facadeMaterials(), add = (m, far) => { m.receiveShadow = true; m.userData.far = far; g.add(m); };
     if (!C.q.empty) { add(C.q.mesh(solid), list.some((f) => f.at.hole) ? Infinity : FAR); yield; } if (!C.near.empty) { add(C.near.mesh(solid), NEAR); yield; }
     const words = yield* C.ink.finish(); if (words) { add(words.mesh, TEXT); t.shopInk = words; } if (!g.children.length) return null; for (const m of g.children) m.visible = false; clock = 0; return g;
   },
-  drop(t) { t.shopInk?.free(); t.shopInk = null; },
+  drop(t) { t.shopInk?.free(); t.shopInk = t.terraces = t.goods = null; },
   step(dt, wide, game) {
     if ((clock -= dt) > 0) return; clock = 0.25; const m = game.camera.position;
     for (const t of wide.tiles.values()) { const g = t.objects?.get('shops'); if (g) { const d = wide.away(t.key, m.x, m.z); for (const o of g.children) o.visible = d < o.userData.far; } }

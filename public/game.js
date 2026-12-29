@@ -12,6 +12,7 @@ import { MissionRun } from './mission.js';
 import { clamp, damp, wrap, gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, mid, field, join, cornerSpeed, startSpot, divided } from './play.js';
 import { Screens } from './screens.js';
 import { Crowd } from './crowd.js';
+import { makeMoped } from './traveller-models.js';
 import { Effects, makeBeacon, makeCard, makeRoadworks } from './effects.js';
 import { Iqos } from './iqos.js';
 import { poseGirl } from './girl.js';
@@ -22,6 +23,8 @@ const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const LEFT_HAND = new Set('gb ie au nz jp in pk bd lk np th my sg id hk mo za ke tz ug zm zw mz na bw mt cy jm bb tt bs gy bn fj pg mu'.split(' '));
 const YELPS = ['Hey!', 'Watch it!', 'Whoa!', 'My coffee!', 'Not again!'], TAKEN = ['My car!', 'I just washed it!', 'Bring it back!', 'Seriously?!'];
 
+/** Share of the traffic each kind of street gets. */
+const BUSY = { motorway: 1, trunk: 1, primary: 1, secondary: 0.85, tertiary: 0.6, unclassified: 0.3, residential: 0.25, living_street: 0.1 };
 export class Game {
   /** The city and its view, made before the game itself. */
   static async stage(canvas, world, rest) {
@@ -233,8 +236,9 @@ export class Game {
     let need = 5 + Math.abs(c.f) * 0.42, i = bi;
     if (i + 1 < pts.length && (pts[i + 1].x - pts[i].x) * (c.x - pts[i].x) + (pts[i + 1].z - pts[i].z) * (c.z - pts[i].z) > 0) i++;
     let ax = c.x, az = c.z;
-    for (;;) { const L = Math.hypot(pts[i].x - ax, pts[i].z - az); if (L >= need || i === pts.length - 1) { const k = Math.min(1, need / (L || 1)); ax += (pts[i].x - ax) * k; az += (pts[i].z - az) * k; break; } need -= L; ax = pts[i].x; az = pts[i].z; i++; }
-    if (pass && c.swerve && Math.hypot(pts.at(-1).x - c.x, pts.at(-1).z - c.z) > 16) { ax += Math.cos(c.h) * c.swerve; az -= Math.sin(c.h) * c.swerve; }
+    let tx = Math.sin(c.h), tz = Math.cos(c.h); // the way the road runs where we aim
+    for (;;) { const L = Math.hypot(pts[i].x - ax, pts[i].z - az); if (L > 0.5) { tx = (pts[i].x - ax) / L; tz = (pts[i].z - az) / L; } if (L >= need || i === pts.length - 1) { const k = Math.min(1, need / (L || 1)); ax += (pts[i].x - ax) * k; az += (pts[i].z - az) * k; break; } need -= L; ax = pts[i].x; az = pts[i].z; i++; }
+    if (pass && c.swerve && Math.hypot(pts.at(-1).x - c.x, pts.at(-1).z - c.z) > 16) { ax += tz * c.swerve; az -= tx * c.swerve; }
     const diff = wrap(Math.atan2(ax - c.x, az - c.z) - c.h);
     const line = [c, ...pts.slice(i)]; for (let k = i; k < pts.length && Math.hypot(pts[k].x - c.x, pts[k].z - c.z) < 2; k++) line.splice(1, 1); // skip points we are standing on
     const want = Math.min(top, cornerSpeed(line, top), Math.max(4.2, top * (1 - Math.abs(diff) * 0.95)));
@@ -243,19 +247,33 @@ export class Game {
     this.drive(c, { gas: clamp((want - c.f) * 0.5, -1, 1), steer: clamp(diff * 2, -1, 1), top, sure: true }, dt);
   }
 
-  /** Autodrive: pick the clearest strip of road ahead (keep lane, or pass) and return a safe speed for it. */
+  /** Autodrive: pick the clearest strip of road ahead (keep lane, or pass) and return a safe speed for it. Everything is measured along the route, so it also brakes for what stands round the bend. */
   clearAhead(c, top) {
-    const fx = Math.sin(c.h), fz = Math.cos(c.h), v = Math.abs(c.f), reach = 9 + v * 2.2, W = this.wallsAt(c.x, c.z, c.gy), seen = [];
-    for (const o of [...this.cars, ...this.peds]) { if (o === c) continue; const dx = o.x - c.x, dz = o.z - c.z, a = dx * fx + dz * fz; if (a < 0.5 || a > reach + 14) continue; const s = dx * fz - dz * fx; if (Math.abs(s) < 7) seen.push({ a: a - (o.m ? 4.7 : 2.6), s, w: o.m ? 2.05 : 1.35, v: (o.vx || 0) * fx + (o.vz || 0) * fz }); }
+    const v = Math.abs(c.f), reach = 22 + v * 2.6, W = this.wallsAt(c.x, c.z, c.gy), seen = [], route = [...(this.path || []), this.targetNode].filter(Boolean), line = []; let i0 = 0, bd = Infinity, len = 0;
+    for (let i = 1; i < route.length && i < 12; i++) { const a = route[i - 1], b = route[i], dx = b.x - a.x, dz = b.z - a.z, k = clamp(((c.x - a.x) * dx + (c.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(a.x + dx * k - c.x, a.z + dz * k - c.z); if (d < bd - 0.5) { bd = d; i0 = i; } }
+    if (!i0 || bd > 12) route.unshift({ x: c.x, z: c.z }); else route.splice(0, i0 - 1);
+    for (let i = 1; i < route.length && len < reach + 30; i++) { const a = route[i - 1], b = route[i], L = Math.hypot(b.x - a.x, b.z - a.z); if (L < 0.3) continue; line.push({ x: a.x, z: a.z, ux: (b.x - a.x) / L, uz: (b.z - a.z) / L, L, at: len }); len += L; }
+    if (!line.length) line.push({ x: c.x, z: c.z, ux: Math.sin(c.h), uz: Math.cos(c.h), L: 40, at: 0 });
+    const spot = (x, z) => { let best = null; for (let i = 0; i < line.length; i++) { const q = line[i], ex = x - q.x, ez = z - q.z, a = ex * q.ux + ez * q.uz, k = clamp(a, i ? 0 : -20, i === line.length - 1 ? a : q.L), d = Math.hypot(ex - q.ux * k, ez - q.uz * k); if (!best || d < best.d) best = { d, a: q.at + k, s: ex * q.uz - ez * q.ux, q }; } return best; }; // metres along the route, metres to its left
+    const me = spot(c.x, c.z), side = clamp(me.s, -6, 6), shift = 5 + v * 0.75, P = (a, s) => { let q = line[0]; for (const l of line) if (l.at <= a) q = l; const k = a - q.at; return [q.x + q.ux * k + q.uz * s, q.z + q.uz * k - q.ux * s]; };
+    for (const o of [...this.cars, ...this.peds]) {
+      if (o === c || Math.abs(o.x - c.x) > reach + 14 || Math.abs(o.z - c.z) > reach + 14 || (o.gy !== undefined && Math.abs(o.gy - c.gy) > 3)) continue; const vx = o.vx || 0, vz = o.vz || 0, now = spot(o.x, o.z), put = (q, late) => {
+        const a = q.a - me.a; if (a < -7 || a > reach + 12 || q.d > 9 + (late ? 0 : 3)) return; const cos = o.m ? Math.abs(Math.sin(o.h) * q.q.ux + Math.cos(o.h) * q.q.uz) : 1, sin = Math.sqrt(1 - cos * cos), half = o.m ? (o.m.slim ? 0.45 + 0.6 * sin : 0.95 * cos + 2.3 * sin) : 0.2, long = o.m ? (o.m.slim ? 1 : 2.3 * cos + 0.95 * sin) : 0.35;
+        seen.push({ a: a - long - 2.35, s: q.s, w: half + 1.15, v: vx * q.q.ux + vz * q.q.uz, beside: a < long + 1.5 }); };
+      put(now); const across = Math.abs(vx * now.q.uz - vz * now.q.ux); if (o.m && across > 1.5 && now.a > me.a) for (const t of [0.6, 1.3]) put(spot(o.x + vx * t, o.z + vz * t), true); // about to cross
+    }
     let best = null; const now = c.swerve || 0;
     for (const off of [1.5, 0, -1.5, 3, -3, 4.4, -4.4]) { // + is the car's left
-      let room = 60, pace = top; for (const o of seen) if (Math.abs(o.s - off) < o.w) { const g = Math.max(0, o.a), p = Math.sqrt(Math.max(0, o.v) ** 2 + 13 * Math.max(0, g + Math.min(0, o.v) * 1.2)); if (p < pace) { pace = p; room = g; } }
-      const k = W.cast(c.x, c.z, c.x + fx * 9 + fz * off * 1.35, c.z + fz * 9 - fx * off * 1.35); if (off && k < 1) continue; const kerb = off && !this.road(c.x + fx * 9 + fz * off * 1.35, c.z + fz * 9 - fx * off * 1.35) ? 7 : 0; // the gap behind a row of parked cars is a trap
-      const side = [1.05, -1.05].some((q) => W.cast(c.x + fz * q, c.z - fx * q, c.x + fx * 9 + fz * (off * 1.35 + q), c.z + fz * 9 - fx * (off * 1.35 + q)) < 1) ? 5 : 0; // the whole car has to fit, not only its middle
-      const score = pace - kerb - side + room * 0.02 - Math.abs(off + this.lane * 1.2) * 0.35 - Math.abs(off - now) * 0.3; if (!best || score > best.score) best = { off, pace, score };
+      let room = 60, pace = top, shut = false; for (const o of seen) {
+        if (o.beside) { if (Math.abs(o.s - off) < o.w && Math.abs(o.s - side) > 1.1 && Math.abs(off - side) > 0.6 && (o.s - side) * (off - side) > 0) shut = true; if (o.a < -3 || Math.abs(o.s - side) > o.w) continue; }
+        const at = side + (off - side) * clamp((o.a + 2) / shift, 0, 1); if (Math.abs(o.s - at) > o.w && !(Math.abs(o.s - side) < o.w && o.a < shift * 0.4)) continue;
+        const g = o.a - 1 - v * 0.12, p = o.v < -0.5 ? Math.sqrt(12 * Math.max(0, g + o.v * 1.6)) : g > 0 ? Math.sqrt(o.v ** 2 + 11 * g) : Math.max(0, o.v - 1.5 + g * 0.6); if (p < pace) { pace = p; room = Math.max(0, g); } }
+      if (shut) continue; const [tx, tz] = P(me.a + 9, off * 1.1), L = Math.hypot(tx - c.x, tz - c.z) || 1, nx = (tz - c.z) / L, nz = -(tx - c.x) / L; if (off && W.cast(c.x, c.z, tx, tz) < 1) continue; const kerb = off && !this.road(tx, tz) ? 7 : 0; // the gap behind a row of parked cars is a trap
+      const tight = [1.05, -1.05].some((q) => W.cast(c.x + nx * q, c.z + nz * q, tx + nx * q, tz + nz * q) < 1) ? 5 : 0; // the whole car has to fit, not only its middle
+      const score = pace - kerb - tight + room * 0.02 - Math.abs(off + this.lane * 1.2) * 0.35 - Math.abs(off - now) * 0.3; if (!best || score > best.score) best = { off, pace, score };
     }
-    c.swerve = damp(now, best.off, 2.6, 1 / 60); c.held = best.pace < 2 ? (c.held || 0) + 1 / 60 : Math.max(0, (c.held || 0) - 1 / 30); if (best.pace < 2 && c.held < 2.5) c.stuck = 0; if (c.held > 1 && this.t > (c.honk || 0)) { c.honk = this.t + 2.5; this.press('KeyH'); }
-    return c.held > 2.5 ? 6 : Math.min(top, best.pace);
+    best ||= { off: now, pace: 3 }; c.swerve = damp(now, best.off, 2.6, 1 / 60); c.held = best.pace < 2 ? (c.held || 0) + 1 / 60 : Math.max(0, (c.held || 0) - 1 / 30); if (best.pace < 2 && c.held < 6) { c.stuck = 0; c.still0 = 0; } if (c.held > 1.5 && this.t > (c.honk || 0)) { c.honk = this.t + 2.5; this.press('KeyH'); }
+    return c.held > 6 ? 5 : Math.min(top, best.pace);
   }
 
   /** Lift a wedged car back onto the nearest free stretch of road, facing where it wants to go. */
@@ -273,39 +291,89 @@ export class Game {
   wedged(c, dt) { if (!c.mark || Math.hypot(c.x - c.mark.x, c.z - c.mark.z) > 5) { c.mark = { x: c.x, z: c.z }; c.still0 = 0; } return c.still0 = (c.still0 || 0) + dt; }
 
   // ---------- traffic ----------
-  hop(adj) { return adj.filter((a) => a.fwd || !a.e.road.oneway); }
+  /** Ways on from a point. The streets that traffic likes come first. */
+  hop(adj) { const l = adj.filter((a) => a.fwd || !a.e.road.oneway); return this.world.wide && l.length > 1 ? l.sort((a, b) => this.quiet(a.e.road) - this.quiet(b.e.road)) : l; }
   /** Streets that traffic leaves alone: service roads, and lanes between houses where two cars cannot pass. */
-  quiet(r) { return r.kind === 'service' || (!!this.world.wide && r.width < 4.4 && !r.oneway); }
+  quiet(r) { return r.kind === 'service' || (!!this.world.wide && r.width < (r.oneway ? 3.4 : 5)); }
+  /** Share of the traffic a kind of street gets, 0 to 1. */
+  busy(r) { return BUSY[r.kind.replace('_link', '')] ?? 0.2; }
+  /** Nothing within r metres of a spot at height y? */
+  clear(x, z, y, r) { this.deck ??= this.world.wide?.layers.find((l) => l.name === 'decks') || null; return !this.wallsAt(x, z, y).resolve(x, z, r).hit && !this.deck?.tight(x, z, y, r); }
+  /** How far right of the middle a vehicle drives on a street, or null where it would scrape along a wall. Worked out once for each street, direction and lane. */
+  fit(e, from, slot = 0, slim = false) {
+    const r = e.road, base = r.oneway ? (this.world.wide ? slot * Math.max(0, r.width / 2 - 1.8) : 0) : clamp(r.width / 4, 1.05, 2.6) * this.lane, wide = this.world.wide; if (!wide) return base;
+    const key = (from === e.a ? 0 : 3) + slot + 1 + (slim ? 6 : 0), known = e.fits ||= []; if (known[key] !== undefined) return known[key];
+    const a = this.g.nodes[from], b = this.g.nodes[from === e.a ? e.b : e.a], L = e.len || 1, dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, n = Math.ceil(L / 2.5); if (!wide.ready((a.x + b.x) / 2, (a.z + b.z) / 2, 14)) return base; // the houses are not there yet
+    const free = (off) => { for (let k = 0; k <= n; k++) { const x = a.x + dx * L * k / n - dz * off, z = a.z + dz * L * k / n + dx * off; if (!this.clear(x, z, wide.on(r, x, z) ?? wide.y(x, z), slim ? 0.7 : 1.1)) return false; } return true; };
+    const out = (r.oneway ? [base, base * 0.5, 0, 0.5, -0.5, 1, -1, 1.6, -1.6] : [1, 0.8, 0.6, 0.45].map((k) => base * k).filter((o) => slim || Math.abs(o) >= 1)).find(free); return known[key] = out ?? null;
+  }
+  addMoped(x, z, h) {
+    const m = makeMoped(), lean = m.animate, none = { dispose() {} }; m.tail = none; m.wheels = none; m.animate = (dt, c) => lean(dt, c.mode === 'traffic' ? { f: c.f, steer: c.steer, mode: 'player' } : c); this.scene.add(m.root);
+    const c = { m, color: 0, x, z, h, vx: 0, vz: 0, f: 0, lat: 0, steer: 0, acc: 0, brake: false, door: 0, mode: 'traffic', stuck: 0, top: 15 }, p = c.driver = makePerson({}); p.root.scale.setScalar(0.9); p.root.position.set(0, -0.38, 0); p.root.rotation.set(0, 0, 0); m.seat.add(p.root); for (let i = 0; i < 20; i++) animatePerson(p, 0.05, { mode: m.pose }); this.cars.push(c); this.placeCar(c); return c;
+  }
   spawnTraffic(car, close = false) {
-    for (let k = 0; k < 60; k++) {
-      const e = pick(this.g.local || this.g.edges); if (!e || this.quiet(e.road) || e.len < 6) continue;
+    const wide = this.world.wide; for (let k = 0; k < (wide ? 110 : 60); k++) {
+      const e = pick(this.g.local || this.g.edges); if (!e || this.quiet(e.road) || e.len < 6 || (wide && k < 90 && Math.random() > this.busy(e.road))) continue;
       const a = this.g.nodes[e.a], b = this.g.nodes[e.b], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, p = this.me || this.cars[0], d = Math.hypot(x - p.x, z - p.z);
       if (d < (close && this.yaw !== undefined && this.onScreen({ x, z }) ? 130 : 50) || (close && k < 50 && d > 160) || this.cars.some((c) => c !== car && Math.hypot(c.x - x, c.z - z) < 14)) continue;
-      const h = Math.atan2(b.x - a.x, b.z - a.z), c = car || this.addCar(x, z, h, pick(CAR_COLORS), 'traffic'); this.locks.free(c);
-      Object.assign(c, { mode: 'traffic', from: e.a, to: e.b, edge: e, s: e.len / 2, h, f: 0, vx: 0, vz: 0, wait: 0, still: 0, off: undefined, cruise: 6.5 + Math.random() * 4.5, next: undefined });
+      const h = Math.atan2(b.x - a.x, b.z - a.z), slot = pick([-1, 0, 1]), slim = car ? !!car.m.slim : !!wide && this.cars.length % 5 === 4; if (this.fit(e, e.a, slot, slim) === null) continue; const c = car || (slim ? this.addMoped(x, z, h) : this.addCar(x, z, h, pick(CAR_COLORS), 'traffic')); this.locks.free(c); this.hazard(c, false);
+      Object.assign(c, { mode: 'traffic', from: e.a, to: e.b, edge: e, s: e.len / 2, h, f: 0, vx: 0, vz: 0, wait: 0, still: 0, off: undefined, cruise: 6.5 + Math.random() * 4.5, next: undefined, slot, side: 0, goal: 0, halt: null, errand: this.t + (c.m.type === 'taxi' ? 5 + Math.random() * 25 : 30 + Math.random() * 240) });
       c.next = this.nextEdge(c); const q = this.lanePoint(c, c.s); c.x = q.x; c.z = q.z; if (this.world.wide) c.gy = this.world.wide.on(e.road, c.x, c.z) ?? this.world.wide.y(c.x, c.z); return c;
     }
   }
   nextEdge(c) {
-    const outs = this.hop(this.g.nodes[c.to].adj); let n = outs.filter((a) => a.to !== c.from && !this.quiet(a.e.road));
-    if (!n.length) n = outs.filter((a) => a.to !== c.from); return n.length ? pick(n) : outs[0] || null;
+    const outs = this.hop(this.g.nodes[c.to].adj), on = outs.filter((a) => a.to !== c.from), fits = on.filter((a) => this.fit(a.e, c.to, c.slot, c.m.slim) !== null), n = fits.filter((a) => !this.quiet(a.e.road));
+    if (n.length > 1 && this.world.wide) { let sum = 0; for (const a of n) sum += this.busy(a.e.road) + 0.1; let k = Math.random() * sum; for (const a of n) if ((k -= this.busy(a.e.road) + 0.1) <= 0) return a; }
+    return n.length ? pick(n) : fits.length ? pick(fits) : outs.find((a) => a.to === c.from) || outs[0] || null;
   }
-  /** Where this car will be `s` metres along its edge, running on into the next one. */
-  lanePoint(c, s) {
+  /** Where this car will be `s` metres along its edge, running on into the next one, `side` metres right of its lane. */
+  lanePoint(c, s, side = c.side || 0) {
     let from = c.from, to = c.to, e = c.edge; if (s > e.len && c.next) { s -= e.len; from = c.to; to = c.next.to; e = c.next.e; }
-    const a = this.g.nodes[from], b = this.g.nodes[to], L = e.len || 1, dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, off = (e.road.oneway ? 0 : clamp(e.road.width / 4, 1.05, 2.6)) * this.lane; s = Math.min(s, L);
+    const a = this.g.nodes[from], b = this.g.nodes[to], L = e.len || 1, dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, off = (this.fit(e, from, c.slot, c.m.slim) ?? 0) + side * this.lane; s = Math.min(s, L);
     return { x: a.x + dx * s - dz * off, z: a.z + dz * s + dx * off, h: Math.atan2(dx, dz) };
   }
+  /** Warning lights on both sides, for whoever has stopped in the road. */
+  hazard(c, on) { if (!!c.blinks === on) return; c.blinks = on; c.m.tail?.emissive?.setHex(on ? 0xffa030 : 0xffffff); }
+  /** A short tap on the horn. Not everyone at once. */
+  toot(c) { if (this.t < (this.tooted || 0) || !this.near(c, 60) || !this.audio.ctx) return false; this.tooted = this.t + 0.5 + Math.random() * 0.8; const A = this.audio, f = c.m.slim ? 520 : 320 + (c.cruise * 97) % 130; for (let i = Math.random() < 0.4 ? 2 : 1; i--;) A.beep(A.panner(c.x, c.z), f, i * 0.17, 0.1, 0.13); return true; }
+  /** Can this car move over to `goal` metres right of its lane and stay there for the next `far` metres? */
+  gapAt(c, goal, far) {
+    const r = c.edge.road, lane = this.fit(c.edge, c.from, c.slot, c.m.slim) ?? 0, off = (lane * this.lane + goal), half = r.width / 2 - (c.m.slim ? 0.5 : 0.95), slim = c.m.slim, y = c.gy ?? 0; if (Math.abs(off) > half) return false; const wrong = !r.oneway && off < (slim ? 0.3 : 0.9);
+    const near = this.cars.filter((o) => o !== c && Math.abs(o.x - c.x) < 46 && Math.abs(o.z - c.z) < 46), fx = Math.sin(c.h), fz = Math.cos(c.h);
+    if (wrong) for (const o of near) { const ex = o.x - c.x, ez = o.z - c.z, a = ex * fx + ez * fz; if (a > 0 && a < 22 + far && Math.abs(ex * fz - ez * fx) < r.width && Math.cos(o.h - c.h) < -0.3 && (o.f || 0) > 0.4) return false; } // somebody is coming
+    for (let d = 1.3; d < far; d += 1.3) { const p = this.lanePoint(c, c.s + d, c.side + (goal - c.side) * Math.min(1, d / 5)); if (!this.clear(p.x, p.z, y, slim ? 0.45 : 0.95)) return false; for (const o of near) for (const k of o.m.slim ? [0] : [-1.4, 0, 1.4]) if (Math.hypot(o.x + Math.sin(o.h) * k - p.x, o.z + Math.cos(o.h) * k - p.z) < (slim || o.m.slim ? 1.5 : 1.75)) return false; for (const q of this.peds) if (Math.abs(q.x - p.x) < 1.2 && Math.abs(q.z - p.z) < 1.2) return false; }
+    return true;
+  }
+  /** What makes it Beirut: service taxis stop wherever somebody might get in, others leave the car in the road with the lights blinking, everyone behind squeezes past, mopeds do so all the time. */
+  manners(c, who, gap, dt) {
+    const r = c.edge.road, J = this.junction.id, slim = c.m.slim, clearOf = (J[c.to] < 0 || c.edge.len - c.s > 13) && (J[c.from] < 0 || c.s > 7);
+    if (c.halt) {
+      if (!c.halt.until && (Math.abs(c.goal - c.side) < 0.12 || this.t > c.halt.from + 5) && c.f < 0.3) c.halt.until = this.t + c.halt.stay;
+      if (c.halt.until && this.t > c.halt.until && (this.t > c.halt.until + 5 || this.gapAt(c, 0, 12))) { c.halt = null; c.goal = 0; c.errand = this.t + (c.m.type === 'taxi' ? 14 + Math.random() * 40 : 120 + Math.random() * 200); } this.hazard(c, !!c.halt); return;
+    }
+    if (this.t < (c.think || 0)) return; c.think = this.t + 0.22 + Math.random() * 0.1;
+    if (!slim && this.t > c.errand && clearOf && c.f > 1 && !who) {
+      c.errand = this.t + 3; const taxi = c.m.type === 'taxi', lane = (this.fit(c.edge, c.from, c.slot) ?? 0) * this.lane, most = r.width / 2 - 1 - lane; if (r.width < 6.5 || /motorway|trunk/.test(r.kind) || this.world.wide.on(r, c.x, c.z) !== undefined || this.cars.filter((o) => o.halt).length > 3) return;
+      const to = [most, most * 0.7, most * 0.4].find((q) => q > 0.25 && this.gapAt(c, q, 11)); if (to !== undefined) { c.goal = to; c.halt = { from: this.t, until: 0, stay: taxi ? 3 + Math.random() * 5 : 18 + Math.random() * 25 }; } return;
+    }
+    const block = who?.m && who.mode !== 'player' ? who : null, slow = block && (block.halt || (block.f || 0) < 0.4 && block.mode !== 'traffic' || (slim ? (block.f || 0) < c.cruise * 0.75 : block.m.slim && (block.f || 0) < 3)), stuck = who && c.still > 2.5 && who === this.car && Math.abs(this.car.f) < 0.5;
+    if ((slow || stuck) && (clearOf || slim)) {
+      const p = this.lanePoint(c, c.s + gap + 1.5, 0), at = ((who.x - p.x) * -Math.cos(p.h) + (who.z - p.z) * Math.sin(p.h)) * this.lane, need = slim || who.m?.slim ? 1.7 : 2.05; for (const q of slim ? [at - need, at + need] : [at - need]) if (Math.abs(q) < 4.6 && this.gapAt(c, q, Math.min(24, gap + 9))) { c.goal = q; c.past = this.t + 1; return; }
+    }
+    if (c.goal && !who && this.t > (c.past || 0) && this.gapAt(c, 0, 12)) c.goal = 0;
+    if (slim && !who && Math.abs(c.goal) < 0.75) c.goal = Math.sin(this.t * 0.9 + c.cruise * 7) * 0.4 + (r.oneway ? 0 : 0.3);
+    if (c.m.type === 'taxi' && c.f > 2 && this.t > (c.honk || 0) && this.near(c, 40)) { const p = this.peds.find((q) => Math.abs(q.x - c.x) < 8 && Math.abs(q.z - c.z) < 8); if (p && this.toot(c)) c.honk = this.t + 6 + Math.random() * 12; } // "service?"
+  }
   stepTraffic(c, dt) {
-    if (!c.next && !(c.next = this.nextEdge(c))) return this.spawnTraffic(c, true);
-    const far = Math.hypot(c.x - this.me.x, c.z - this.me.z); if (far > 175 && !this.onScreen(c)) return this.spawnTraffic(c, true); // keep the streets around the player busy
+    if (!c.next && !(c.next = this.nextEdge(c))) return this.spawnTraffic(c, true); const wide = this.world.wide, slim = c.m.slim; c.side ??= 0; c.goal ??= 0; c.slot ??= 0; c.errand ??= Infinity;
+    const far = Math.hypot(c.x - this.me.x, c.z - this.me.z); if ((far > 175 || (wide && far > 25 && this.fit(c.edge, c.from, c.slot, slim) === null)) && !this.onScreen(c)) return this.spawnTraffic(c, true); // keep the streets around the player busy
     // Look along the lane, not just straight ahead, so cars also stop for things round the bend.
-    let gap = 30, who = null; const reach = 7 + c.f * 1.6, pts = []; for (let d = 2.6; d < reach; d += 1.3) pts.push([d, this.lanePoint(c, c.s + d)]);
+    let gap = 30, who = null; const reach = 7 + c.f * 1.6, pts = []; for (let d = 2.6; d < reach; d += 1.3) pts.push([d, this.lanePoint(c, c.s + d, c.side + (c.goal - c.side) * Math.min(1, d / 5))]);
     const see = (o, r, spots) => { for (const [d, p] of pts) { if (d >= gap) return; for (const k of spots) if (Math.hypot(o.x + Math.sin(o.h) * k - p.x, o.z + Math.cos(o.h) * k - p.z) < r) { gap = d; who = o; return; } } };
     for (const o of this.cars) if (o !== c && Math.abs(o.x - c.x) < 26 && Math.abs(o.z - c.z) < 26) {
       const back = (o.x - c.x) * Math.sin(c.h) + (o.z - c.z) * Math.cos(c.h) < 0; if (back) continue;
       const mutual = o.mode === 'traffic' && o.blocker === c && o.still > c.still; // two cars waiting on each other: one may squeeze past, but never through
-      see(o, mutual ? 1.6 : o.mode === 'traffic' && Math.cos(o.h - c.h) < -0.7 ? 1.45 : 1.9, [-1.5, 0, 1.5]);
+      const thin = (slim ? 0.5 : 0) + (o.m.slim ? 0.45 : 0); see(o, (mutual ? 1.6 : o.mode === 'traffic' && (Math.cos(o.h - c.h) < -0.7 || o.halt || (c.goal && Math.cos(o.h - c.h) > 0.7)) ? 1.45 : 1.9) - Math.min(thin, 0.65), o.m.slim ? [-0.6, 0.6] : [-1.5, 0, 1.5]);
     }
     if (this.me.state === 'foot') see(this.me, 1.8, [0]);
     for (const p of this.peds) if (Math.abs(p.x - c.x) < 22 && Math.abs(p.z - c.z) < 22) see(p, p.waits ? 0.9 : 1.6, [0]);
@@ -316,12 +384,14 @@ export class Game {
       if (hot || !this.locks.take(j, c, this.t)) line = Math.max(0, left - 6);
     }
     if (this.junction.id[c.from] !== j || j < 0) { if (this.junction.id[c.from] < 0 || c.s > 7) this.locks.free(c, left < 16 ? j : -1); }
+    if (wide) this.manners(c, who, gap, dt);
     c.blocker = who; c.hurry = Math.max(0, (c.hurry || 0) - dt);
-    const room = Math.min(gap - 4.3, line), bend = 1 - Math.min(0.62, Math.abs(wrap(this.lanePoint(c, c.s + 5 + c.f * 0.6).h - c.h)) * 0.75), target = room < 0.4 ? 0 : Math.min(c.cruise * bend * (c.hurry ? 1.25 : 1), Math.sqrt(2 * 4.5 * room)), f0 = c.f;
-    c.f = Math.max(0, c.f + clamp(target - c.f, -11 * dt, 3.2 * dt)); c.acc = (c.f - f0) / dt; c.brake = target < f0 - 0.3 || c.f < 0.2; c.s += c.f * dt;
+    const room = Math.min(gap - 4.3, line), bend = 1 - Math.min(0.62, Math.abs(wrap(this.lanePoint(c, c.s + 5 + c.f * 0.6).h - c.h)) * 0.75), pace = wide ? 0.72 + 0.62 * this.busy(c.edge.road) : 1, stop = c.halt && (c.halt.until || Math.abs(c.goal - c.side) < 0.12) ? 0 : c.halt ? 2.6 : Infinity, target = room < 0.4 ? 0 : Math.min(stop, c.cruise * pace * bend * (c.hurry ? 1.25 : 1), Math.sqrt(2 * 4.5 * room)), f0 = c.f; c.side += clamp(c.goal - c.side, -1, 1) * Math.min(1, (0.1 + c.f * 0.4) * dt * 1.6);
+    c.f = Math.max(0, c.f + clamp(target - c.f, -11 * dt, 3.2 * dt)); c.acc = (c.f - f0) / dt; c.brake = target < f0 - 0.3 || c.f < 0.2; c.s += c.f * dt; if (c.blinks) c.brake = this.t * 1.4 % 1 < 0.5;
     c.still = c.f < 0.3 ? c.still + dt : 0;
     if (c.still > 3.5 && who && (who === this.car || who === this.me) && far < 22 && this.t > (c.honk || 0)) { c.honk = this.t + 4 + Math.random() * 5; this.audio.horn(c.x, c.z); }
-    if (c.still > 8 && (far > 55 || !this.onScreen(c))) return this.spawnTraffic(c, true);
+    if (wide && c.still > 1.4 && who && !c.halt && this.t > (c.honk || 0)) { c.honk = this.t + 0.8; if (Math.random() < 0.35 && this.toot(c)) c.honk = this.t + 3 + Math.random() * 6; }
+    if (c.still > (c.halt ? 60 : 8) && (far > 55 || !this.onScreen(c))) return this.spawnTraffic(c, true);
     if (c.s >= c.edge.len) { const q = c.next; c.s -= c.edge.len; c.from = c.to; c.to = q.to; c.edge = q.e; c.next = this.nextEdge(c); }
     const q = this.lanePoint(c, c.s + Math.min(2.2, c.f * 0.5)), here = this.lanePoint(c, c.s), px = c.x, pz = c.z, k = 1 - Math.exp(-Math.min(6, c.f * 1.1) * dt);
     c.x += (here.x - c.x) * k; c.z += (here.z - c.z) * k;

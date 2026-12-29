@@ -4,37 +4,59 @@ import { inRing } from '../world.js';
 const CELL = 24, REACH = 6, key = (i, j) => (i + 2000) * 4001 + j + 2000, at = (v) => Math.floor(v / CELL);
 const BIG = /^(trunk|primary|secondary|tertiary)$/;
 
+/** Which things lie in which cell, in two flat lists: the things of cell k are list[from[k]] up to list[from[k + 1]]. A Map of small arrays would take ten times the memory. */
+class Bins {
+  /** `each(put)` names every thing's box in the same order each time it is called: once to count, once to fill in. */
+  constructor(i0, j0, ni, nj, each) {
+    this.i0 = i0; this.j0 = j0; this.ni = ni; this.nj = nj; const from = this.from = new Uint32Array(ni * nj + 1);
+    const walk = (f) => each((x0, z0, x1, z1, v) => { for (let i = Math.max(0, at(x0) - i0), a = Math.min(ni - 1, at(x1) - i0); i <= a; i++) for (let j = Math.max(0, at(z0) - j0), b = Math.min(nj - 1, at(z1) - j0); j <= b; j++) f(i * nj + j, v); });
+    walk((k) => { from[k + 1]++; }); for (let k = 1; k < from.length; k++) from[k] += from[k - 1]; const next = from.slice(), list = this.list = new Uint32Array(from[ni * nj]); walk((k, v) => { list[next[k]++] = v; });
+  }
+  /** Number of the cell a spot is in, or -1 outside the map. */
+  cell(x, z) { const i = at(x) - this.i0, j = at(z) - this.j0; return i < 0 || j < 0 || i >= this.ni || j >= this.nj ? -1 : i * this.nj + j; }
+}
+
 export class Town {
   constructor(wide) {
-    const city = wide.city; this.wide = wide; this.segs = []; this.cells = new Map(); this.paths = new Map(); this.mains = new Set(); const nodes = new Map();
-    for (const r of city.roads) {
-      if (r.tunnel) continue; const seg = (map, pad) => { for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], n = this.segs.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1], hw: r.width / 2, r }) - 1; this.file(map, Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad, n); } };
-      if (!r.drivable) { seg(this.paths, r.width / 2 + 1.5); continue; } seg(this.cells, r.width / 2 + REACH);
-      r.pts.forEach((p, i) => { const id = r.ids[i], q = nodes.get(id) || { x: p[0], z: p[1], arms: 0, hw: 0 }; q.arms += i > 0 && i < r.pts.length - 1 ? 2 : 1; q.hw = Math.max(q.hw, r.width / 2); nodes.set(id, q); });
-      if (BIG.test(r.kind)) for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 12) || 1; for (let k = 0; k <= n; k++) this.mains.add(key(Math.floor((a[0] + (b[0] - a[0]) * k / n) / 12), Math.floor((a[1] + (b[1] - a[1]) * k / n) / 12))); }
-    }
-    this.joints = new Map(); for (const q of nodes.values()) if (q.arms > 2) this.file(this.joints, q.x - 22, q.z - 22, q.x + 22, q.z + 22, q);
-    const a = city.far, n = a[0]; let o = 1 + n * 3; this.far = a; this.homes = new Map(); // every building of the city, in half metres
-    for (let k = 0; k < n; k++) for (let q = 0; q < a[3 + k * 3]; q++) { const y0 = a[o + 1], e = a[o + 3], from = o; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; o += 4; for (let v = 0; v < e; v++, o += 2) { x0 = Math.min(x0, a[o]); x1 = Math.max(x1, a[o]); z0 = Math.min(z0, a[o + 1]); z1 = Math.max(z1, a[o + 1]); } if (y0 < 6) this.file(this.homes, x0 / 2 - 5, z0 / 2 - 5, x1 / 2 + 5, z1 / 2 + 5, from); }
+    const city = wide.city, roads = city.roads; this.wide = wide; this.roads = roads; this.mains = new Set(); let n = 0, m = 0; for (const r of roads) if (!r.tunnel) { n += r.pts.length - 1; m += r.pts.length; }
+    // Every piece of road: its two ends in tenths of a metre, as in the file, so nothing is lost, and the number of its road.
+    const E = this.ends = new Int32Array(n * 4), R = this.of = new Uint16Array(n), ids = new Map(), arms = new Uint8Array(m), jx = new Float64Array(m), jz = new Float64Array(m), jw = new Float32Array(m); let s = 0, x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    if (roads.length > 65535) throw new Error('props: too many roads for 16 bits');
+    roads.forEach((r, k) => {
+      if (r.tunnel) return; const P = r.pts, last = P.length - 1; for (let i = 1; i <= last; i++, s++) { const a = P[i - 1], b = P[i]; E[s * 4] = Math.round(a[0] * 10); E[s * 4 + 1] = Math.round(a[1] * 10); E[s * 4 + 2] = Math.round(b[0] * 10); E[s * 4 + 3] = Math.round(b[1] * 10); R[s] = k; }
+      for (const p of P) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+      if (!r.drivable) return; for (let i = 0; i <= last; i++) { let q = ids.get(r.ids[i]); if (q === undefined) { ids.set(r.ids[i], q = ids.size); jx[q] = P[i][0]; jz[q] = P[i][1]; } arms[q] += i > 0 && i < last ? 2 : 1; jw[q] = Math.max(jw[q], r.width / 2); }
+      if (BIG.test(r.kind)) for (let i = 1; i <= last; i++) { const a = P[i - 1], b = P[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 12) || 1; for (let k = 0; k <= n; k++) this.mains.add(key(Math.floor((a[0] + (b[0] - a[0]) * k / n) / 12), Math.floor((a[1] + (b[1] - a[1]) * k / n) / 12))); }
+    });
+    const mouths = []; for (let q = 0; q < ids.size; q++) if (arms[q] > 2) mouths.push(jx[q], jz[q], jw[q]); this.mouths = new Float64Array(mouths); // x, z and half the widest road of every junction
+    const i0 = at(x0) - 2, j0 = at(z0) - 2, box = [i0, j0, at(x1) - i0 + 3, at(z1) - j0 + 3], pieces = (drivable, more) => (put) => { for (let q = 0; q < n; q++) { const r = roads[R[q]]; if (r.drivable !== drivable) continue; const pad = r.width / 2 + more, e = q * 4, ax = E[e] / 10, az = E[e + 1] / 10, bx = E[e + 2] / 10, bz = E[e + 3] / 10; put(Math.min(ax, bx) - pad, Math.min(az, bz) - pad, Math.max(ax, bx) + pad, Math.max(az, bz) + pad, q); } };
+    this.cells = new Bins(...box, pieces(true, REACH)); this.paths = new Bins(...box, pieces(false, 1.5)); const J = this.mouths; this.joints = new Bins(...box, (put) => { for (let q = 0; q < J.length; q += 3) put(J[q] - 22, J[q + 1] - 22, J[q] + 22, J[q + 1] + 22, q); });
+    const a = city.far; this.far = a; // every building of the city, in half metres
+    this.homes = new Bins(...box, (put) => { const n = a[0]; let o = 1 + n * 3; for (let k = 0; k < n; k++) for (let q = 0; q < a[3 + k * 3]; q++) { const y0 = a[o + 1], e = a[o + 3], from = o; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; o += 4; for (let v = 0; v < e; v++, o += 2) { x0 = Math.min(x0, a[o]); x1 = Math.max(x1, a[o]); z0 = Math.min(z0, a[o + 1]); z1 = Math.max(z1, a[o + 1]); } if (y0 < 6) put(x0 / 2 - 5, z0 / 2 - 5, x1 / 2 + 5, z1 / 2 + 5, from); } });
+    this.seg = -1;
   }
-  file(map, x0, z0, x1, z1, v) { for (let i = at(x0); i <= at(x1); i++) for (let j = at(z0); j <= at(z1); j++) { const k = key(i, j), l = map.get(k); if (l) l.push(v); else map.set(k, [v]); } }
+  /** Metres from the middle line of piece n to a spot. */
+  off(n, x, z) { const E = this.ends, e = n * 4, ax = E[e] / 10, az = E[e + 1] / 10, dx = E[e + 2] / 10 - ax, dz = E[e + 3] / 10 - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }
+  /** The piece of road that road() found: { ax, az, bx, bz, hw, r }, or null. */
+  get last() { if (this.seg < 0) return null; const E = this.ends, e = this.seg * 4, r = this.roads[this.of[this.seg]]; return { ax: E[e] / 10, az: E[e + 1] / 10, bx: E[e + 2] / 10, bz: E[e + 3] / 10, hw: r.width / 2, r }; }
   /** Metres from here to the nearest edge of a carriageway, below 0 on it, at most 6. Leaves the road in this.last. */
   road(x, z, but = null) {
-    let best = REACH; this.last = null; for (const n of this.cells.get(key(at(x), at(z))) || []) { const s = this.segs[n]; if (s.r === but) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) - s.hw; if (d < best) { best = d; this.last = s; } }
+    let best = REACH; this.seg = -1; const B = this.cells, c = B.cell(x, z); if (c < 0) return best;
+    for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const n = B.list[k], r = this.roads[this.of[n]]; if (r === but) continue; const d = this.off(n, x, z) - r.width / 2; if (d < best) { best = d; this.seg = n; } }
     return best;
   }
   /** Does another road cross here, on it or just beside it, between `lo` and `hi` metres above y? `level(road)` tells how high it is. */
-  crossed(x, z, but, level, lo, hi) { for (const n of this.cells.get(key(at(x), at(z))) || []) { const s = this.segs[n]; if (s.r === but) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + 0.4) { const y = level(s.r); if (y > lo && y < hi) return true; } } return false; }
+  crossed(x, z, but, level, lo, hi) { const B = this.cells, c = B.cell(x, z); if (c >= 0) for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const n = B.list[k], r = this.roads[this.of[n]]; if (r !== but && this.off(n, x, z) < r.width / 2 + 0.4) { const y = level(r); if (y > lo && y < hi) return true; } } return false; }
   /** On a footpath or steps? */
-  path(x, z, pad = 0.6) { for (const n of this.paths.get(key(at(x), at(z))) || []) { const s = this.segs[n], dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.hw + pad) return true; } return false; }
+  path(x, z, pad = 0.6) { const B = this.paths, c = B.cell(x, z); if (c >= 0) for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const n = B.list[k]; if (this.off(n, x, z) < this.roads[this.of[n]].width / 2 + pad) return true; } return false; }
   /** Within `d` metres of the mouth of a junction? */
-  joint(x, z, d) { for (const q of this.joints.get(key(at(x), at(z))) || []) if (Math.hypot(q.x - x, q.z - z) < q.hw + d) return true; return false; }
+  joint(x, z, d) { const B = this.joints, J = this.mouths, c = B.cell(x, z); if (c >= 0) for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const q = B.list[k]; if (Math.hypot(J[q] - x, J[q + 1] - z) < J[q + 2] + d) return true; } return false; }
   /** Nearest junction within 22 m or so, or null. */
-  nearJoint(x, z) { let b = null, bd = 1e9; for (const q of this.joints.get(key(at(x), at(z))) || []) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } return b; }
+  nearJoint(x, z) { const B = this.joints, J = this.mouths, c = B.cell(x, z); let b = -1, bd = 1e9; if (c >= 0) for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const q = B.list[k], d = Math.hypot(J[q] - x, J[q + 1] - z); if (d < bd) { bd = d; b = q; } } return b < 0 ? null : { x: J[b], z: J[b + 1], hw: J[b + 2] }; }
   /** Is a house closer than r metres (at most 5)? Leaves its height in this.high. */
   house(x, z, r) {
-    const a = this.far, X = x * 2, Z = z * 2, R = r * r * 4; for (const o of this.homes.get(key(at(x), at(z))) || []) {
-      const e = a[o + 3], p = o + 4; let inside = false; for (let i = 0, j = e - 1; i < e; j = i++) {
+    const a = this.far, X = x * 2, Z = z * 2, R = r * r * 4, B = this.homes, c = B.cell(x, z); if (c >= 0) for (let k = B.from[c], end = B.from[c + 1]; k < end; k++) {
+      const o = B.list[k], e = a[o + 3], p = o + 4; let inside = false; for (let i = 0, j = e - 1; i < e; j = i++) {
         const xi = a[p + i * 2], zi = a[p + i * 2 + 1], xj = a[p + j * 2], zj = a[p + j * 2 + 1], dx = xj - xi, dz = zj - zi; if ((zi > Z) !== (zj > Z) && X < dx * (Z - zi) / dz + xi) inside = !inside;
         const t = Math.max(0, Math.min(1, ((X - xi) * dx + (Z - zi) * dz) / (dx * dx + dz * dz || 1))), u = X - xi - dx * t, v = Z - zi - dz * t; if (u * u + v * v < R) { this.high = a[o + 2] / 2; return true; }
       }

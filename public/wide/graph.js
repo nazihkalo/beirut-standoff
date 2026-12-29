@@ -23,3 +23,7 @@ export function growGraph(g, roads, coreIds = new Set(), inside = null) {
   const main = size.indexOf(size.reduce((a, b) => Math.max(a, b), 0)), had = new Set(g.main); g.main = [...g.main.filter((i) => comp[i] === main)]; for (let i = 0; i < g.nodes.length; i++) if (comp[i] === main && !had.has(i)) g.main.push(i);
   g.edges = edges.filter((e) => comp[e.a] === main); g.grid = null; return g;
 }
+/** Takes roads out of a network again. Point numbers stay as they are. */
+export function dropRoads(g, roads) {
+  if (!roads.size) return; g.edges = g.edges.filter((e) => !roads.has(e.road)); for (const n of g.nodes) if (n.adj.some((a) => roads.has(a.e.road))) n.adj = n.adj.filter((a) => !roads.has(a.e.road)); g.main = g.main.filter((i) => g.nodes[i].adj.length); g.grid = null;
+}

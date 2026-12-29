@@ -15,18 +15,29 @@ function shade(m, stone) {
 // Out here, not inside: a function made next to the big lists below would keep them alive for good.
 function spent() { this.array = new this.array.constructor(0); }
 const plainKey = () => 'far downtown';
+/** Gives equal triples of whole numbers the same number, counting from 0. A Map would need a made-up key for each, and this runs over a million corners while the player waits. */
+class Triples {
+  constructor() { this.n = 0; this.size = 1 << 16; this.slot = new Int32Array(this.size).fill(-1); this.v = new Int32Array(this.size * 3 >> 1); }
+  find(a, b, c) { const m = this.size - 1, v = this.v; let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791); h = (h ^ h >>> 15) & m; for (; ;) { const i = this.slot[h]; if (i < 0 || (v[i * 3] === a && v[i * 3 + 1] === b && v[i * 3 + 2] === c)) { this.free = h; return i; } h = h + 1 & m; } }
+  /** For a triple that find() has just missed. */
+  add(a, b, c) { const i = this.n++; this.slot[this.free] = i; this.v[i * 3] = a; this.v[i * 3 + 1] = b; this.v[i * 3 + 2] = c; if (this.n * 2 >= this.size) this.grow(); return i; }
+  grow() { this.size *= 2; this.slot = new Int32Array(this.size).fill(-1); const v = new Int32Array(this.size * 3 >> 1); v.set(this.v); this.v = v; for (let i = 0; i < this.n; i++) { this.find(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]); this.slot[this.free] = i; } }
+}
 /** The hand-made buildings in one mesh with plain colours: corners closer than CELL become one, so mouldings and railings vanish while domes and towers stay whole. Null when the corners are only on the graphics chip any more, as on phones. */
 function lean(list) {
-  const p = [], n = [], c = [], P = [], had = new Map(), done = new Set(), v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), u = new THREE.Vector3(), col = new THREE.Color(), M = new THREE.Matrix4(), tones = new Map(); let gone = false;
-  const corner = () => { const k = (Math.round(v.x / CELL) + 8192) * 268435456 + (Math.round(v.z / CELL) + 8192) * 8192 + Math.round(v.y / CELL) + 64; let i = had.get(k); if (i === undefined) { had.set(k, i = P.length / 3); P.push(v.x, v.y, v.z); } return i; };
+  const p = [], n = [], c = [], P = [], had = new Triples(), done = new Triples(), col = new THREE.Color(), M = new THREE.Matrix4(), tones = new Map(); let gone = false;
   for (const o of list) { o.updateMatrixWorld(true); o.traverse((m) => {
-    if (!m.isMesh || !m.visible || Array.isArray(m.material) || m.material.transparent || gone) return; const g = m.geometry, Q = g.attributes.position, C = g.attributes.color, I = g.index, N = I ? I.count : Q.count; if (!Q.array.length || (I && !I.array.length)) { gone = true; return; }
-    if (!tones.has(m.material)) tones.set(m.material, shade(m.material, o.name === 'al-amin-mosque' ? '#cda765' : '#d9c6a0')); const tone = tones.get(m.material);
+    if (!m.isMesh || !m.visible || Array.isArray(m.material) || m.material.transparent || gone) return; const g = m.geometry, Q = g.attributes.position, C = m.material.vertexColors ? g.attributes.color : null, I = g.index, N = I ? I.count : Q.count; if (!Q.array.length || (I && !I.array.length)) { gone = true; return; }
+    if (!tones.has(m.material)) tones.set(m.material, shade(m.material, o.name === 'al-amin-mosque' ? '#cda765' : '#d9c6a0')); const tone = tones.get(m.material), J = I?.array, at = new Int32Array(Q.count), D = Q.isInterleavedBufferAttribute || Q.normalized ? null : Q.array, S = Q.itemSize;
     for (let e = 0; e < (m.isInstancedMesh ? m.count : 1); e++) { if (m.isInstancedMesh) { m.getMatrixAt(e, M); M.premultiply(m.matrixWorld); } else M.copy(m.matrixWorld);
-      const at = new Int32Array(Q.count).fill(-1), id = (j) => { if (at[j] < 0) { v.fromBufferAttribute(Q, j).applyMatrix4(M); at[j] = corner(); } return at[j]; };
-      for (let i = 0; i < N; i += 3) { const j = I ? I.getX(i) : i, x = id(j), y = id(I ? I.getX(i + 1) : i + 1), z = id(I ? I.getX(i + 2) : i + 2); if (x === y || y === z || x === z) continue; const lo = Math.min(x, y, z), hi = Math.max(x, y, z), key = (lo * 131072 + (x + y + z - lo - hi)) * 131072 + hi; if (done.has(key)) continue; done.add(key);
-        a.set(P[y * 3] - P[x * 3], P[y * 3 + 1] - P[x * 3 + 1], P[y * 3 + 2] - P[x * 3 + 2]); b.set(P[z * 3] - P[x * 3], P[z * 3 + 1] - P[x * 3 + 1], P[z * 3 + 2] - P[x * 3 + 2]); u.crossVectors(a, b); const s = u.length(); if (s < SMALL * 2) continue; u.divideScalar(s);
-        col.copy(tone); if (C && m.material.vertexColors) { col.r *= C.getX(j); col.g *= C.getY(j); col.b *= C.getZ(j); } for (const q of [x, y, z]) { p.push(P[q * 3], P[q * 3 + 1], P[q * 3 + 2]); n.push(u.x * 127, u.y * 127, u.z * 127, 0); c.push(Math.min(255, col.r * 255), Math.min(255, col.g * 255), Math.min(255, col.b * 255), 255); } }
+      const E = M.elements; at.fill(-1);
+      const id = (j) => { // the merged corner that corner j of this mesh belongs to
+        if (at[j] >= 0) return at[j]; let x, y, z; if (D) { x = D[j * S]; y = D[j * S + 1]; z = D[j * S + 2]; } else { x = Q.getX(j); y = Q.getY(j); z = Q.getZ(j); }
+        const X = E[0] * x + E[4] * y + E[8] * z + E[12], Y = E[1] * x + E[5] * y + E[9] * z + E[13], Z = E[2] * x + E[6] * y + E[10] * z + E[14], a = Math.round(X / CELL), b = Math.round(Y / CELL), d = Math.round(Z / CELL); let i = had.find(a, b, d); if (i < 0) { i = had.add(a, b, d); P.push(X, Y, Z); } return (at[j] = i);
+      };
+      for (let i = 0; i < N; i += 3) { const j = J ? J[i] : i, x = id(j), y = id(J ? J[i + 1] : i + 1), z = id(J ? J[i + 2] : i + 2); if (x === y || y === z || x === z) continue; const lo = Math.min(x, y, z), hi = Math.max(x, y, z), mid = x + y + z - lo - hi; if (done.find(lo, mid, hi) >= 0) continue; done.add(lo, mid, hi);
+        const X = x * 3, Y = y * 3, Z = z * 3, ax = P[Y] - P[X], ay = P[Y + 1] - P[X + 1], az = P[Y + 2] - P[X + 2], bx = P[Z] - P[X], by = P[Z + 1] - P[X + 1], bz = P[Z + 2] - P[X + 2], nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, s = Math.sqrt(nx * nx + ny * ny + nz * nz); if (s < SMALL * 2) continue;
+        col.copy(tone); if (C) { col.r *= C.getX(j); col.g *= C.getY(j); col.b *= C.getZ(j); } const r = Math.min(255, col.r * 255), G = Math.min(255, col.g * 255), B = Math.min(255, col.b * 255), k = 127 / s; for (const q of [X, Y, Z]) { p.push(P[q], P[q + 1], P[q + 2]); n.push(nx * k, ny * k, nz * k, 0); c.push(r, G, B, 255); } }
     }
   }); }
   if (gone || !p.length) return null; const g = new THREE.BufferGeometry(), put = (k, A, s, norm) => g.setAttribute(k, new THREE.BufferAttribute(A, s, norm)); put('position', new Float32Array(p), 3); put('normal', new Int8Array(n), 4, true); put('color', new Uint8Array(c), 4, true); g.computeBoundingSphere(); for (const q of Object.values(g.attributes)) q.onUpload(spent);

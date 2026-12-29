@@ -1,11 +1,18 @@
 // Reads the baked city (tools/city/bake.mjs) back into the shapes the game uses: metres from downtown, +x east, +z south.
 import { asJson, asBytes } from './net.js';
+import { unzip, readCity } from './city-pack.js';
+import { PACK } from './city-pack-id.js';
 const BASE = 'places/city/';
 const pairs = (a, ox = 0, oz = 0) => { const out = []; for (let i = 0; i < a.length; i += 2) out.push([a[i] / 10 + ox, a[i + 1] / 10 + oz]); return out; };
 
 export async function loadCity() {
   const [city, roads, heights, sea, far] = await Promise.all([asJson(BASE + 'city.json'), asJson(BASE + 'roads.json'), asBytes(BASE + 'heights.bin'), asBytes(BASE + 'sea.bin'), asBytes(BASE + 'far.bin')]);
   return { ...city, roads: roads.map(road), heights: new Int16Array(heights), seaBits: new Uint8Array(sea), far: new Int16Array(far), coast: city.coast.map((c) => pairs(c)) };
+}
+/** The same from the one squeezed file, { city, decks }. An old browser that cannot open it gets the plain files. */
+export async function loadPacked() {
+  if (typeof DecompressionStream === 'undefined') return { city: await loadCity(), decks: null };
+  try { return readCity(await unzip(await asBytes('wide/city.pack?v=' + PACK)), PACK); } catch (e) { console.warn('city.pack:', e.message); return { city: await loadCity(), decks: null }; }
 }
 export function road(q) { return { id: q.i, pts: pairs(q.p), ids: q.n, width: q.w / 10, kind: q.k, drivable: !q.f, oneway: !!q.o, lanes: q.l || 0, bridge: !!q.b, tunnel: !!q.t, layer: q.y || 0, surface: q.s || '', name: q.a || '', latin: q.e || '', cut: q.x || null }; }
 

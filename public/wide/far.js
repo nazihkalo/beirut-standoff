@@ -3,7 +3,7 @@
 // There the land sinks out of sight instead of vanishing, so that no crack ever shows the sky.
 import * as THREE from 'three';
 import { hash } from '../world.js';
-import { LITE, handOver } from '../device.js';
+import { LITE, handOver, sendMesh } from '../device.js';
 import { SUN_DIR } from '../sky.js';
 import { middle } from './buildings.js';
 import { layer as decks } from './decks.js';
@@ -95,23 +95,24 @@ function downtown(wide, whole) {
   return out;
 }
 
-function blocks(wide, scene, mat, whole) {
-  const c = wide.city, core = downtown(wide, whole), a = new Int16Array(c.far.length + core.reduce((t, q) => t + q[1].length, 0)), n = c.far[0], S = c.tile, nx = c.i1 - c.i0 + 1, chunks = new Map(), out = []; let at = c.far.length; a.set(c.far); chunks.set('core', core.map(([tile, q]) => { a.set(q, at); at += q.length; return [at - q.length, tile, Math.sqrt(Math.abs(q[2] - q[1])) * 20]; })); at = 1 + n * 3;
+/** A little at a time, and each mesh appears as soon as it is finished: the ones close to `from` first, because the player is waiting. */
+function* blocks(wide, scene, mat, whole, out, from) {
+  const c = wide.city, core = downtown(wide, whole), a = new Int16Array(c.far.length + core.reduce((t, q) => t + q[1].length, 0)), n = c.far[0], S = c.tile, nx = c.i1 - c.i0 + 1, chunks = new Map(); let at = c.far.length; a.set(c.far); chunks.set('core', core.map(([tile, q]) => { a.set(q, at); at += q.length; return [at - q.length, tile, Math.sqrt(Math.abs(q[2] - q[1])) * 20]; })); at = 1 + n * 3;
   for (let k = 0; k < n; k++) { const i = a[1 + k * 3] - c.i0, j = a[2 + k * 3] - c.j0, m = a[3 + k * 3], key = Math.floor(i / BIG) + '_' + Math.floor(j / BIG); if (!chunks.has(key)) chunks.set(key, []); const list = chunks.get(key);
     for (let q = 0; q < m; q++) { const e = a[at + 3]; let s = 0; for (let v = 0; v < e; v++) { const w = (v + 1) % e; s += a[at + 4 + v * 2] * a[at + 5 + w * 2] - a[at + 4 + w * 2] * a[at + 5 + v * 2]; } list.push([at, j * nx + i, Math.sqrt(Math.abs(s) / 8) * (a[at + 2] - a[at + 1])]); at += 4 + e * 2; } }
-  for (const [key, list] of chunks) {
-    list.sort((p, q) => q[2] - p[2]); const [I, J] = key.split('_').map(Number), ox = key === 'core' ? 0 : c.x0 + (I + 0.5) * BIG * S, oz = key === 'core' ? 0 : c.z0 + (J + 0.5) * BIG * S, v = [], idx = [], share = [0];
-    list.forEach(([o, tile, size], nth) => {
+  const middleOf = (key) => { if (key === 'core') return [0, 0]; const [I, J] = key.split('_').map(Number); return [c.x0 + (I + 0.5) * BIG * S, c.z0 + (J + 0.5) * BIG * S]; }, far = ([key]) => { const [x, z] = middleOf(key); return Math.hypot(x - from.x, z - from.z); };
+  let clock = performance.now(); for (const [key, list] of [...chunks].sort((p, q) => far(p) - far(q))) {
+    list.sort((p, q) => q[2] - p[2]); const [ox, oz] = middleOf(key), v = [], idx = [], share = [0];
+    for (let nth = 0; nth < list.length; nth++) { const [o, tile] = list[nth]; if (performance.now() - clock > 1.5) { yield false; clock = performance.now(); }
       const id = a[o], y0 = a[o + 1] / 2, h = a[o + 2] / 2, e = a[o + 3], r = []; for (let q = 0; q < e; q++) r.push([a[o + 4 + q * 2] / 2, a[o + 5 + q * 2] / 2]);
       const y = middle(r, wide.terrain), low = Math.min(...r.map((p) => wide.terrain.at(p[0], p[1]))), rnd = (id * 0.6180339887) % 1, area = Math.abs(THREE.ShapeUtils.area(r.map((p) => ({ x: p[0], y: p[1] })))), shed = h < 14 && area > 1400, style = styleOf(id, r[0][0], r[0][1], h, area), look = shed ? SHED : style === 'modern-glass' ? GLASS : style === 'ottoman-old' ? TILED : style === 'solidere-stone' ? STONE + id % 2 : style === 'modern-white' ? id % 3 : paintOf(hash(id + 57)), base = y0 ? y + y0 : low - 5, from = v.length / 8; let u = 0;
       for (let q = 0; q <= e; q++) { const p = r[q % e], w = r[(q + 1) % e]; for (const h2 of [base, y + h]) v.push((p[0] - ox) * U, h2 * U, (p[1] - oz) * U, u * U, (y + y0) * U, tile, look, rnd * 1000); u += Math.hypot(w[0] - p[0], w[1] - p[1]); }
       for (let q = 0; q < e; q++) { const b = from + q * 2; idx.push(b, b + 1, b + 3, b, b + 3, b + 2); } for (const f of THREE.ShapeUtils.triangulateShape(r.map((p) => new THREE.Vector2(p[0], p[1])), [])) idx.push(from + f[0] * 2 + 1, from + f[2] * 2 + 1, from + f[1] * 2 + 1);
       while (share.length <= 16 && (nth + 1) / list.length >= share.length / 16) share.push(idx.length);
-    });
+    }
     const b = packed(v, 8), I2 = b.count > 65535 ? Uint32Array : Uint16Array, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0)); g.setAttribute('aWall', new THREE.InterleavedBufferAttribute(b, 2, 3)); g.setAttribute('aKind', new THREE.InterleavedBufferAttribute(b, 3, 5)); g.setIndex(new THREE.BufferAttribute(new I2(idx), 1).onUpload(spent));
-    g.computeBoundingSphere(); const o = new THREE.Mesh(g, mat); o.position.set(ox, 0, oz); o.scale.setScalar(1 / U); o.updateMatrix(); o.matrixAutoUpdate = false; o.name = 'far'; scene.add(o); out.push({ o, share, x: ox, z: oz });
+    g.computeBoundingSphere(); const o = new THREE.Mesh(g, mat); o.position.set(ox, 0, oz); o.scale.setScalar(1 / U); o.updateMatrix(); o.matrixAutoUpdate = false; o.name = 'far'; scene.add(o); out.push({ o, share, x: ox, z: oz }); if (wide.game) sendMesh(wide.game.view.renderer, o); yield true; clock = performance.now();
   }
-  return out;
 }
 
 export const layer = {
@@ -120,7 +121,7 @@ export const layer = {
   start(wide, scene) {
     const c = wide.city, nx = c.i1 - c.i0 + 1, nz = c.j1 - c.j0 + 1, done = new THREE.DataTexture(new Uint8Array(nx * (nz + 1) * 4), nx, nz + 1); done.needsUpdate = true; this.done = done; this.stood = new Set();
     const shared = { uDone: { value: done }, uTiles: { value: new THREE.Vector2(nx, nz + 1) }, uMap: { value: new THREE.Vector4(c.x0, c.z0, c.sw * c.sea, c.sd * c.sea) }, uCols: { value: COLS.map((q) => new THREE.Color(q)) } };
-    this.core = new Core(wide, scene); buildRidge(scene); ground(wide, scene, groundMaterial(shared, painted())); this.chunks = blocks(wide, scene, blockMaterial(shared), !!this.core.stand); this.next = 0; // city.far stays: ground-field.js reads it too
+    this.core = new Core(wide, scene); buildRidge(scene); ground(wide, scene, groundMaterial(shared, painted())); this.chunks = []; this.next = 0; const g = wide.world.graph.nodes[wide.world.spawn] || { x: 0, z: 0 }, work = blocks(wide, scene, blockMaterial(shared), !!this.core.stand, this.chunks, g); while (!work.next().value); /* one mesh now, so that its shader is ready with the others */ wide.later.push(work); // city.far stays: ground-field.js reads it too
   },
   /** Swaps downtown's own ground and buildings for the far ones, or back. */
   downtown(wide, e) {

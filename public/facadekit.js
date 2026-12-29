@@ -201,13 +201,13 @@ export function facadeMaterials() {
   const grain = new Float32Array(Q * Q); for (let i = 0; i < grain.length; i++) grain[i] = rnd() - 0.5;
   PAINT.forEach((fn, k) => {
     fn(b); const [a, m] = small(b.a, b.m), o0 = k * Q * Q * 4, rail = k >= RAIL;
-    for (let y = 0; y < Q; y++) for (let x = 0; x < Q; x++) {
-      const i = (y * Q + x) * 4, o = o0 + ((Q - 1 - y) * Q + x) * 4, g = m[i] > 128 ? grain[y * Q + x] * 9 : 0, H = m[i + 2];
-      const dx = m[(y * Q + (x + 1) % Q) * 4 + 2] - m[(y * Q + (x + Q - 1) % Q) * 4 + 2], dy = m[(((y + Q - 1) % Q) * Q + x) * 4 + 2] - m[(((y + 1) % Q) * Q + x) * 4 + 2];
-      let nx = -dx * 0.045, ny = -dy * 0.045; const l = Math.hypot(nx, ny); if (l > 1.1) { nx *= 1.1 / l; ny *= 1.1 / l; } const q = 1 / Math.hypot(nx, ny, 1);
+    for (let y = 0; y < Q; y++) { const row = y * Q, over = ((y + Q - 1) % Q) * Q, under = ((y + 1) % Q) * Q, out = o0 + (Q - 1 - y) * Q * 4; for (let x = 0; x < Q; x++) {
+      const i = (row + x) * 4, o = out + x * 4, g = m[i] > 128 ? grain[row + x] * 9 : 0, H = m[i + 2];
+      const dx = m[(row + (x + 1 === Q ? 0 : x + 1)) * 4 + 2] - m[(row + (x ? x - 1 : Q - 1)) * 4 + 2], dy = m[(over + x) * 4 + 2] - m[(under + x) * 4 + 2];
+      let nx = -dx * 0.045, ny = -dy * 0.045; const l = Math.sqrt(nx * nx + ny * ny); if (l > 1.1) { nx *= 1.1 / l; ny *= 1.1 / l; } const q = 1 / Math.sqrt(nx * nx + ny * ny + 1);
       A[o] = a[i] + g; A[o + 1] = a[i + 1] + g; A[o + 2] = a[i + 2] + g; A[o + 3] = m[i];
       B[o] = 127.5 + 127 * nx * q; B[o + 1] = 127.5 + 127 * ny * q; B[o + 2] = rail && H > 40 ? 255 : H; B[o + 3] = m[i + 1];
-    }
+    } }
   });
   const [tA, tB] = [A, B].map((d, i) => { const t = new THREE.DataArrayTexture(new Uint8Array(d.buffer), Q, Q, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (!i) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return handOver(t); });
   A = B = null; // the shaders below keep this scope alive
@@ -295,16 +295,17 @@ export class Quads {
   fresh() { this.p = []; this.n = []; this.u = []; this.k = []; this.c = []; }
   get empty() { return !this.p.length && !this.packed.length; }
   /** Plain lists take several times the room of packed numbers, so a city's worth is packed along the way. The newest quad always stays in the lists. */
-  pack() { if (this.p.length) this.packed.push([new Float32Array(this.p), new Int8Array(this.n.map((v) => v * 127)), new Float32Array(this.u), new Float32Array(this.k), new Uint8Array(this.c)]); this.fresh(); }
+  pack() { if (this.p.length) { const N = this.n, n = new Int8Array(N.length); for (let i = 0; i < n.length; i++) n[i] = N[i] * 127; this.packed.push([new Float32Array(this.p), n, new Float32Array(this.u), new Float32Array(this.k), new Uint8Array(this.c)]); } this.fresh(); }
   quad(a, b, c, d, n, uv, layer, w, h, col) {
     if (this.p.length >= 1536 && !this.whole) this.pack();
-    this.p.push(...a, ...b, ...c, ...d); for (let i = 0; i < 4; i++) { this.n.push(n[0], n[1], n[2]); this.k.push(layer, w, h); this.c.push(col[0], col[1], col[2], Math.max(1, col[3] ?? 255)); /* 0 is kept for things in a lit room, see storefronts.js */ }
+    const x = n[0], y = n[1], z = n[2], R = col[0], G = col[1], B = col[2], A = Math.max(1, col[3] ?? 255); // 0 is kept for things in a lit room, see storefronts.js. Written out in full: this runs for every wall of the city while the player waits
+    this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]); this.n.push(x, y, z, x, y, z, x, y, z, x, y, z); this.k.push(layer, w, h, layer, w, h, layer, w, h, layer, w, h); this.c.push(R, G, B, A, R, G, B, A, R, G, B, A, R, G, B, A);
     this.u.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]);
   }
   /** Any flat quad with a tiling surface, `m` metres per repeat. */
   flat(a, b, c, d, layer, col, m = 3) {
-    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1;
-    this.quad(a, b, c, d, n.map((q) => q / l), [0, 0, Math.hypot(...u) / m, Math.hypot(...v) / m], layer, m, m, col);
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.sqrt(x * x + y * y + z * z) || 1;
+    this.quad(a, b, c, d, [x / l, y / l, z / l], [0, 0, Math.sqrt(ux * ux + uy * uy + uz * uz) / m, Math.sqrt(vx * vx + vy * vy + vz * vz) / m], layer, m, m, col);
   }
   tri(a, b, c, layer, col, m = 3) { this.flat(a, b, c, a, layer, col, m); const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, k = this.n.length - 12; for (let i = 0; i < 12; i++) this.n[k + i] = n[i % 3] / l;
     const q = this.u.length - 8, lu = Math.hypot(...u) || 1, cu = (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / lu, cv = Math.sqrt(Math.max(0, v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - cu * cu)); this.u.splice(q, 8, 0, 0, lu / m, 0, cu / m, cv / m, 0, 0); }

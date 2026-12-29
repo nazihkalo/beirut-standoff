@@ -11,6 +11,7 @@
 import { DIP } from './ground-field.js';
 import { survey, Cells } from './decks-survey.js';
 import { footbridges } from './decks-foot.js';
+import { dropRoads } from './graph.js';
 import { TIGHT } from './decks-tight.js';
 import { sites } from './landmarks/achrafieh.js';
 import { preload, draw, openGround } from './decks-mesh.js';
@@ -21,7 +22,7 @@ let S = null, land = null;
 
 /** The whole city's decks: { pieces, cells, solids, bySquare }. */
 export function plan(wide) {
-  const T = wide.terrain, { pieces, cells: roads, over } = survey(wide.city.roads, T), cells = new Cells(12), at = new Map(), size = wide.city.tile, bySquare = new Map(); land = T;
+  const T = wide.terrain, { pieces, cells: roads, over, stubs } = survey(wide.city.roads, T), cells = new Cells(12), at = new Map(), size = wide.city.tile, bySquare = new Map(); land = T;
   const measure = (p) => {
     const dx = p.b[0] - p.a[0], dz = p.b[1] - p.a[1], L = p.len = Math.hypot(dx, dz) || 1e-6; p.dx = dx / L; p.dz = dz / L; p.hw = p.w / 2; p.r = [[p.hw, p.hw], [p.hw, p.hw]]; p.e = [[p.hw, p.hw], [p.hw, p.hw]]; p.ya -= DIP; p.yb -= DIP; p.ta -= DIP; p.tb -= DIP; p.la = p.ya - p.ta; p.lb = p.yb - p.tb; p.lift = (p.la + p.lb) / 2;
     p.roof = p.level < 0 ? p.lift < -HEAD - 0.35 : p.lift < -8; for (const n of [p.na, p.nb]) { const l = at.get(n); if (l) l.push(p); else at.set(n, [p]); }
@@ -36,9 +37,13 @@ export function plan(wide) {
     p.oa = out(p, p.na); p.ob = out(p, p.nb); const m = p.hw + 1.5; cells.add(Math.min(p.a[0], p.b[0]) - m, Math.min(p.a[1], p.b[1]) - m, Math.max(p.a[0], p.b[0]) + m, Math.max(p.a[1], p.b[1]) + m, p);
     const k = Math.floor((p.a[0] + p.b[0]) / 2 / size) + '_' + Math.floor((p.a[1] + p.b[1]) / 2 / size); if (!bySquare.has(k)) bySquare.set(k, []); bySquare.get(k).push(p);
   };
-  S = { pieces, cells, roads, at, bySquare, solids: new Cells(16), wide, over }; pieces.forEach(place);
+  S = { pieces, cells, roads, stubs, at, bySquare, solids: new Cells(16), wide, over }; pieces.forEach(place);
   const foot = footbridges(wide.city.roads, roads, T, (r, x, z) => on(r, x, z) ?? T.at(x, z) - DIP, stairSites()); for (const p of foot) { p.ya += DIP; p.yb += DIP; p.ta += DIP; p.tb += DIP; } foot.forEach(measure); foot.forEach(place); pieces.push(...foot);
-  streets = new Map(); trim(); edges(); piers(); streets.clear(); return S;
+  streets = new Map(); trim(); edges(); piers(); streets.clear(); return adopt(S, wide);
+}
+/** Uses a plan that is already there, from plan() or from a file. It needs: wide { terrain, world }, pieces, cells and solids (Cells), at (Map: point -> its pieces), bySquare (Map: 'i_j' -> pieces), stubs (Set of roads). */
+export function adopt(ready, wide = ready.wide) {
+  S = ready; S.wide = wide; land = wide.terrain; if (wide.world?.graph) dropRoads(wide.world.graph, S.stubs); return S;
 }
 
 /** Half the width on one side (0 left, 1 right) at share k of the length. `r` is what one can stand on, `e` what is drawn and walled. */
@@ -103,7 +108,7 @@ function pick(x, z, from) {
   let sum = 0, w = 0; for (let i = 0; i < l.length; i++) { const p = l[i], ex = x - p.a[0], ez = z - p.a[1], s = ex * p.dx + ez * p.dz, o = past(p, x, z, s); if (o > 0.4 || s < -0.02 || s > p.len + 0.02) continue; const y = surface(p, x, z, s); const far = Math.abs(y - best) / 1.3; if (far >= 1) continue; const k = (0.41 - o) / p.hw * (1 - far * far); sum += y * k; w += k; }
   return (w ? sum / w : best) || 1e-6; // never exactly 0, which reads as "nothing here"
 }
-export function on(road, x, z) { let out = null, near = Infinity; for (const p of S?.cells.at(x, z) || []) { if (p.road !== road) continue; const s = Math.max(0, Math.min(p.len, (x - p.a[0]) * p.dx + (z - p.a[1]) * p.dz)), d = Math.hypot(x - p.a[0] - p.dx * s, z - p.a[1] - p.dz * s); if (d < near) { near = d; out = surface(p, x, z, s); } } return out; }
+export function on(road, x, z) { let out = null, near = Infinity; for (const p of S?.cells.at(x, z) || []) { if (p.road !== road) continue; const along = (x - p.a[0]) * p.dx + (z - p.a[1]) * p.dz; if (along < -1.5 || along > p.len + 1.5) continue; const s = Math.max(0, Math.min(p.len, along)), d = Math.hypot(x - p.a[0] - p.dx * s, z - p.a[1] - p.dz * s); if (d < near) { near = d; out = surface(p, x, z, s); } } return out; }
 export function open(x, z, pad = 0) { for (const p of S?.cells.at(x, z) || []) { if (p.roof || p.lift > -0.3) continue; const ex = x - p.a[0], ez = z - p.a[1], s = ex * p.dx + ez * p.dz; if (past(p, x, z, s, p.e) < 0.4 + pad && s > -pad && s < p.len + pad) return true; } return false; }
 
 /** Lowest road surface within `pad` metres east-west and north-south, or Infinity: how deep the ground has to stay clear. */
@@ -171,7 +176,9 @@ function keepCar(c) {
 
 export const layer = {
   name: 'decks', at, on, open, away, deep,
-  async preload(wide) { plan(wide); await preload(); },
+  /** Does something r metres wide on each side touch a parapet, pier or cutting wall there? */
+  tight: (x, z, y, r) => !!S?.solids.at(x, z) && hold(x, z, y, r, hit),
+  async preload(wide) { if (S?.wide !== wide) plan(wide); S.roads = S.over = null; /* only the planning needs them */ await preload(); },
   *build(t, wide) {
     const list = S.bySquare.get(t.key); yield* openGround(t, S); if (!list) return null; return yield* draw(list, S, wide);
   },

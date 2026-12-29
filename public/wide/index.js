@@ -13,26 +13,28 @@
 // `tile` is what data.js describes, plus tile.group. Use world coordinates (metres from downtown). wide.y(x, z) is the walkable ground, wide.terrain.at(x, z) the bare ground.
 // Collisions: wide.wall(tile, a, b, height, owner) adds a wall that disappears with its square. Mark buildings a landmark replaces with b.custom = true in landmarks/index.js.
 import * as THREE from 'three';
-import { loadCity, loadTile } from './data.js';
+import { loadPacked, loadTile } from './data.js';
 import { Terrain } from './terrain.js';
 import { growGraph } from './graph.js';
 import { WORLD_R, onRoad } from '../world.js';
 import { LITE } from '../device.js';
 import { layer as ground } from './ground.js';
-import { layer as decks } from './decks.js';
+import { layer as decks, adopt } from './decks.js';
+import { readDecks } from './decks-pack.js';
 import { layer as landmarks } from './landmarks/index.js';
 import { layer as buildings } from './buildings.js';
 import { layer as shops } from './shops.js';
+import { layer as life } from './life.js';
 import { layer as props } from './props.js';
 import { layer as sea } from './sea.js';
 import { layer as far } from './far.js';
 
-export const LAYERS = [ground, landmarks, decks, buildings, shops, props, sea, far]; // in this order: landmarks first mark the buildings they replace
+export const LAYERS = [ground, landmarks, decks, buildings, shops, life, props, sea, far]; // in this order: landmarks first mark the buildings they replace
 const REACH = LITE ? 260 : 420, DROP = 160, BUDGET = LITE ? 3 : 4.5; // metres, metres, milliseconds a frame
 
 export class Wide {
-  static async load() { const city = await loadCity(), w = new Wide(city); return w; }
-  constructor(city) { this.city = city; this.terrain = new Terrain(city); this.tiles = new Map(); this.known = new Set(city.tiles); this.jobs = []; this.layers = LAYERS; this.reach = REACH; this.failed = new Map(); }
+  static async load() { const { city, decks } = await loadPacked(), w = new Wide(city); w.packed = decks; return w; }
+  constructor(city) { this.city = city; this.terrain = new Terrain(city); this.tiles = new Map(); this.known = new Set(city.tiles); this.jobs = []; this.layers = LAYERS; this.reach = REACH; this.failed = new Map(); this.later = []; this.met = new WeakSet(); }
   /** Joins downtown and the rest into one world. Call before the scenery is built. */
   adopt(world) {
     this.world = world; world.wide = this; const own = new Set(world.roads.map((r) => r.id)), C = this.city.core + 10; this.coreRoads = own;
@@ -40,11 +42,13 @@ export class Wide {
     for (const r of this.city.roads) if (!own.has(r.id) && !r.tunnel && r.pts.some((p) => Math.abs(p[0]) < C && Math.abs(p[1]) < C)) world.roads.push(r);
     growGraph(world.graph, this.city.roads, own, (x, z) => this.terrain.inside(x, z, 60)); this.near = []; return this;
   }
-  async preload() { await Promise.all(LAYERS.map((l) => l.preload?.(this))); }
+  async preload() { if (this.packed) { try { adopt(readDecks(this.packed, this)); } catch (e) { console.warn('bridges from the pack:', e.message); } this.packed = null; } await Promise.all(LAYERS.map((l) => l.preload?.(this))); }
   /** After downtown's scenery exists. */
-  start(scene) { this.scene = scene; this.root = new THREE.Group(); this.root.name = 'wide'; scene.add(this.root); for (const l of LAYERS) l.start?.(this, scene); }
+  start(scene) { this.scene = scene; const g = this.world.graph; if (g.byKey) { g.byKey = null; for (const n of g.nodes) if (n.adj.length) n.adj = n.adj.slice(); } /* the network is finished: its lists are cut to their length and the names of its points are not needed again, 10 MB */ this.root = new THREE.Group(); this.root.name = 'wide'; scene.add(this.root); for (const l of LAYERS) l.start?.(this, scene); }
+  /** Works off `later`: city-wide things that may appear while the player already looks at the map or drives. Also while the game is paused. */
+  finish() { if (this.dead || !this.later.length) return; const end = performance.now() + BUDGET; while (this.later.length && performance.now() < end) { try { if (this.later[0].next().done) this.later.shift(); } catch (e) { console.error('later:', e); this.later.shift(); } } setTimeout(() => this.finish(), this.jobs.length ? 60 : 12); }
   /** Bound to the game once it exists. */
-  join(game) { this.game = game; game.wide = this; game.scene.fog?.color.set(0xffffff); } // white: the haze of a city without an edge, see render.js
+  join(game) { this.finish(); this.game = game; game.wide = this; game.scene.fog?.color.set(0xffffff); } // white: the haze of a city without an edge, see render.js
 
   // ---------- the ground ----------
   /** Height to stand on. `from` is the height you are at now, so that a bridge and the street below it can share a spot. */
@@ -80,13 +84,23 @@ export class Wide {
   close(k, t) {
     this.tiles.delete(k); this.jobs = this.jobs.filter((q) => q.tile !== t); if (t.state === 'loading') return; for (const l of LAYERS) if (t.done.has(l.name) || t.begun === l.name) l.drop?.(t, this);
     this.world.walls.drop(t.walls); const gone = new Set(t.buildings); this.world.buildings = this.world.buildings.filter((b) => !gone.has(b)); this.game?.tileOut?.(t);
-    this.root.remove(t.group); t.group.traverse((o) => { if (!o.userData.shared) o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); // materials are shared by all squares
+    this.root.remove(t.group); if (t.held) { for (const o of t.held) t.group.add(o); t.held.clear(); } t.group.traverse((o) => { if (!o.userData.shared) o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); // materials are shared by all squares
+  }
+  /** Puts a finished part of a square into the world. A material the graphics chip has not met yet is prepared beside the game first: met on the road it would stop the picture for a tenth of a second. */
+  async show(t, o, casts) {
+    const fresh = []; o.traverse((m) => { for (const q of [].concat(m.material || [])) if (!this.met.has(q)) { this.met.add(q); fresh.push(q); } }); const view = this.game?.view;
+    if (fresh.length && view?.hdr && view.warmed) {
+      t.wait = (t.wait || 0) + 1; (t.held ||= new Set()).add(o); const r = view.renderer, was = r.getRenderTarget();
+      try { r.setRenderTarget(view.hdr); const ready = r.compileAsync(o, view.camera, view.scene); r.setRenderTarget(was); await Promise.race([ready, new Promise((d) => setTimeout(d, 1500))]); } catch (e) { r.setRenderTarget(was); console.warn('materials:', e.message); }
+      t.wait--; if (!t.held.delete(o) || this.dead || this.tiles.get(t.key) !== t) return; if (!t.wait && !this.jobs.some((q) => q.tile === t)) t.state = 'ready';
+    }
+    t.group.add(o); if (casts) this.changed = true;
   }
   /** Does up to `ms` of building work. */
   work(ms) {
     const end = performance.now() + ms; while (this.jobs.length && performance.now() < end) {
-      const q = this.jobs[0], t = q.tile; try { q.it ||= q.l.build(t, this); t.begun = q.l.name; const r = q.it.next(); if (!r.done) continue; if (r.value) { t.group.add(r.value); t.objects.set(q.l.name, r.value); if (q.l.casts !== false) this.changed = true; } } catch (e) { console.error(`layer ${q.l.name}, square ${t.key}:`, e); }
-      this.jobs.splice(this.jobs.indexOf(q), 1); t.done.add(q.l.name); if (!this.jobs.some((o) => o.tile === t)) t.state = 'ready';
+      const q = this.jobs[0], t = q.tile; try { q.it ||= q.l.build(t, this); t.begun = q.l.name; const r = q.it.next(); if (!r.done) continue; if (r.value) { t.objects.set(q.l.name, r.value); this.show(t, r.value, q.l.casts !== false); } } catch (e) { console.error(`layer ${q.l.name}, square ${t.key}:`, e); }
+      this.jobs.splice(this.jobs.indexOf(q), 1); t.done.add(q.l.name); if (!t.wait && !this.jobs.some((o) => o.tile === t)) t.state = 'ready';
     }
     return this.jobs.length;
   }

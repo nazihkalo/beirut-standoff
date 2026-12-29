@@ -2,18 +2,19 @@
 // Close by, a quarter of a square shows everything. Further off it shows a lean copy without ledges, slabs and roof clutter, with equal bays of a floor drawn as one.
 import * as THREE from 'three';
 import { tileBuilder } from '../facades.js';
-import { facadeMaterials, L, hex } from '../facadekit.js';
-import { dress } from './far-style.js';
+import { facadeMaterials, L } from '../facadekit.js';
+import { dress, undress } from './far-style.js';
+import { restyle, strips, furnish, lists as added } from './buildings-life.js';
 import { LITE } from '../device.js';
 import { inRing, hash } from '../world.js';
 
-const NEAR = LITE ? 70 : 125, FINE = LITE ? 40 : 80, SLACK = 12; // metres: full buildings, small clutter, room before switching back
+const NEAR = LITE ? 65 : 115, FINE = LITE ? 36 : 70, SLACK = 12; // metres: full buildings, small clutter, room before switching back
 const Half = globalThis.Float16Array || Float32Array, ORDER = [0, 1, 3, 2]; // quarters in a ring, so that neighbours can be drawn in one go
 
-/** Middle height of the ground along an outline. On a slope half of the ground floor is dug in and the other half stands on a bare base wall. */
+/** Height of the ground floor for an outline on this ground. On a slope it lies near the top of the ground around it, so that no front is buried; downhill a lower storey or a base wall fills the gap (see footing). */
 export function middle(pts, terrain) {
   const H = []; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], m = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 6)); for (let k = 0; k < m; k++) H.push(terrain.at(p[0] + (q[0] - p[0]) * k / m, p[1] + (q[1] - p[1]) * k / m)); });
-  H.sort((a, b) => a - b); return H[0] + 0.5 > H.at(-1) ? H[0] : H[H.length >> 1];
+  H.sort((a, b) => a - b); return H[0] + 0.3 > H.at(-1) ? H[0] : Math.min(H[0] + 12, H[Math.floor((H.length - 1) * 0.9)]);
 }
 /** Height of a building's ground floor, for everything that is fixed to its walls. Parts stand on the floor of their whole building. */
 export function baseOf(b, wide) { const h = b.host || b; return h.base ??= middle(h.pts, wide.terrain); }
@@ -54,23 +55,10 @@ function* partyWalls(t) {
   return out;
 }
 
-/** Balconies closed in with sliding windows, as many households have done: a pane from some parapets up to the slab above. */
-function glaze(s, b) {
-  if (b.stone || b.h < 10) return s; const add = { p: [], n: [], u: [], k: [], c: [] }, P = s.p, E = b.pts.length; let q2 = 0;
-  for (let q = 0; q < s.q; q++) {
-    const i = q * 12, h = P[i + 10] - P[i + 1]; if (h < 0.9 || h > 1 || Math.abs(s.n[i + 1]) > 9 || s.k[i] !== L.plaster) continue; const dx = P[i + 3] - P[i], dz = P[i + 5] - P[i + 2], w = Math.hypot(dx, dz); if (w < 2.2) continue;
-    const nx = s.n[i] / 127, nz = s.n[i + 2] / 127, mx = P[i] + dx / 2, mz = P[i + 2] + dz / 2; if (inRing(mx, mz, b.pts) || !inRing(mx - nx * 1.7, mz - nz * 1.7, b.pts)) continue; const key = Math.round(P[i] * 3) * 7 + Math.round(P[i + 1]) * 131 + Math.round(P[i + 2] * 3) * 17; if (hash(Math.abs(key)) > 0.24) continue;
-    const m = Math.max(1, Math.min(3, Math.floor(w / 2.6))), len = Math.min(w, m * 3), a = (w - len) * hash(Math.abs(key) + 5), y0 = P[i + 10], y1 = y0 + 1.95, X = (t, d) => [P[i] + dx * t / w - nx * d, P[i + 2] + dz * t / w - nz * d];
-    const put = (A, B, n, bays, cw) => { add.p.push(A[0], y0, A[1], B[0], y0, B[1], B[0], y1, B[1], A[0], y1, A[1]); add.u.push(0, 0.02, bays, 0.02, bays, 0.98, 0, 0.98); for (let e = 0; e < 4; e++) { add.n.push(n[0] * 127, 0, n[1] * 127); add.k.push(L.slide, cw, 1.95); add.c.push(214, 212, 204, 60 + (Math.abs(key) % 190)); } q2++; };
-    put(X(a, 0.03), X(a + len, 0.03), [nx, nz], m, len / m); put(X(a, 1.3), X(a, 0.03), [-dx / w, -dz / w], 1, 1.27); put(X(a + len, 0.03), X(a + len, 1.3), [dx / w, dz / w], 1, 1.27);
-  }
-  if (!q2) return s; const join = (T, a, b2) => { const o = new T(a.length + b2.length); o.set(a); o.set(b2, a.length); return o; }; return { p: join(Float32Array, s.p, add.p), n: join(Int8Array, s.n, add.n), u: join(Float32Array, s.u, add.u), k: join(Float32Array, s.k, add.k), c: join(Uint8Array, s.c, add.c), q: s.q + q2 };
-}
-
 /** Years of rain and soot: walls darken in uneven upright streaks below the roof and near the ground, each house more or less. Only changes corner colours. */
 function weather(s, b) {
-  const base = b.minH, H = b.h - base, old = 0.12 + 0.3 * hash(b.id % 1e6 + 83); if (b.stone || H < 4) return s; let lo = Infinity; for (let i = 1; i < s.p.length; i += 3) lo = Math.min(lo, s.p[i]);
-  for (let v = 0; v < s.p.length / 3; v++) { if (Math.abs(s.n[v * 3 + 1]) > 60 || s.k[v * 3] === L.slide && s.c[v * 4] === 214) continue; const y = (s.p[v * 3 + 1] - lo) / H, a = Math.round(s.p[v * 3] * 1.3), c = Math.round(s.p[v * 3 + 2] * 1.3), r = hash(Math.abs(a * 73 + c * 179)), k = 1 - old * r * (0.35 + 0.65 * y * y) - (y < 0.03 ? 0.1 : 0); for (let e = 0; e < 3; e++) s.c[v * 4 + e] *= k; }
+  const base = b.minH, H = b.h - base, wear = (b.host || b).life?.d.wear ?? 0.6, old = (0.12 + 0.34 * hash(b.id % 1e6 + 83)) * wear; if (b.stone || H < 4) return s; let lo = Infinity; for (let i = 1; i < s.p.length; i += 3) lo = Math.min(lo, s.p[i]);
+  for (let v = 0; v < s.p.length / 3; v++) { if (Math.abs(s.n[v * 3 + 1]) > 60) continue; const y = (s.p[v * 3 + 1] - lo) / H, a = Math.round(s.p[v * 3] * 1.3), c = Math.round(s.p[v * 3 + 2] * 1.3), r = hash(Math.abs(a * 73 + c * 179)), k = 1 - old * r * (0.35 + 0.65 * y * y) - (y < 0.03 ? 0.1 : 0); for (let e = 0; e < 3; e++) s.c[v * 4 + e] *= k; }
   return s;
 }
 
@@ -96,14 +84,19 @@ function lean(s, b) {
   return out;
 }
 
-/** A bare wall from the lowest ground along each side up to the ground floor, so that nothing floats on a slope. */
-function footing(b, y, wide) {
-  const s = { p: [], n: [], u: [], k: [], c: [], q: 0 }, col = hex('#8d877b'); let turn = 0; b.pts.forEach((p, i) => { const q = b.pts[(i + 1) % b.pts.length]; turn += p[0] * q[1] - q[0] * p[1]; }); const ring = turn > 0 ? [...b.pts].reverse() : b.pts;
+/** From the ground up to the ground floor, so that nothing floats on a slope: a bare base wall, and where a whole storey fits, a lower floor with garages, shops and windows. */
+function footing(b, y, wide, col) {
+  const s = { p: [], n: [], u: [], k: [], c: [], q: 0 }, wall = [col[0] * 0.86, col[1] * 0.85, col[2] * 0.83]; let turn = 0; b.pts.forEach((p, i) => { const q = b.pts[(i + 1) % b.pts.length]; turn += p[0] * q[1] - q[0] * p[1]; }); const ring = turn > 0 ? [...b.pts].reverse() : b.pts;
   const ground = (x, z) => Math.min(wide.terrain.at(x, z), wide.y(x, z));
-  ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.05) return; let low = y; const m = Math.ceil(l / 5); for (let k = 0; k <= m; k++) low = Math.min(low, ground(p[0] + (q[0] - p[0]) * k / m, p[1] + (q[1] - p[1]) * k / m)); low -= 0.45;
-    const nx = -(q[1] - p[1]) / l * 127, nz = (q[0] - p[0]) / l * 127, h = (y - low) / 3.5; s.p.push(p[0], low, p[1], q[0], low, q[1], q[0], y, q[1], p[0], y, p[1]); for (let k = 0; k < 4; k++) { s.n.push(nx, 0, nz); s.k.push(L.concrete, 3.5, 3.5); s.c.push(...col, 255); } s.u.push(0, 0, l / 3.5, 0, l / 3.5, h, 0, h); s.q++; });
+  ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 0.05) return; const t = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], nx = -t[1] * 127, nz = t[0] * 127, m = Math.max(1, Math.round(l / 3.9)), w = l / m, G = Array.from({ length: m + 1 }, (_, k) => ground(p[0] + t[0] * w * k, p[1] + t[1] * w * k));
+    const put = (a, z, y0, y1, uv, lay, cw, ch, c, look = 255) => { s.p.push(p[0] + t[0] * a, y0, p[1] + t[1] * a, p[0] + t[0] * z, y0, p[1] + t[1] * z, p[0] + t[0] * z, y1, p[1] + t[1] * z, p[0] + t[0] * a, y1, p[1] + t[1] * a); for (let k = 0; k < 4; k++) { s.n.push(nx, 0, nz); s.k.push(lay, cw, ch); s.c.push(c[0], c[1], c[2], look); } s.u.push(uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]); s.q++; }, bare = (a, z, y0, y1) => { if (y1 - y0 > 0.02) put(a, z, y0, y1, [a / 3.5, 0, z / 3.5, (y1 - y0) / 3.5], L.concrete, 3.5, 3.5, wall); };
+    const F = 3.1; if (l < 5 || y - Math.min(...G) < F) { bare(0, l, Math.min(...G) - 0.45, y); return; }
+    for (let k = 0; k < m; k++) { const hi = Math.max(G[k], G[k + 1]), lo = Math.min(G[k], G[k + 1]) - 0.45, n = b.stone ? 0 : Math.floor((y - hi + 0.25) / F); if (w < 2.4 || n < 1) { bare(k * w, k * w + w, lo, y); continue; } for (let f = 0; f < n; f++) { const r = hash(b.id % 1e5 + k * 17 + f * 71 + i * 7), last = f === n - 1; put(k * w, k * w + w, y - (f + 1) * F, y - f * F, [0, 0, 1, 1], last ? (r < 0.4 ? L.gate : r < 0.55 ? L.flatDoorShop : r < 0.72 ? L.flatWin : L.concrete) : r < 0.6 ? L.flatWin : L.flatBlind, w, F, wall, 1 + 250 * r); } bare(k * w, k * w + w, lo, y - n * F); } });
   return s;
 }
+
+/** Are the balconies of this house walled (true) or railed? A walled one has a parapet just above the edge of its slab. */
+function isSolid(s, look) { const o = look.slabs[0]; if (!o) return false; for (let q = 0; q < s.q; q++) { const i = q * 12; if (s.k[i] === L.plaster && Math.abs(s.p[i + 1] - o.y - 0.2) < 0.02 && Math.abs(s.p[i + 10] - s.p[i + 1] - 0.95) < 0.02) return true; } return false; }
 
 /** Shows or hides a mesh. One that the graphics chip does not have yet is drawn with nothing in it, which sends it there, so that its copy in memory can go (see onUpload above). */
 function show(m, want) { m.userData.want = want; const sent = !m.geometry.index.array.length; m.visible = want || !sent; m.frustumCulled = sent; m.geometry.setDrawRange(0, want ? Infinity : 0); }
@@ -113,16 +106,17 @@ const nothing = () => {}, sentNow = function () { this.onAfterRender = nothing; 
 export const layer = {
   name: 'buildings', near: new Set(),
   *build(t, wide) {
-    for (const b of t.buildings) dress(b); yield; const blind = yield* partyWalls(t), make = tileBuilder({ ...wide.world, buildings: [...t.buildings, ...blind], parts: t.parts, roads: t.roads }), [solid, iron] = facadeMaterials(), g = new THREE.Group(), half_ = t.size / 2, cx = t.x + half_, cz = t.z + half_, oy = wide.terrain.at(cx, cz), pack = () => new Pack(cx, oy, cz);
+    for (const b of t.buildings) { b.doors = b.shops = null; dress(b); } for (const f of t.fronts) if (f.at.host) (f.at.host.shops ||= []).push(f); yield; const blind = yield* partyWalls(t), make = tileBuilder({ ...wide.world, buildings: [...t.buildings, ...blind], parts: t.parts, roads: t.roads }), [solid, iron] = facadeMaterials(), g = new THREE.Group(), half_ = t.size / 2, cx = t.x + half_, cz = t.z + half_, oy = wide.terrain.at(cx, cz), pack = () => new Pack(cx, oy, cz);
     const parts = Array.from({ length: 4 }, () => ({ base: pack(), fine: pack(), iron: pack(), far: [] })), all = pack(), copy = function* (s, to, trim) { for (let q = 0; q < s.q; q++) { (trim && thin(s, q) ? trim : to).add(s, q); if (q % 700 === 699) yield; } };
     for (const b of [...t.buildings.filter((q) => !q.hidden), ...t.parts]) {
       if (b.custom || b.host?.custom) continue; const y = baseOf(b, wide), [x, z] = b.pts[0], part = parts[(x > cx ? 1 : 0) + (z > cz ? 2 : 0)];
-      make.add(b, y); yield; const made = [...make.meshes()]; // emptied after every building, so we know which walls are whose
+      make.add(b, y); yield; const made = [...make.meshes()]; let look = null; // emptied after every building, so we know which walls are whose
       for (const o of made) {
-        if (o.isMesh) { const s = weather(glaze(lists(o), b), b); yield* copy(s, part.base, part.fine); part.far.push(lean(s, b)); yield; }
+        if (o.isMesh) { let s = lists(o); look = restyle(s, b, wide, t.kerb); if (look) look.solid = isSolid(s, look); yield; s = strips(s); yield; s = weather(s, b); yield; yield* copy(s, part.base, part.fine); part.far.push(lean(s, b)); yield; }
         else for (const m of o.levels[0].object.children) yield* copy(lists(m), m.material === iron ? part.iron : part.fine);
       }
-      if (b.minH < 1 && b.kind !== 'roof') { const s = footing(b, y, wide); yield* copy(s, part.base); part.far.push(s); } yield;
+      if (look) { const more = yield* furnish(b, look, wide, y); yield; if (!more.big.empty) { const s = weather(added(more.big), b); yield* copy(s, part.base); part.far.push(lean(s, b)); } yield; if (!more.fine.empty) yield* copy(added(more.fine), part.fine); if (!more.iron.empty) yield* copy(added(more.iron), part.iron); yield; }
+      if (b.minH < 1 && b.kind !== 'roof') { const s = footing(b, y, wide, look?.col || [170, 163, 150]); yield* copy(s, part.base); part.far.push(s); } yield;
     }
     const quarters = []; for (const n of ORDER) {
       const { base, fine, iron: rails, far } = parts[n], from = all.n; for (const s of far) yield* copy(s, all);
@@ -131,7 +125,7 @@ export const layer = {
     }
     if (!all.n) return g; const o = all.mesh([solid]); o.castShadow = true; g.add(o); o.onAfterRender = sentNow; show(o, true); o.geometry.addGroup(0, all.n * 6, 0); g.userData = { quarters, lean: o, size: half_ }; this.near.add(g); this.next = 0; return g;
   },
-  drop(t) { const g = t.objects.get('buildings'); if (g) this.near.delete(g); },
+  drop(t) { for (const b of t.buildings) undress(b); const g = t.objects.get('buildings'); if (g) this.near.delete(g); },
   step(dt, wide, game) {
     if ((this.next = (this.next || 0) - dt) > 0) return; this.next = 0.15; const e = game.camera.position;
     for (const g of this.near) {

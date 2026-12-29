@@ -4,7 +4,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 const P = new URL('../../public/', import.meta.url), { setFetcher } = await import(new URL('wide/net.js', P));
 setFetcher(async (u) => { const b = await readFile(new URL(u, P)); return { json: () => JSON.parse(b), arrayBuffer: () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; });
 const { loadCity, tile } = await import(new URL('wide/data.js', P)), { Terrain } = await import(new URL('wide/terrain.js', P)), { WallGrid } = await import(new URL('world.js', P)), { TIGHT } = await import(new URL('wide/decks-tight.js', P)), { plan } = await import(new URL('wide/decks.js', P));
-for (const k of Object.keys(TIGHT)) delete TIGHT[k]; const city = await loadCity(), terrain = new Terrain(city), walls = new WallGrid(), LANE = 1.6, WALL = 0.4;
+for (const k of Object.keys(TIGHT)) delete TIGHT[k]; const city = await loadCity(), terrain = new Terrain(city), walls = new WallGrid(), LANE = 1.1, WALL = 0.4;
 for (const f of await readdir(new URL('places/city/tiles/', P))) { const t = tile(JSON.parse(await readFile(new URL('places/city/tiles/' + f, P))), city); for (const b of [...t.buildings.filter((q) => !q.hidden), ...t.parts]) if (b.minH < 3 && b.kind !== 'roof') for (const r of [b.pts, ...b.holes]) r.forEach((q, i) => walls.add(q, r[(i + 1) % r.length], b.h, b)); }
 const side = (p, g, k, w) => { const q = k ? p.b : p.a, n = k ? p.ob : p.oa, s = g ? 1 : -1; return [q[0] + n[0] * w * s, q[1] + n[1] * w * s]; };
 const clear = (p) => !p.roof && !p.foot && Math.abs(p.lift) >= 0.35, S = plan({ city, terrain }), out = {}; let n = 0;

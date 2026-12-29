@@ -7,9 +7,12 @@ import { carModels, furniture, treeModels, palmTree, cypressTree, signMaterial, 
 import * as decks from './decks.js';
 import { Town, Spots, inArea, edge, onAirfield } from './props-town.js';
 import { Pools } from './props-pools.js';
-import { hardHere, foliageHere, hardShapes, umbrellaPine, pineAfar, fanPalm, adverts, wideCell, tallCell, mirrored } from './props-shapes.js';
+import { bitShapes, assemble, pick, CRATE, SCOOTER, CHAIR, CLAY, TIN, FUR, GENSET } from './props-bits.js';
+import { parkedCar } from '../cars.js';
+import { climber, hardHere, foliageHere, hardShapes, umbrellaPine, pineAfar, fanPalm, adverts, wideCell, tallCell, mirrored } from './props-shapes.js';
 
 const PAINT = [0xe9eae8, 0xe9eae8, 0xdfe1e0, 0xf2f2ee, 0xa9adb0, 0xa9adb0, 0x8b9094, 0x14161a, 0x14161a, 0x1c1f24, 0x4a4e53, 0x5d6266, 0x24324f, 0x2b3f6b, 0x6d1d1f, 0x8a8069, 0x37423a];
+const OLD = [0xe6dfcd, 0xe8e8e4, 0x6d1a1c, 0xb79a5e, 0x31465e, 0x4a4e53, 0x3f5a48];
 const STREET = /^(primary|secondary|tertiary|residential|unclassified|living_street)$/, MAIN = /^(trunk|primary|secondary|tertiary)$/, FAST = /^(motorway|trunk|primary)$/, SMALL = /^(residential|unclassified|living_street)$/;
 const QUIET = /mosque|church|cathedral|chapel|shrine|hospital|memorial|monastery/, TREES = ['ficus', 'ficus2', 'olive', 'cypress', 'palm', 'fan', 'pine'], GIRTH = [0.26, 0.28, 0.26, 0.24, 0.44, 0.44, 0.46];
 // The port, from the avenue Charles Helou to the water: [x, z] along the avenue. No greenery there, above all not round the silos, which are a memorial.
@@ -19,9 +22,13 @@ const inPort = (x, z) => { if (x < 700 || x > 2000) return false; let i = 1; whi
 const WIRED = [[3140, 260, 900], [1500, -90, 380], [2150, -200, 420], [1016, 2260, 520], [-90, 4700, 1500]], tangled = (x, z) => WIRED.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2]);
 // The fast roads: motorways, trunk roads away from the shore, and the one-way carriageways that lead to the airport. Steel guard rails, no parking, no shrubs.
 const LINKED = /^(motorway|trunk)(_link)?$/, toAirport = (r) => r.oneway && r.width >= 9.5 && /^(primary|secondary|tertiary)$/.test(r.kind) && r.pts[0][0] > -1500 && r.pts[0][0] < -500 && r.pts[0][1] > 3400 && r.pts[0][1] < 7600, swift = (r) => LINKED.test(r.kind) || toAirport(r);
+// Quarters with parking meters, planters and tidier pavements: Hamra, Verdun, Sassine, Mar Elias, the hotels by the sea.
+const NEAT = [[-2080, -20, 620], [-1990, 1150, 420], [1290, 920, 380], [-1200, 1260, 260], [-1100, -480, 420]], neat = (x, z) => NEAT.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2]);
+const IVY = [0.85, 1, 0.75], JASMINE = [1.7, 1.75, 1.5], BOUGAIN = [4.6, 0.5, 4.2], BINS = [0x2f4a3c, 0x2f4a3c, 0x4b5052, 0x2b5f93];
+const dust = (c, k) => { const a = new THREE.Color(c), b = new THREE.Color(0xb3a386); return a.lerp(b, k).getHex(); };
 const near = (p, x, z, r) => Math.hypot(p[0] - x, p[1] - z) < r;
 // A phone gets fewer models, as every model costs a draw call: these stand in for the others, [name, width, height]; null leaves the thing out.
-const PLAIN = !LITE ? {} : { ficus2: ['ficus', 1, 1], olive: ['ficus', 0.8, 0.7], cypress: ['ficus', 0.42, 1.25], palm: ['fan', 0.95, 0.62], car1: ['car0', 1, 1], car3: ['car2', 1, 1], lantern: ['lamp', 0.5, 0.5], bags: null, bollard: null, bench: null, across: null, mesh: null, car4: null };
+const PLAIN = !LITE ? {} : { ficus2: ['ficus', 1, 1], olive: ['ficus', 0.8, 0.7], cypress: ['ficus', 0.42, 1.25], palm: ['fan', 0.95, 0.62], car1: ['car0', 1, 1], car3: ['car2', 1, 1], car5: ['car0', 1, 1], cover: null, lantern: ['lamp', 0.5, 0.5], bollard: null, bench: null, across: null, mesh: null, car4: null };
 let town = null, pools = null, cars = null, trunks = null, base = 0;
 
 /** Everything downtown's props already loaded: the leaf pictures. */
@@ -35,25 +42,29 @@ function models(scene) {
   if (tex) {
     const leaf = foliageHere(tex), t = treeModels(); [t[0], t[1], t[3], cypressTree(), palmTree(), fanPalm(), umbrellaPine()].forEach((m, i) => { const tall = i > 2;
       const wood = i === 6; // pines stand in hundreds, so they are simplified sooner and once more
-      P.kind(TREES[i], [{ geo: m.near, mat: leaf, to: wood ? 24 : 34, cap: wood ? 16 : 40 }, { geo: m.mid, mat: leaf, to: wood ? 58 : 80, cap: wood ? 110 : 180 }, { geo: m.far, mat: leaf, to: wood ? 120 : 400, cap: wood ? 420 : 900 }, ...(wood ? [{ geo: pineAfar(), mat: leaf, to: 400, cap: 1000 }] : [])], { radius: tall ? 6 : 4, y: tall ? 6 : 4, cast: { geo: tall ? m.far : m.mid, mat: leaf, to: wood ? 65 : 80, cap: wood ? 130 : 150 } }); });
-    P.kind('shrub', [{ geo: F.shrub, mat: leaf, to: 110, cap: 260 }], { radius: 1.5, y: 0.5 });
+      P.kind(TREES[i], [{ geo: m.near, mat: leaf, to: wood ? 24 : 34, cap: wood ? 16 : 40 }, { geo: m.mid, mat: leaf, to: wood ? 58 : 80, cap: wood ? 110 : 180 }, { geo: m.far, mat: leaf, to: wood ? 120 : 400, cap: wood ? 420 : 900 }, ...(wood ? [{ geo: pineAfar(), mat: leaf, to: 400, cap: 1000 }] : [])], { radius: tall ? 6 : 4, y: tall ? 6 : 4, cast: { 1: 'ficus', 2: 'ficus', 5: 'palm' }[i] || { geo: tall ? m.far : m.mid, mat: leaf, to: wood ? 65 : 80, cap: wood ? 130 : 150 } }); });
+    P.kind('shrub', [{ geo: F.shrub, mat: leaf, to: 110, cap: 260 }], { radius: 1.5, y: 0.5 }); P.kind('climber', [{ geo: climber(), mat: leaf, to: 90, cap: 120 }], { radius: 2, y: 1.5 });
   }
-  cars = carModels(); cars.forEach((m, i) => { const moto = i === 4; P.kind('car' + i, [{ geo: m.near, mat: hard, to: moto ? 24 : 32, cap: 36 }, { geo: m.far, mat: hard, to: moto ? 75 : 230, cap: 520 }], { radius: 3, y: 0.8, cast: { geo: m.far, mat: hard, to: moto ? 24 : 60, cap: 120 } }); });
+  small(P, hard, 1); cars = parked(); cars.forEach((m, i) => { const moto = i === 4; P.kind('car' + i, [{ geo: m.near, mat: hard, to: moto ? 24 : 32, cap: 36 }, { geo: m.far, mat: hard, to: moto ? 75 : 230, cap: 520 }], { radius: 3, y: 0.8, cast: moto ? { geo: m.far, mat: hard, to: 24, cap: 60 } : i ? 'car0' : { geo: m.far, mat: hard, to: 60, cap: 160 } }); });
+  P.kind('cover', [{ geo: N.cover, mat: hard, to: 160, cap: 60 }], { radius: 3, y: 0.8, cast: 'car0' });
   const one = (name, geo, to, n, o, shadow = true) => P.kind(name, [{ geo, mat: hard, to, cap: n, shadow }], o);
   one('signal', mirrored(F.signal), 150, 60, { radius: 3, y: 3 }); one('pole', F.pole, 170, 160, { radius: 5, y: 4 }); one('line', N.line, 110, 150, { radius: 15, y: 7 }, false); one('across', N.across, 120, 380, { radius: 9, y: 0 }, false);
-  one('container', N.container, 120, 60, { radius: 2, y: 0.6 }); one('bags', F.bags, 55, 60, { radius: 1, y: 0.3 }, false); one('jersey', F.jersey, 170, 420, { radius: 3, y: 0.4 }); one('guard', N.guard, 200, 240, { radius: 3, y: 0.4 }); one('garden', F.gardenWall, 200, 260, { radius: 2, y: 1 }); one('mesh', F.wire, 110, 160, { radius: 2, y: 0.7 }, false);
+  one('container', N.container, 120, 60, { radius: 2, y: 0.6 }); one('jersey', F.jersey, 170, 420, { radius: 3, y: 0.4 }); one('guard', N.guard, 200, 240, { radius: 3, y: 0.4 }); one('garden', F.gardenWall, 200, 260, { radius: 2, y: 1 }); one('mesh', F.wire, 110, 160, { radius: 2, y: 0.7 }, false);
   one('bollard', F.bollard, 55, 200, { radius: 1, y: 0.5 }, false); one('bench', F.bench, 80, 60, { radius: 2, y: 0.5 }); one('shelter', N.shelter, 200, 24, { radius: 3, y: 1.2 }); one('board', F.billboard, 420, 50, { radius: 7, y: 6 });
   P.kind('advert', [{ geo: frontQuad(), mat: signMaterial(adverts()), to: 420, cap: 130 }], { radius: 5, y: 1, extra: 'cell' });
 }
 
+const parked = () => [...carModels(), parkedCar('taxi')]; // the last one is the old saloon that half the town still drives
+/** The parts of everything in props-bits.js. */
+const small = (P, hard, k) => { for (const [kind, geo] of bitShapes()) P.kind(kind, [{ geo, mat: hard, to: 60 + 60 * k, cap: Math.round((kind === 'bit box' ? 2600 : 900) * k), shadow: k === 1 }], { radius: 1.5, y: 1, small: true }); };
 /** The models of a phone: few kinds, two levels at most, and only trees and cars close by throw shadows. */
 function light(P, hard, F, N, tex) {
   const one = (name, geo, to, n, o) => P.kind(name, [{ geo, mat: hard, to, cap: n }], o);
   if (tex) {
     const leaf = foliageHere(tex), t = treeModels(), tree = (name, m, last, tall) => P.kind(name, [{ geo: m.mid, mat: leaf, to: 36, cap: 60 }, { geo: last, mat: leaf, to: 230, cap: 420 }], { radius: tall ? 6 : 4, y: tall ? 6 : 4, cast: { geo: last, mat: leaf, to: 40, cap: 50 } });
-    tree('ficus', t[0], t[0].far, false); const f = fanPalm(), p = umbrellaPine(); tree('fan', f, f.far, true); tree('pine', p, p.far, true); P.kind('shrub', [{ geo: F.shrub, mat: leaf, to: 90, cap: 110 }], { radius: 1.5, y: 0.5 });
+    tree('ficus', t[0], t[0].far, false); const f = fanPalm(), p = umbrellaPine(); tree('fan', f, f.far, true); tree('pine', p, p.far, true); P.kind('shrub', [{ geo: F.shrub, mat: leaf, to: 90, cap: 110 }], { radius: 1.5, y: 0.5 }); P.kind('climber', [{ geo: climber(), mat: leaf, to: 45, cap: 30 }], { radius: 2, y: 1.5 });
   }
-  cars = carModels(); for (const i of [0, 2]) P.kind('car' + i, [{ geo: cars[i].near, mat: hard, to: 17, cap: 16 }, { geo: cars[i].far, mat: hard, to: 150, cap: 190 }], { radius: 3, y: 0.8 });
+  small(P, hard, 0.5); cars = parked(); for (const i of [0, 2]) P.kind('car' + i, [{ geo: cars[i].near, mat: hard, to: 17, cap: 16 }, { geo: cars[i].far, mat: hard, to: 150, cap: 190 }], { radius: 3, y: 0.8 });
   one('lamp', F.lampFar, 200, 160, { radius: 6, y: 4 }); one('signal', mirrored(F.signal), 110, 24, { radius: 3, y: 3 }); one('pole', F.pole, 120, 70, { radius: 5, y: 4 }); one('line', N.line, 90, 60, { radius: 15, y: 7 }); one('container', N.container, 90, 24, { radius: 2, y: 0.6 }); one('jersey', F.jersey, 130, 160, { radius: 3, y: 0.4 }); one('guard', N.guard, 110, 80, { radius: 3, y: 0.4 }); one('garden', F.gardenWall, 130, 110, { radius: 2, y: 1 });
   one('shelter', N.shelter, 130, 10, { radius: 3, y: 1.2 }); one('board', F.billboard, 250, 24, { radius: 7, y: 6 }); P.kind('advert', [{ geo: frontQuad(), mat: signMaterial(adverts()), to: 250, cap: 50 }], { radius: 5, y: 1, extra: 'cell' });
 }
@@ -88,6 +99,12 @@ export const layer = {
     // What the ground layer has drawn here: rounded corners and car parks reach further than the plain width of a road, and zebras stay free.
     const paved = (x, z) => (!t.kerb || t.kerb(x, z) > 0.22) && !decks.open(x, z, 0.4), zebra = (x, z, r, more) => (t.crossings || []).some((q) => Math.abs(q[0] - x) < 14 && Math.abs(q[1] - z) < 14 && Math.hypot(q[0] - x, q[1] - z) < r.width / 2 + more);
     const open = (x, z, r) => paved(x, z) &&  T.road(x, z) > r * 0.5 && !T.house(x, z, r) && !T.sea(x, z) && !hitsExtra(x, z, r);
+    /** One small thing from props-bits.js. `see` is how far away it can still be made out. */
+    const put = (kind, x, z, a, c = 0, see = 55, o = {}) => { assemble(kind, { x, z, y: gy(x, z), a, c, ...o }, add, LITE ? see * 0.6 : see); };
+    for (const q of t.terraces || []) { for (const c of q.seats || []) used.take(c.x, c.z, 0.55); if (q.table) used.take(...q.table, 0.6); } // where people sit
+    for (const d of doors) for (let w = d.w / 2 - 0.4, s = -w; s <= w; s += 0.8) used.take(d.x + d.nz * s + d.nx * 0.75, d.z - d.nx * s + d.nz * 0.75, 0.5); // and where the shops put out their goods
+    /** Room to walk past, between a wall (or the goods of a shop) and what stands on the kerb. */
+    const strip = (x, z, r = 1.5) => !T.house(x, z, r) && !doors.some((d) => { const a = x - d.x, b = z - d.z, out = a * d.nx + b * d.nz; return out > 0 && out < r + 1.1 && Math.abs(a * d.nz - b * d.nx) < d.w / 2 + 0.6; });
     const rush = (x, z) => !!t.motorway?.(x, z); // along a motorway: no parking, nothing that belongs on a pavement
     // Where a road runs on a ramp or in a cutting, its kerbs are not on the ground. How far off, in metres (0 on the ground):
     const lift = (r, x, z) => { const h = wide.on?.(r, x, z); return h === undefined ? 0 : h - wide.terrain.at(x, z); };
@@ -120,7 +137,7 @@ export const layer = {
     }
 
     // ---------- electricity poles, their lines, and cables from house to house ----------
-    const PS = 27, wired = (r) => (SMALL.test(r.kind) && r.width < 9 && hash(r.id % 977) < 0.6) || ((SMALL.test(r.kind) || r.kind === 'tertiary') && r.width < 12 && tangled(...r.pts[0]) && hash(r.id % 977) < 0.92), poleSide = (r) => (hash(r.id % 883) < 0.5 ? 1 : -1), okPole = (x, z) => (!mine(x, z) || paved(x, z)) && T.road(x, z) > 0.3 && !T.house(x, z, 0.4) && !T.joint(x, z, 1.5) && !T.sea(x, z);
+    const PS = 27, wired = (r) => r.width >= 5.3 && ((SMALL.test(r.kind) && r.width < 9 && hash(r.id % 977) < 0.6) || ((SMALL.test(r.kind) || r.kind === 'tertiary') && r.width < 12 && tangled(...r.pts[0]) && hash(r.id % 977) < 0.92)), poleSide = (r) => (hash(r.id % 883) < 0.5 ? 1 : -1), okPole = (x, z) => (!mine(x, z) || paved(x, z)) && T.road(x, z) > 0.3 && !T.house(x, z, 0.4) && !T.joint(x, z, 1.5) && !T.sea(x, z);
     const spotOn = (r, s, o) => { for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= L && L > 0.01) { const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L; return { x: a[0] + dx * s - dz * o, z: a[1] + dz * s + dx * o, a: Math.atan2(dx, dz) }; } s -= L; } return null; };
     const cable = (kind, p, q) => { const dx = q.x - p.x, dz = q.z - p.z, L = Math.hypot(dx, dz) || 1; add(kind, { m: [dz / L, 0, -dx / L, 0, 0, 1, 0, 0, dx, q.y - p.y, dz, 0, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, 1] }); };
     yield* kerbs(wired, PS, 0.5, ({ x, z, a, side, r, n }) => {
@@ -162,7 +179,11 @@ export const layer = {
     // ---------- lamps ----------
     yield* kerbs((r) => r.kind !== 'service', 31, (r) => (swift(r) ? 1.35 : 0.75), ({ x, z, dx, dz, side, r, n, id }) => {
       if (r.width < 9 ? side === poleSide(r) || (SMALL.test(r.kind) && hash(id + 3) < 0.25) : (n + (side > 0 ? 0 : 1)) % 2) return; if (T.road(x, z) < 0.35 || T.house(x, z, 0.4) || hitsExtra(x, z, 0.5) || !used.free(x, z, 0.5) || T.joint(x, z, 0.5) || !paved(x, z) || zebra(x, z, r, 1.6) || atDoor(x, z, 1.1)) return;
-      used.take(x, z, 0.5); const s = r.width < 9 ? 0.78 : 1; add('lamp', { x, z, a: Math.atan2(-dx * side, -dz * side), s }); poles.push({ x, z }); block(x, z, 0, 0.24, 0.24, 1.4); // the long arm reaches over the road
+      used.take(x, z, 0.5); const s = r.width < 9 ? 0.78 : 1; const face = Math.atan2(-dx * side, -dz * side); add('lamp', { x, z, a: face, s }); poles.push({ x, z }); block(x, z, 0, 0.24, 0.24, 1.4);
+      const thick = tangled(x, z); if (hash(id + 60) < (thick ? 0.18 : 0.26) && !rush(x, z)) put('strapped', x, z, Math.atan2(dx, dz), pick(BINS, hash(r.id % 911)), 50);
+      if (thick && !LITE && hash(id + 61) < 0.6) { // in the old quarters every lamp post carries cables as well
+        put('knot', x, z, hash(id) * 6.28, 0, 75); const turn = (hash(id + 62) - 0.5) * 1.6, top = gy(x, z) + 5.9; for (const k of [1, -1]) { const ux = -dz * side * k + dx * turn, uz = dx * side * k + dz * turn; for (let d = 0.8; d < 13; d += 0.5) if (T.house(x + ux * d, z + uz * d, 0.3)) { if (T.high > 7) { const X = x + ux * (d + 0.2), Z = z + uz * (d + 0.2); cable('across', { x, z, y: top }, { x: X, z: Z, y: gy(X, Z) + 5 + hash(id + 63 + k) * 3.4 }); } break; } }
+      } // the long arm reaches over the road
     }, 14);
 
     // On bridges and ramps they stand in the parapet, on both edges, so they need no wall of their own. Not where a ramp joins, nor under another deck.
@@ -175,7 +196,7 @@ export const layer = {
     const alone = (kind, x, z, r) => !(lists.get(kind) || []).some((o) => Math.hypot(o.x - x, o.z - z) < r); // parallel lanes must not each bring their own
     yield* kerbs((r) => /^(primary|secondary|trunk)$/.test(r.kind), 330, 1.7, ({ x, z, dx, dz, a, side, id }) => {
       const face = a + Math.PI / 2 * side; if (hash(id + 5) < 0.3 || ![-2, 0, 2].every((o) => open(x + dx * o, z + dz * o, 1.1) && used.free(x + dx * o, z + dz * o, 0.8)) || T.joint(x, z, 9) || rush(x, z) || calm(x, z, 40) || atDoor(x, z, 3) || !alone('shelter', x, z, 60)) return;
-      add('shelter', { x, z, a: face }); for (const o of [-1.6, 0, 1.6]) used.take(x + dx * o, z + dz * o, 1.1); const y = gy(x, z), c = Math.cos(face), s = Math.sin(face); solid.push([square(x - s * 0.56, z - c * 0.56, face + Math.PI / 2, 3.6, 0.1), 2.3], [square(x + c * 1.75, z - s * 1.75, face, 1.2, 0.14), 2.3]);
+      add('shelter', { x, z, a: face }); if (used.free(x + dx * 2.9, z + dz * 2.9, 0.3) && T.road(x + dx * 2.9, z + dz * 2.9) > 0.5) put('stop', x + dx * 2.9, z + dz * 2.9, a, 0, 90); for (const o of [-1.6, 0, 1.6]) used.take(x + dx * o, z + dz * o, 1.1); const y = gy(x, z), c = Math.cos(face), s = Math.sin(face); solid.push([square(x - s * 0.56, z - c * 0.56, face + Math.PI / 2, 3.6, 0.1), 2.3], [square(x + c * 1.75, z - s * 1.75, face, 1.2, 0.14), 2.3]);
       for (const k of [1, -1]) add('advert', { x: x + c * (1.75 + k * 0.07), z: z - s * (1.75 + k * 0.07), y: y + 1.32, a: face + k * Math.PI / 2, s: 1.04, sy: 1.8, ex: tallCell(id + k) });
     }, 120);
     yield* kerbs((r) => (FAST.test(r.kind) || r.kind === 'secondary') && r.width >= 8, 95, 4.2, ({ x, z, a, side, r, id }) => {
@@ -183,12 +204,15 @@ export const layer = {
       const h = a + (side > 0 ? Math.PI + 0.25 : -0.25), y = gy(x, z); used.take(x, z, 1.5); add('board', { x, z, y, a: h }); block(x, z, h, 0.6, 0.6, 1.4); for (const k of [0, Math.PI]) add('advert', { x: x + Math.sin(h + k) * 0.2, z: z + Math.cos(h + k) * 0.2, y: y + 8.5, a: h + k, s: 7.7, sy: 3.85, ex: wideCell(id + (k ? 1 : 0)) });
     }, 40);
 
+    /** A climber against a wall that faces a. */
+    const climb = (x, z, a, id, w = 1, h = 1) => { if (T.road(x, z) < 0.4 || T.house(x + Math.sin(a) * 0.12, z + Math.cos(a) * 0.12, 0)) return; const c = hash(id + 30), y = gy(x, z); add('climber', { x, z, y, a, s: w, sy: h, sz: 1, rgb: c < 0.42 ? IVY : c < 0.62 ? JASMINE : BOUGAIN }); if (c >= 0.62) add('climber', { x: x - Math.sin(a) * 0.05, z: z - Math.cos(a) * 0.05, y: y - 0.12, a, s: w * 0.9, sy: h * 0.96, sz: 1, rgb: IVY }); };
+
     // ---------- mapped walls, fences, blocks and bollards ----------
     for (const q of t.things) {
       const kind = /^barrier:(wall|fence|yes|jersey_barrier|bollard)$/.exec(q.kind)?.[1]; if (!kind || !q.line) continue; const step = kind === 'fence' || kind === 'yes' ? 2.4 : 2;
       for (let i = 1; i < q.line.length; i++) { const [ax, az] = q.line[i - 1], [bx, bz] = q.line[i], L = Math.hypot(bx - ax, bz - az), m = Math.max(1, Math.round(L / step)), a = Math.atan2(bx - ax, bz - az); for (let k = 0; k < m; k++) {
         const u = (k + 0.5) / m, x = ax + (bx - ax) * u, z = az + (bz - az) * u; if (!mine(x, z) || T.road(x, z) < 0.3 || T.house(x, z, 0.1) || T.path(x, z, 0.9) || hitsExtra(x, z, 0.3)) continue; const l = L / m, slope = Math.atan2(gy(bx, bz) - gy(ax, az), L);
-        if (kind === 'wall') add('garden', { x, z, a: a - Math.PI / 2, s: l, sy: 0.9, sz: 1, roll: slope }); else if (kind === 'bollard') { if (LITE) continue; add('bollard', { x, z, a }); } else if (kind === 'jersey_barrier') add('jersey', { x, z, a, tilt: -slope }); else if (LITE) add('garden', { x, z, a: a - Math.PI / 2, s: l, sy: 0.6, sz: 1, roll: slope }); else add('mesh', { x, z, a, tilt: -slope });
+        if (kind === 'wall') { add('garden', { x, z, a: a - Math.PI / 2, s: l, sy: 0.9, sz: 1, roll: slope }); const id = Math.abs(Math.round(q.line[0][0] * 3 + i * 7)) + k; if (hash(id >> 2) < 0.22 && !atSite(x, z)) for (const e of hash(id) < 0.5 ? [1] : [1, -1]) climb(x + Math.cos(a) * 0.2 * e, z - Math.sin(a) * 0.2 * e, a + Math.PI / 2 * e, id >> 2, l / 2, 0.92); } else if (kind === 'bollard') { if (LITE) continue; add('bollard', { x, z, a }); } else if (kind === 'jersey_barrier') add('jersey', { x, z, a, tilt: -slope }); else if (LITE) add('garden', { x, z, a: a - Math.PI / 2, s: l, sy: 0.6, sz: 1, roll: slope }); else add('mesh', { x, z, a, tilt: -slope });
         used.take(x, z, l / 2); if (kind === 'bollard') block(x, z, a, 0.12, 0.12, 0.8); else block(x, z, a, l, 0.25, kind === 'jersey_barrier' ? 0.9 : 1.8);
       } if (late()) { yield; clock = performance.now(); } }
     }
@@ -205,22 +229,35 @@ export const layer = {
     }, 2);
 
     // ---------- street trees ----------
-    yield* kerbs((r) => STREET.test(r.kind) || r.kind === 'trunk', 9, (r) => (swift(r) ? 1.9 : 0.75), ({ x, z, dx, dz, r, side, id, left }) => {
-      const main = MAIN.test(r.kind); if (hash(r.id % 9973 + side * 5) > (main ? 0.8 : 0.38) || hash(id + 40) < 0.25) return; const j = (hash(id + 44) - 0.5) * Math.min(3, left), X = x + dx * j, Z = z + dz * j;
+    yield* kerbs((r) => STREET.test(r.kind) || r.kind === 'trunk', 9, (r) => (swift(r) ? 1.9 : 0.75), ({ x, z, dx, dz, a, r, side, id, left }) => {
+      const main = MAIN.test(r.kind); if (hash(r.id % 9973 + side * 5) > (main ? 0.8 : 0.38) || hash(id + 40) < 0.17) return; const gone = hash(id + 40) < 0.25, j = (hash(id + 44) - 0.5) * Math.min(3, left), X = x + dx * j, Z = z + dz * j;
       if (T.road(X, Z) < 0.4 || !paved(X, Z) || zebra(X, Z, r, 2.2) || T.joint(X, Z, 4.5) || T.house(X, Z, 1.25) || T.sea(X, Z) || hitsExtra(X, Z, 1.2) || !used.free(X, Z, 0.8) || atDoor(X, Z, 1.6) || !mine(X, Z)) return;
-      const v = hash(r.id % 997), kind = r.kind === 'trunk' || (r.kind === 'primary' && v < 0.4) ? 5 : hash(id + 45) < 0.06 ? 4 : v < 0.55 ? 0 : 1; plant(kind, X, Z, id, kind > 3 ? 0.95 : T.house(X, Z, 2.4) ? 0.72 : 0.95);
+      const lifts = hash(id + 46) < 0.12 && T.road(X, Z) > 0.7; if (!rush(X, Z) && !bare(X, Z) && (gone || !lifts)) { // its square of soil; some have lost their tree, and some of those were filled in
+        const k = T.road(X, Z) < 0.62 ? 0.7 : 1, u = 0.5, tilt = Math.atan2(gy(X - dx * u, Z - dz * u) - gy(X + dx * u, Z + dz * u), 1), roll = Math.atan2(gy(X + dz * u, Z - dx * u) - gy(X - dz * u, Z + dx * u), 1); put(gone && hash(id + 47) < 0.45 ? 'pitShut' : hash(r.id % 953) < 0.65 ? 'pit' : 'pitSteel', X, Z, a, 0, 45, { s: k, tilt, roll }); used.take(X, Z, 0.6);
+      }
+      if (gone) return;
+      const v = hash(r.id % 997), kind = r.kind === 'trunk' || (r.kind === 'primary' && v < 0.4) ? 5 : hash(id + 45) < 0.06 ? 4 : v < 0.55 ? 0 : 1; plant(kind, X, Z, id, kind > 3 ? 0.95 : T.house(X, Z, 2.4) ? 0.72 : 0.95); if (kind < 2 && lifts) put('roots', X, Z, a, 0, 45);
     }, 5);
 
     // ---------- parked cars, bumper to bumper ----------
     let parked = 0; const most = LITE ? 100 : 220, park = (x, z, h, id, k) => {
       const m = cars[k]; if (Math.abs(gy(x, z) - (gy(x + Math.sin(h) * 1.9, z + Math.cos(h) * 1.9) + gy(x - Math.sin(h) * 1.9, z - Math.cos(h) * 1.9)) / 2) > 0.3) return; const c = Math.cos(h) * 0.75, s = Math.sin(h) * 0.75, l = gy(x + c, z - s), r = gy(x - c, z + s), f = gy(x + Math.sin(h) * 1.35, z + Math.cos(h) * 1.35), b = gy(x - Math.sin(h) * 1.35, z - Math.cos(h) * 1.35); if (Math.abs((l + r + f + b) / 4 - gy(x, z)) > 0.3) return;
-      if (LITE && k === 4) return; add('car' + k, { x, z, lim: hash(id + 33) < 0.5 ? 95 + hash(id + 34) * 90 : 0, y: (l + r + f + b) / 4, a: h, tilt: Math.atan2(b - f, 2.7), roll: Math.atan2(l - r, 1.5), c: PAINT[Math.floor(hash(id + 17) * (k === 3 ? 4 : PAINT.length))] }); block(x, z, h, m.len, m.wid, 1.4); parked++;
+      if (LITE && k === 4) return; const under = !LITE && k < 3 && hash(id + 35) < 0.02, worn = hash(id + 36) < (tangled(x, z) ? 0.4 : 0.16) ? 0.25 + hash(id + 37) * 0.35 : 0, paint = under ? pick([0xb9bcbc, 0x9aa3a8, 0xcfc6b0, 0x5d7486], hash(id + 38)) : k === 5 ? pick(OLD, hash(id + 17)) : PAINT[Math.floor(hash(id + 17) * (k === 3 ? 4 : PAINT.length))];
+      add(under ? 'cover' : 'car' + k, { x, z, lim: hash(id + 33) < 0.5 ? 95 + hash(id + 34) * 90 : 0, y: (l + r + f + b) / 4, a: h, tilt: Math.atan2(b - f, 2.7), roll: Math.atan2(l - r, 1.5), c: worn ? dust(paint, worn) : paint }); block(x, z, h, m.len, m.wid, 1.4); parked++;
     }, body = (x, z, h, r) => [-1.5, 0, 1.5].every((o) => { const X = x + Math.sin(h) * o, Z = z + Math.cos(h) * o; return !T.house(X, Z, r) && used.free(X, Z, 0.9) && !hitsExtra(X, Z, 1.1); }), hold = (x, z, h) => { for (const o of [-1.5, 0, 1.5]) used.take(x + Math.sin(h) * o, z + Math.cos(h) * o, 0.85); };
     yield* kerbs((r) => STREET.test(r.kind) && !toAirport(r) && (r.width >= 8 || (r.oneway && r.width >= 6)), 5, parkOff, ({ x, z, dx, dz, a, side, r, n, id, left }) => {
-      if (parked >= most || left < 1.6 || hash(Math.floor(n / 6) * 77 + r.id % 9973 + side) < (r.kind === 'primary' ? 0.6 : r.kind === 'secondary' ? 0.4 : 0.1) || hash(id) < (LITE ? 0.5 : 0.18)) return; const t0 = hash(id + 91), k = t0 < 0.3 ? 0 : t0 < 0.56 ? 1 : t0 < 0.86 ? 2 : t0 < 0.93 ? 3 : 4;
+      if (r.oneway && r.width < 6.6 && side !== poleSide(r)) return; // on one side only, or nobody gets through
+      if (parked >= most || left < 1.6 || hash(Math.floor(n / 6) * 77 + r.id % 9973 + side) < (r.kind === 'primary' ? 0.6 : r.kind === 'secondary' ? 0.4 : 0.1) ) return; const empty = hash(id) < (LITE ? 0.5 : 0.18), t0 = hash(id + 91), rough = tangled(x, z), smart = neat(x, z), k = t0 < (rough ? 0.2 : 0.27) ? 0 : t0 < (rough ? 0.42 : 0.5) ? 1 : t0 < (rough ? 0.62 : smart ? 0.86 : 0.76) ? 2 : t0 < (rough ? 0.72 : 0.9) ? 3 : t0 < (rough ? 0.82 : 0.95) ? 4 : 5; if (empty && hash(id + 92) > 0.6) return;
       if (T.joint(x, z, 6) || rush(x, z) || zebra(x, z, r, 3.4) || T.sea(x, z) || ![-2.3, 0, 2.3].every((o) => T.road(x + dx * o, z + dz * o, r) > 1.1)) return; const out = r.width / 2 + parkOff(r); for (const o of [-2, 2]) { if (Math.abs(T.road(x + dx * o, z + dz * o) - (out - r.width / 2)) > 0.6) return; } // stands along this road and on no other
-      const h = a + (side < 0 && !r.oneway ? Math.PI : 0) + (hash(id + 7) - 0.5) * 0.05; if (!body(x, z, h, r.oneway ? 1.05 : 1.7)) return; hold(x, z, h);
-      if (k === 4) { for (const o of [-1.7, -0.6, 0.5, 1.6]) if (hash(id + o * 8) < 0.75) park(x + dx * o, z + dz * o, a + Math.PI / 2 * side + 0.25 + (hash(id + o * 9) - 0.5) * 0.2, id + Math.round(o * 10), 4); } else park(x + dx * (hash(id + 8) - 0.5) * 0.3, z + dz * (hash(id + 8) - 0.5) * 0.3, h, id, k);
+      const h = a + (side < 0 && !r.oneway ? Math.PI : 0) + (hash(id + 7) - 0.5) * 0.05; if (!body(x, z, h, r.oneway ? 1.05 : 1.7)) return;
+      if (empty) { // somebody keeps this place free
+        if (!doors.some((d) => Math.hypot(d.x - x, d.z - z) < 8) && (hash(id + 90) > (rough ? 0.55 : 0.25) || !T.house(x - dz * side * 4, z + dx * side * 4, 1.5))) return; const X = x - dz * side * 0.35, Z = z + dx * side * 0.35, f = a + Math.PI / 2 * side, v = hash(id + 93), c = hash(id + 94); hold(x, z, h);
+        if (v < 0.16) { add('jersey', { x: X, z: Z, a, c: 0xb3231c }); block(X, Z, a, 1.95, 0.55, 0.9); } else for (const o of v < 0.3 ? [0] : [-0.8, 0.8]) { const kind = v < 0.3 ? 'chained' : v < 0.52 ? 'chair' : v < 0.68 ? 'crates' : v < 0.86 ? 'tyre' : 'bucket'; put(kind, X + dx * o, Z + dz * o, f + (hash(id + o * 9) - 0.5) * 0.7, kind === 'chair' ? pick(CHAIR, c) : kind === 'chained' ? 0xb8a22e : pick(CRATE, c)); }
+        return;
+      }
+      hold(x, z, h); if (!LITE && hash(id + 95) < (rough ? 0.014 : 0.005) && !T.house(x, z, 2)) { put('lorry', x, z, h, pick([0xe4e4de, 0x2c5f8c, 0xb9a14a, 0x8d9193], hash(id + 96)), 110); block(x, z, h, 4.7, 1.8, 2); return; }
+      const lean = !LITE && k !== 4 && r.width < 11 && hash(id + 97) < (rough ? 0.2 : 0.09) && [-2, 0, 2].every((o) => { const X = x - dz * side * 0.75 + dx * o, Z = z + dx * side * 0.75 + dz * o; return !T.house(X, Z, 2.1) && used.free(X - dz * side * 0.7, Z + dx * side * 0.7, 0.35) && !zebra(X, Z, r, 4); }); if (lean) { const X = x - dz * side * 0.75, Z = z + dx * side * 0.75; if (mine(X, Z)) { x = X; z = Z; } } // two wheels on the pavement
+      if (k === 4) { for (const o of [-1.7, -0.6, 0.5, 1.6]) if (hash(id + o * 8) < 0.75) { const X = x + dx * o, Z = z + dz * o, f = a + Math.PI / 2 * side + 0.25 + (hash(id + o * 9) - 0.5) * 0.2, was = parked; park(X, Z, f, id + Math.round(o * 10), 4); if (!LITE && parked > was && hash(id + 98) < 0.45) put('carrier', X, Z, f, pick(SCOOTER, hash(id + 99)), 50); } } else park(x + dx * (hash(id + 8) - 0.5) * 0.3, z + dz * (hash(id + 8) - 0.5) * 0.3, h, id, k);
     }, 2.5);
     for (const [x, z, a] of t.bays || []) { // painted bays
       if (parked >= most) break; const id = Math.abs(Math.round(x * 11 + z * 17)), v = hash(id + 91); if (hash(id) < 0.32 || !mine(x, z) || air(x, z) || rush(x, z) || !body(x, z, a, 1.05) || ![-2.2, 0, 2.2].every((o) => T.road(x + Math.sin(a) * o, z + Math.cos(a) * o) > -1.05 || T.last?.r.kind === 'service')) continue;
@@ -235,13 +272,38 @@ export const layer = {
 
     // ---------- rubbish containers, blocks and bollards on the pavement ----------
     yield* kerbs((r) => STREET.test(r.kind) && r.width >= 8, 83, 0.72, ({ x, z, dx, dz, a, side, id }) => {
-      if (hash(id + 2) < 0.35 || T.road(x, z) < 0.6 || !open(x, z, 0.9) || !used.free(x, z, 0.9) || T.joint(x, z, 3) || rush(x, z) || atDoor(x, z, 2.4) || calm(x, z, 12)) return; const face = a + Math.PI / 2 * side; add('container', { x, z, a: face + (hash(id) - 0.5) * 0.2 }); used.take(x, z, 0.9); block(x, z, a, 1.4, 0.9, 1.1);
-      const X = x + dx * 1.35, Z = z + dz * 1.35; if (hash(id + 4) < 0.6 && T.road(X, Z) > 0.5 && !T.house(X, Z, 0.5) && used.free(X, Z, 0.3)) add('bags', { x: X, z: Z, a: hash(id + 1) * 6.28 });
+      if (hash(id + 2) < 0.35 || T.road(x, z) < 0.6 || !open(x, z, 0.9) || !used.free(x, z, 0.9) || !strip(x, z, 1.3) || T.joint(x, z, 3) || rush(x, z) || atDoor(x, z, 2.4) || calm(x, z, 12)) return; const face = a + Math.PI / 2 * side, col = hash(id % 7919 + 6) < 0.62 ? 0x2c6b43 : 0x6f7678;
+      const one = (X, Z, k) => { add('container', { x: X, z: Z, a: face + (hash(k) - 0.5) * 0.22, c: dust(col, hash(k + 1) * 0.3) }); used.take(X, Z, 0.9); block(X, Z, a, 1.4, 0.9, 1.1); if (hash(k + 2) < 0.24) put('spill', X, Z, face, 0, 75); }; one(x, z, id);
+      let e = 1; { const X = x + dx * 1.62, Z = z + dz * 1.62; if (hash(id + 4) < 0.66 && mine(X, Z) && open(X, Z, 0.9) && T.road(X, Z) > 0.6 && used.free(X, Z, 0.7) && strip(X, Z, 1.3)) { one(X, Z, id + 11); e = 2.6; } } // they mostly come in pairs
+      const clear = (X, Z) => mine(X, Z) && T.road(X, Z) > 0.45 && !T.house(X, Z, 0.5) && used.free(X, Z, 0.35), b = [x + dx * (e + 0.35), z + dz * (e + 0.35)], c = [x - dx * 1.25, z - dz * 1.25];
+      if (hash(id + 5) < 0.6 && clear(...b)) { put('bags', ...b, face + hash(id) - 0.5, 0, 65); used.take(...b, 0.5); } if (hash(id + 6) < 0.4 && clear(...c)) { put(hash(id) < 0.5 ? 'carton' : 'flat', ...c, face + hash(id + 1) - 0.5, 0, 55); used.take(...c, 0.5); }
+      for (const [k, o] of [[0.45, e + 1.5], [0.2, -2.3]]) { const X = x + dx * o, Z = z + dz * o; if (hash(id + 21 + o * 3) < k && clear(X, Z)) put(hash(id + 22 + o) < 0.5 ? 'cat' : 'asleep', X, Z, hash(id + 23 + o) * 6.28, pick(FUR, hash(id + 24 + o)), 30); }
     }, 37);
-    yield* kerbs((r) => MAIN.test(r.kind), 2.15, 0.45, ({ x, z, a, side, r, n, id }) => {
-      const h = hash(Math.floor(n / 6) * 19 + r.id % 991 + side * 3); if (h > 0.2 || n % 6 === 5 || rush(x, z) || !paved(x, z) || zebra(x, z, r, 1.8) || T.road(x, z) < 0.3 || T.joint(x, z, 3) || T.house(x, z, 0.8) || hitsExtra(x, z, 0.8) || atDoor(x, z, 1.7)) return;
-      if (h < 0.045 && used.free(x, z, 0.75)) { add('jersey', { x, z, a: a + (hash(id) - 0.5) * 0.1, c: hash(Math.floor(n / 6) * 23 + r.id % 991) < 0.3 ? 0xb3231c : 0xa8a39a }); used.take(x, z, 0.85); block(x, z, a, 1.95, 0.55, 0.9); } else if (!LITE && h >= 0.045 && used.free(x, z, 0.3)) { add('bollard', { x, z, a }); used.take(x, z, 0.2); block(x, z, a, 0.12, 0.12, 0.8); }
+    yield* kerbs((r) => MAIN.test(r.kind), 2.15, 0.45, ({ x, z, dx, dz, a, side, r, n, id }) => {
+      const h = hash(Math.floor(n / 6) * 19 + r.id % 991 + side * 3), tidy = neat(x, z); if (h > (tidy ? 0.34 : 0.2) || n % 6 === 5 || rush(x, z) || !paved(x, z) || zebra(x, z, r, 1.8) || T.road(x, z) < 0.3 || T.joint(x, z, 3) || T.house(x, z, 0.8) || hitsExtra(x, z, 0.8) || atDoor(x, z, 1.7)) return;
+      if (h < 0.045 && used.free(x, z, 0.75)) { add('jersey', { x, z, a: a + (hash(id) - 0.5) * 0.1, c: hash(Math.floor(n / 6) * 23 + r.id % 991) < 0.3 ? 0xb3231c : 0xa8a39a }); used.take(x, z, 0.85); block(x, z, a, 1.95, 0.55, 0.9); } else if (h >= 0.2 && h < 0.34) { // planters of concrete
+        const X = x - dz * side * 0.12, Z = z + dx * side * 0.12; if (n % 2 || !used.free(X, Z, 0.7) || !strip(X, Z, 1.7) || T.road(X, Z) < 0.45) return; put('planter', X, Z, a + Math.PI / 2 * side, 0, 80); used.take(X, Z, 0.6); block(X, Z, a, 0.9, 0.72, 0.6);
+        if (hash(id + 3) < 0.85) { const y = gy(X, Z) + 0.5; add('shrub', { x: X, z: Z, y, a: hash(id) * 6.28, s: 0.55 + hash(id + 1) * 0.25, rgb: hash(id + 5) < 0.15 ? BOUGAIN : IVY }); }
+      } else if (!LITE && h >= 0.045 && h < 0.2 && used.free(x, z, 0.3)) { const w = hash(id + 13); if (w < 0.07) return; add('bollard', { x, z, a, tilt: w < 0.13 ? 0.45 * (hash(id + 14) - 0.3) : 0, roll: w < 0.17 ? 0.5 * (hash(id + 15) - 0.5) : 0, sy: w > 0.17 && w < 0.2 ? 0.45 : 1 }); /* now and then one is gone, bent or broken off */ used.take(x, z, 0.2); block(x, z, a, 0.12, 0.12, 0.8); }
     });
+
+    // ---------- parking meters, generators in their cages, water tanks ----------
+    yield* kerbs((r) => STREET.test(r.kind) && r.width >= 7.5 && !swift(r), 15, 0.4, ({ x, z, dx, dz, a, side, r, id }) => {
+      if (!neat(x, z) || hash(r.id % 769 + side) < 0.4 || hash(id + 8) < 0.2 || !paved(x, z) || T.road(x, z) < 0.25 || T.joint(x, z, 5) || !strip(x, z, 1.3) || zebra(x, z, r, 2) || !used.free(x, z, 0.35)) return; put('meter', x, z, a - Math.PI / 2 * side, 0, 45); used.take(x, z, 0.3); poles.push({ x, z }); block(x, z, 0, 0.12, 0.12, 1.3);
+    }, 9);
+    yield* kerbs((r) => SMALL.test(r.kind) || r.kind === 'tertiary', 71, 0, ({ x, z, dx, dz, a, side, r, id }) => {
+      if (hash(id + 9) > (tangled(x, z) ? 0.75 : 0.22) || calm(x, z, 30) || rush(x, z) || T.joint(x, z, 9)) return; for (const o of [1.6, 2.6, 3.8, 5.2, 6.8]) { const X = x - dz * side * o, Z = z + dx * side * o; if (!mine(X, Z) || !t.kerb || t.kerb(X, Z) < 0.9 || ![-1.1, 0, 1.1].every((e) => { const u = X + dx * e, v = Z + dz * e; return T.road(u, v) > 0.8 && !T.house(u, v, 0.75) && used.free(u, v, 0.8) && !T.path(u, v, 0.7) && !hitsExtra(u, v, 0.8); }) || doors.some((q) => Math.hypot(q.x - X, q.z - Z) < 3 + (q.w || 3) / 2) || (o < 3 && !strip(X, Z, 1.9))) continue;
+        const f = a + Math.PI / 2 * side; for (const e of [-1, 0, 1]) used.take(X + dx * e, Z + dz * e, 0.8); if (hash(id + 10) < 0.72) { put('generator', X, Z, f, pick(GENSET, hash(id + 11)), 95); block(X, Z, a, 2.4, 1.15, 2); } else for (const e of [-0.6, 0.6]) { put('tank', X + dx * e, Z + dz * e, f, hash(id + 12) < 0.5 ? 0x2b5f93 : 0x1b1d1f, 85); block(X + dx * e, Z + dz * e, a, 1, 1, 1.5); } break; }
+    }, 29);
+
+    // ---------- at the doors of shops and houses: pots, cartons, crates, climbers ----------
+    for (const [n, f] of t.fronts.entries()) {
+      const d = f.at, id = Math.abs(Math.round(d.x * 13 + d.z * 7)) + n; if (late()) { yield; clock = performance.now(); } if (!mine(d.x, d.z) || d.host?.landmark) continue; const tx = -d.nz, tz = d.nx, a = Math.atan2(d.nx, d.nz), w = Math.min(6, d.w || 3) / 2;
+      const at = (s, out) => [d.x + tx * s + d.nx * out, d.z + tz * s + d.nz * out], ok = (p, r) => mine(...p) && paved(...p) && T.road(...p) > 1.5 && used.free(...p, r) && !T.house(...p, 0.12), v = hash(id + 1);
+      if (v < 0.3) for (const s of v < 0.12 ? [-1, 1] : [v < 0.2 ? 1 : -1]) { const p = at(s * (w + 0.3), 0.34); if (!ok(p, 0.25)) continue; const old = tangled(...p) && hash(id + 2) < 0.6, y = gy(...p); put(old ? 'tin' : 'pot', ...p, a, pick(old ? TIN : CLAY, hash(id + 3)), 45); used.take(...p, 0.25); add('shrub', { x: p[0], z: p[1], y: y + 0.34, a: hash(id + s) * 6.28, s: 0.34 + hash(id + 4) * 0.16, sy: 0.4 + hash(id + 5) * 0.55, rgb: hash(id + 6) < 0.14 ? BOUGAIN : IVY, lim: 50 }); }
+      else if (v < 0.5) { const p = at((v < 0.4 ? 1 : -1) * (w + 0.4), 0.4); if (ok(p, 0.4)) { put(v < 0.36 ? 'carton' : v < 0.42 ? 'flat' : 'crates', ...p, a + (hash(id + 2) - 0.5) * 0.4, pick(CRATE, hash(id + 3)), 50); used.take(...p, 0.4); } }
+      if (hash(id + 7) < (tangled(d.x, d.z) ? 0.07 : 0.045) && hash(id + 8) < 0.9) { const s = hash(id + 9) < 0.5 ? 1 : -1, p = at(s * (w + 0.7), 0.06); if (mine(...p) && T.house(p[0] - d.nx * 0.5, p[1] - d.nz * 0.5, 0.05) && !doors.some((q) => q !== d && Math.hypot(q.x - p[0], q.z - p[1]) < (q.w || 3) / 2 + 0.8)) climb(p[0], p[1], a, id, 0.55, 1.5 + hash(id + 10) * 0.35); }
+    }
 
     // ---------- trees in parks, woods, yards and cemeteries ----------
     const golf = t.areas.find((a) => /golf/i.test(a.name)); // greens and fairways are laid out freely by landmarks/airport.js, but hardly within 9 m of the edge of the course

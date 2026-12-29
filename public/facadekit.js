@@ -255,6 +255,11 @@ ${GLASS}`)
         vec3 tc = pow(vTint.rgb, vec3(2.2)); tc = mix(vec3(dot(tc, vec3(.3, .59, .11))), tc, .78) * 1.14; float dirt = 1.08 * mix(.88, 1.08, smoothstep(.25, .72, big)) * mix(.88, 1.12, fine) * mix(.93, 1.07, mid);
         if (abs(fN.y) < .7) dirt *= mix(.74, 1., smoothstep(0., 1.3, vWP.y + mid * .7 - .3));
         diffuseColor.rgb = fA.rgb * mix(vec3(1.), tc * dirt, fA.a); fGlass = ${pane ? '1.' : '1. - smoothstep(.07, .16, fB.a)'}; diffuseColor.rgb *= 1. - (.16 * step(.03, fDeep) + fDeep * .5) * (1. - fGlass);
+        ${iron || pane ? '' : `{ // the posters in a shop window: which ones hang there, and in what colour, differs from shop to shop
+          vec2 q = vec2(p.x, 1. - p.y) * 512.; float k = 0.; vec4 at = lay == ${L.modDoorShop}. ? vec4(398., 198., 472., 306.) : lay == ${L.stoneDoorShop}. ? vec4(348., 248., 414., 342.) : vec4(0.);
+          if (lay == ${L.flatDoorShop}.) { k = clamp(floor((q.x - 60.) / 72.), 0., 2.); float y = 194. + mod(k, 2.) * 18.; at = vec4(60. + k * 72., y, 122. + k * 72., y + 86.); }
+          if (q.x > at.x && q.y > at.y && q.x < at.z && q.y < at.w) { float u = fract(dot(vTint, vec4(13.1, 37.7, 71.3, 97.9)) + k * .37); if (u < .55) { fGlass = 1.; diffuseColor.rgb = vec3(.1); fA.rgb = vec3(.17); } else diffuseColor.rgb *= .55 + .6 * vec3(fract(u * 17.), fract(u * 29.), fract(u * 43.)); }
+        }`}
         ${iron ? '' : `if (fGlass > .01) {
           vec3 e2 = toEye / dist; float a = vTint.w; bool shop = lay < DEEPN || ${['stoneShop', 'flatShop', 'modShop', 'stoneDoorShop', 'modDoorShop', 'flatDoorShop', 'flatPaper', 'whitewash'].map((k) => `lay == ${L[k]}.`).join(' || ')};
           ${pane ? '' : `if (!shop && lay < POMN && lay != ${L.lattice}. && lay != ${L.bands}. && fract(a * 7.3) < (lay >= ${L.glassA}. && lay <= ${L.glassB}. ? .1 : .4)) { // blinds let down by different amounts
@@ -289,6 +294,7 @@ ${GLASS}`)
 export const hex = (c) => { const n = typeof c === 'number' ? c : new THREE.Color(c).getHex(); return [n >> 16, n >> 8 & 255, n & 255]; };
 export const mul = (c, k) => c.map((v) => Math.max(0, Math.min(255, v * k)));
 
+const N3 = [0, 0, 0], UV = [0, 0, 0, 0]; // for flat(), which runs a hundred thousand times a square: quad() copies them at once
 /** Collects quads. Corners run counter-clockwise from bottom left, seen from the front. */
 export class Quads {
   constructor(whole = false) { this.whole = whole; this.packed = []; this.fresh(); } // whole: the maker still changes earlier quads
@@ -305,7 +311,7 @@ export class Quads {
   /** Any flat quad with a tiling surface, `m` metres per repeat. */
   flat(a, b, c, d, layer, col, m = 3) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.sqrt(x * x + y * y + z * z) || 1;
-    this.quad(a, b, c, d, [x / l, y / l, z / l], [0, 0, Math.sqrt(ux * ux + uy * uy + uz * uz) / m, Math.sqrt(vx * vx + vy * vy + vz * vz) / m], layer, m, m, col);
+    N3[0] = x / l; N3[1] = y / l; N3[2] = z / l; UV[2] = Math.sqrt(ux * ux + uy * uy + uz * uz) / m; UV[3] = Math.sqrt(vx * vx + vy * vy + vz * vz) / m; this.quad(a, b, c, d, N3, UV, layer, m, m, col);
   }
   tri(a, b, c, layer, col, m = 3) { this.flat(a, b, c, a, layer, col, m); const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, k = this.n.length - 12; for (let i = 0; i < 12; i++) this.n[k + i] = n[i % 3] / l;
     const q = this.u.length - 8, lu = Math.hypot(...u) || 1, cu = (v[0] * u[0] + v[1] * u[1] + v[2] * u[2]) / lu, cv = Math.sqrt(Math.max(0, v[0] ** 2 + v[1] ** 2 + v[2] ** 2 - cu * cu)); this.u.splice(q, 8, 0, 0, lu / m, 0, cu / m, cv / m, 0, 0); }

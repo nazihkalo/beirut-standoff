@@ -80,7 +80,7 @@ const CHAIRS = [[236, 235, 230], [236, 235, 230], [120, 40, 36], [36, 92, 60], [
  * a..b is the free stretch of wall, D the depth that may be used. Returns null when there is no room.
  */
 export function terrace(K, a, b, d, D, kind) {
-  const { C, n, t } = K, room = b - a, low = kind === 'dekkeneh' || kind === 'coffee', wood = kind === 'cafe', col = wood ? K.pick([[128, 88, 54], [52, 54, 56]]) : K.pick(CHAIRS), spots = []; let tab = null, cups = true; if (room < 1.4 || D < 0.72) return null;
+  const { C, n, t } = K, room = b - a, low = kind === 'dekkeneh' || kind === 'coffee', wood = kind === 'cafe', col = wood ? K.pick([[128, 88, 54], [52, 54, 56]]) : K.pick(CHAIRS), spots = []; let tab = null, cups = true; if (room < 1.4 || D < 0.56) return null;
   const sit = (s, e, fs, fd) => { const p = K.P(s, 0, e), l = Math.hypot(fs, fd); if (!C.solid(p[0], p[2], 0.22)) spots.push([p[0], p[2], K.y(s, e), (t[0] * fs + n[0] * fd) / l, (t[1] * fs + n[1] * fd) / l]); }; let hose = null;
   if (D > 1.65 && room > 1.9) { const s = a + Math.min(room / 2, 1.1), e = d + 0.95; tab = [s, e, 0.33]; cups = K.rnd() < 0.5; sit(s - 0.68, e, 1, 0.1); sit(s + 0.68, e, -1, 0.1); sit(s + 0.05, e - 0.64, 0, 1); if (!low && room > 2.6) sit(s + 1.4, e - 0.55, -0.3, 1); hose = [s + 0.42, e + 0.45]; } // round a table
   else { const e = d + 0.32, m = Math.min(low ? 3 : 4, Math.floor((room - 0.44) / 0.6)); let s = a + 0.3; for (let i = 0; i < m; i++) { sit(s, e, (K.rnd() - 0.5) * 0.7, 1); s += 0.6; if (i === 0) { tab = [s - 0.08, e + 0.05, 0.19]; s += 0.44; } } hose = [s - 0.12, e]; } // in a row against the wall, watching the street

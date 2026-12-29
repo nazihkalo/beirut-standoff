@@ -283,6 +283,8 @@ export class View {
       // Buildings hardly change, so the coarse maps redraw only after some movement or now and then, and never both in one frame.
       const moved = a !== s.a || b !== s.b; if (!moved && (this.frame + i) % c.every) return;
       if (i === 2 && this.suns[1].shadow.needsUpdate && s.a !== undefined && Math.abs(a - s.a) + Math.abs(b - s.b) < 60) return;
+      if (LITE && s.a !== undefined && Math.abs(a - s.a) + Math.abs(b - s.b) < 60) { // a phone never draws two shadow maps in one frame: the close one leaves a single frame to the wide one
+        if (i === 0 && this.turn) return; if (i === 2 && !this.turn) { this.turn = true; return; } } if (i === 2) this.turn = false;
       s.a = a; s.b = b; s.target.position.set(0, 0, 0).addScaledVector(this.ax, a).addScaledVector(this.ay, b);
       // Slide along the light so that the target lies on the ground; this does not change the picture, only the depth range.
       s.target.position.addScaledVector(SUN_DIR, (y - s.target.position.y) / SUN_DIR.y);
@@ -411,6 +413,6 @@ export class View {
 
   dispose() {
     for (const t of this.targets) t.dispose(); for (const t of this.eyes) t.dispose(); this.skyMap.dispose(); this.env.dispose(); this.cube.dispose(); this.street.dispose(); for (const s of this.suns) s.dispose();
-    for (const m of [this.ao, this.aoBlur, this.steady, this.air, this.mirror, this.meter, this.dome.material, this.down, this.up, this.final]) m.dispose(); this.quad.geometry.dispose(); this.renderer.dispose();
+    for (const m of [this.ao, this.aoBlur, this.steady, this.air, this.mirror, this.meter, this.dome.material, this.down, this.up, this.final]) m.dispose(); this.quad.geometry.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); /* or the browser keeps about 1 GB of graphics memory for every game played */
   }
 }

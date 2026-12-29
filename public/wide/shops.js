@@ -70,7 +70,7 @@ function shopFront(C, f, low) {
   if (flat && !out) { q.box(o, t, n, -h, h, y1, y1 + B, 0, F, L.plaster, wall, { bottom: false }); if (k.sign === 'paint') q.box(o, t, n, -h + 0.08, h - 0.08, y1 + 0.04, y1 + B - 0.05, F, F + 0.012, L.plaster, bg.map((v, i) => v * 0.78 + wall[i] * 0.22)); X = F - 0.055; } // painted straight on the wall, a little washed out
   else if (light) { const a = q.c.length, pale = bg.map((v) => Math.min(255, v * 0.8 + 8)); q.box(o, t, n, -h + 0.04, h - 0.04, y1 + 0.02, y1 + B, out && out - 0.05, X + 0.14, L.metal, pale, { back: !!out }); C.glow(q, a); for (const y of [y1 - 0.01, y1 + B - 0.02]) q.box(o, t, n, -h, h, y, y + 0.045, out && out - 0.06, X + 0.16, L.metal, [176, 178, 178], { back: !!out }); X += 0.07; }
   else { q.box(o, t, n, -h, h, y1, y1 + B, out && out - 0.05, X + 0.07, L.metal, bg, { back: !!out }); if (k.sign !== 'letters') q.box(o, t, n, -h - 0.02, h + 0.02, y1 + B, y1 + B + 0.06, out && out - 0.05, X + 0.12, L.metal, k.edge ? hex(k.edge) : mul(bg, 0.65), { back: !!out }); } f.signTop = y1 + B + 0.06; f.signHalf = h;
-  if (f.cover && r2 > 0.45) { const c = f.cover, y = c.y + 0.18, d = c.depth; q.box(o, t, n, -h + 0.2, h - 0.2, y - 0.31, y + 0.31, d, d + 0.08, L.metal, bg, { back: true }); ink.put(boardText(tidy(f.name)), P(0, y, d + 0.095), n, 0.62, w2 - 0.7, col, face); } // again on the edge of the canopy, for the street
+  if (f.cover && r2 > 0.8) { const c = f.cover, y = c.y + 0.18, d = c.depth; q.box(o, t, n, -h + 0.2, h - 0.2, y - 0.31, y + 0.31, d, d + 0.08, L.metal, bg, { back: true }); ink.put(boardText(tidy(f.name)), P(0, y, d + 0.095), n, 0.62, w2 - 0.7, col, face); } // again on the edge of the canopy, for the street
   const word = k.word && (f.key || !isArabic(f.name)) && w2 > 3 ? k.word : '', stack = word && B > 0.9, side = word && !stack ? Math.min(f.key ? w2 * 0.42 : 1.25, w2 * (f.key ? 0.42 : 0.28)) : 0, name = boardText(tidy(f.name)), tone = k.sign === 'faded' ? paint('#6a5f54') : col, big = k.sign === 'letters' ? 0.8 : 0.66; // the name as mapped, and the trade in another language beside or below it
   if (name) { if (stack) { ink.put(name, P(0, y1 + 0.62, X + 0.085), n, 0.62, w2 - 0.3, tone, face); ink.put(word, P(0, y1 + 0.2, X + 0.085), n, 0.36, w2 - 0.5, tone); } else { ink.put(name, P(-side / 2, ym, X + 0.085), n, big, w2 - 0.3 - side, tone, bare ? FACES[2] : face); if (word) ink.put(word, P(h - side / 2 - 0.08, ym, X + 0.085), n, 0.56, side - 0.08, tone); } }
   // a small sign across the pavement, for those who come along it
@@ -87,27 +87,36 @@ function shopFront(C, f, low) {
 }
 /** A shop without a window: its picture lies in a frame, set back into the wall where the house has an opening for it. */
 function openFront(C, { o, t, n, P, h, y0, top, F, r, front, room, skin, deep }) {
-  const { q } = C, side = 0.14, a = -h + side, b = h - side, lid = y0 + top - 0.1, sill = front === 'hatch' ? y0 + 1.02 : y0, D = front === 'shut' ? F - 0.09 : deep ? -deep : 0.03, dim = [150, 146, 138];
+  const { q } = C, side = 0.14, a = -h + side, b = h - side, lid = y0 + top - 0.1, sill = front === 'hatch' ? y0 + 1.02 : y0, D = front === 'shut' ? F - 0.09 : deep ? -deep : 0.08, dim = [150, 146, 138];
   q.box(o, t, n, -h, a, y0, y0 + top, 0, F, L.panel, skin, { bottom: false }); q.box(o, t, n, b, h, y0, y0 + top, 0, F, L.panel, skin, { bottom: false }); q.box(o, t, n, a, b, lid, y0 + top, 0, F, L.metal, [84, 86, 86]);
   const roll = (from, to, d) => { const k = (to - from) / (lid - y0); q.quad(P(a, from, d), P(b, from, d), P(b, to, d), P(a, to, d), [n[0], 0, n[1]], [0.12, 0.02 + 0.6 * (1 - k), 0.88, 0.62], L.gate, b - a, to - from, [255, 255, 255]); };
   if (front === 'shut') { roll(y0, lid, D); return; }
-  const from = q.c.length; if (room === 'empty') q.quad(P(a, sill, D), P(b, sill, D), P(b, lid, D), P(a, lid, D), [n[0], 0, n[1]], [0, 0, 1, 1], L.metal, 1, 1, [40, 38, 36]); /* a dark workshop */ else q.quad(P(a, sill, D), P(b, sill, D), P(b, lid, D), P(a, lid, D), [n[0], 0, n[1]], [0.02, front === 'hatch' ? 0.34 : 0.03, 0.98, 0.92], L['room_' + room], b - a, lid - sill, [255, 255, 255]); if (room !== 'empty') C.glow(q, from);
+  const from = q.c.length; if (room === 'tiles') butchery(C, { o, t, n, a, b, D, y0, lid }); else if (room === 'empty') q.quad(P(a, sill, D), P(b, sill, D), P(b, lid, D), P(a, lid, D), [n[0], 0, n[1]], [0, 0, 1, 1], L.metal, 1, 1, [40, 38, 36]); /* a dark workshop */ else q.quad(P(a, sill, D), P(b, sill, D), P(b, lid, D), P(a, lid, D), [n[0], 0, n[1]], [0.02, front === 'hatch' ? 0.34 : 0.03, 0.98, 0.92], L['room_' + room], b - a, lid - sill, [255, 255, 255]); if (!/empty|tiles/.test(room)) C.glow(q, from);
   if (deep) { q.flat(P(a, sill, D), P(a, sill, 0.02), P(a, lid, 0.02), P(a, lid, D), L.plaster, dim); q.flat(P(b, sill, 0.02), P(b, sill, D), P(b, lid, D), P(b, lid, 0.02), L.plaster, dim); q.flat(P(a, sill, 0.02), P(b, sill, 0.02), P(b, sill, D), P(a, sill, D), L.panel, dim); q.flat(P(a, lid, D), P(b, lid, D), P(b, lid, 0.02), P(a, lid, 0.02), L.plaster, dim); }
   if (front === 'hatch') { q.box(o, t, n, a, b, y0, sill, 0, F, L.panel, mul(skin, 0.9), { bottom: false }); q.box(o, t, n, a - 0.05, b + 0.05, sill, sill + 0.05, 0, F + 0.24, L.metal, [168, 170, 168]); }
   if (front === 'half') { const y = lid - (lid - y0) * (0.18 + r * 0.4); roll(y, lid, F - 0.05); q.box(o, t, n, a, b, y - 0.05, y, 0.03, F - 0.03, L.metal, [92, 94, 94]); }
 }
-const PLACE = { dekkeneh: 0, coffee: 0.3, nargileh: 0, cafe: 0.15, food: 0.45 };
+/** Behind the butcher's counter: pale tiles, a rail with joints of meat, a white counter. */
+function butchery(C, { o, t, n, a, b, D, y0, lid }) {
+  const { q } = C, w = b - a, from = q.c.length, box = (s0, s1, y, Y, d, D2, col) => q.box(o, t, n, s0, s1, y, Y, d, D2, L.panel, col, { bottom: false }); box(a, b, y0, lid, D - 0.02, D, [206, 212, 208]); box(a, b, y0 + 1, y0 + 1.03, D, D + 0.01, [150, 60, 54]); box(a, b, lid - 0.36, lid - 0.33, D, D + 0.03, [120, 124, 126]);
+  for (let i = 0, m = Math.max(2, Math.floor(w / 0.42)); i < m; i++) { const s = a + w * (i + 0.5) / m, l = 0.5 + (i * 7 % 4) * 0.1; box(s - 0.11, s + 0.11, lid - 0.36 - l, lid - 0.36, D, D + 0.05, i % 3 ? [168, 58, 50] : [214, 158, 142]); } C.glow(q, from);
+  box(a, b, y0, y0 + 0.95, D, D + 0.06, [226, 228, 224]);
+}
+/** In the popular quarters these owners sit in front of their own shop. */
+const SITS = /^(barber|garage|tyres|tools|tailor|veg|roastery|furniture|plastics|lamps|laundry|phone|butcher)$/;
+const PLACE = { dekkeneh: 0, coffee: 0.15, nargileh: 0, cafe: 0.1, food: 0.3 };
 /** Goods on both sides of the door and, now and then, people's chairs. A way of 1.2 m stays free along the kerb, and the door is never blocked. */
 function outside(C, f, k, { at, t, n, h, y1, F, r, w2, glass, front }) {
-  const spot = (s) => C.free(at[0] + t[0] * s + n[0] * 0.7, at[1] + t[1] * s + n[1] * 0.7) + 0.7, room = Math.min(spot(-h * 0.7), spot(0), spot(h * 0.7)) - 1.2 - F, K = kit(C, at, t, n, r), door = front === 'glass' ? (glass === L.flatDoorShop ? -h * 0.55 : h * 0.55) : 0, gap = front === 'hatch' ? 0.35 : 0.5, top = y1 - (k.awning ? 0.12 : 0);
+  const spot = (s) => C.free(at[0] + t[0] * s + n[0] * 0.7, at[1] + t[1] * s + n[1] * 0.7) + 0.7, room = Math.min(spot(-h * 0.7), spot(0), spot(h * 0.7)) - 1.2 - F, K = kit(C, at, t, n, r), seat = k.seat || (C.old > 0.5 && SITS.test(k.key) && r * 19 % 1 > 0.2 ? 'coffee' : ''), door = front === 'glass' ? (glass === L.flatDoorShop ? -h * 0.55 : h * 0.55) : seat ? Math.max(0, 2.4 - h) : 0, gap = front === 'hatch' ? 0.35 : 0.5, top = y1 - (k.awning ? 0.12 : 0);
   if (C.solid(...[0, 1].map((i) => at[i] + n[i] * 0.8), 0.5)) return; const D = Math.min(1.05, room), sides = [[-h + 0.12, door - gap], [door + gap, h - 0.12]].filter(([a, b]) => b - a > 0.55).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
-  // Who sits here? One group in about 60 m of shopping street, fewer elsewhere, and more often where the street is the living room.
-  if (k.seat && room > 0.72 && t2(C, f) && r * 13 % 1 > PLACE[k.seat]) { const a = sides[0]; let g = a && terrace(K, a[0], a[1], F + 0.02, room, k.seat); if (g) { sides.shift(); const p = K.P(door, 0, F); g.door = [p[0], p[2]]; } else { for (const e of r > 0.5 ? [1, -1] : [-1, 1]) { const s0 = e > 0 ? h + 0.1 : -h - 2.3, s1 = s0 + 2.2, mid = (s0 + s1) / 2, p = (s, d) => [at[0] + t[0] * s + n[0] * d, at[1] + t[1] * s + n[1] * d]; if (C.taken(p(mid, 0), n, 1.1, f) || !C.solid(...p(s0 + 0.1, -0.4), 0.05) || !C.solid(...p(s1 - 0.1, -0.4), 0.05) || Math.min(C.free(...p(s0, 0.7)), C.free(...p(s1, 0.7))) + 0.7 < 2.1) continue; g = terrace(K, s0, s1, 0.04, Math.min(room, 1.5), k.seat); if (g) break; } } if (g) { g.door ??= null; C.terraces.push(g); } }
+  // Who sits here? A chair or two fit against the wall even on a narrow pavement, as long as people can still squeeze past; a round table needs the full width.
+  const lean = room > 1.65 ? room : Math.min(room + 0.5, 1.6);
+  if (seat && lean > 0.58 && t2(C, f) && r * 13 % 1 > PLACE[seat]) { const a = sides[0]; let g = a && terrace(K, a[0], a[1], F + 0.02, lean, seat); if (g) { sides.shift(); const p = K.P(door, 0, F); g.door = [p[0], p[2]]; } else { for (const e of r > 0.5 ? [1, -1] : [-1, 1]) { const s0 = e > 0 ? h + 0.1 : -h - 2.3, s1 = s0 + 2.2, mid = (s0 + s1) / 2, p = (s, d) => [at[0] + t[0] * s + n[0] * d, at[1] + t[1] * s + n[1] * d]; if (C.taken(p(mid, 0), n, 1.1, f) || !C.solid(...p(s0 + 0.1, -0.4), 0.05) || !C.solid(...p(s1 - 0.1, -0.4), 0.05) || Math.min(C.free(...p(s0, 0.7)), C.free(...p(s1, 0.7))) + 0.7 < 2.1) continue; g = terrace(K, s0, s1, 0.04, Math.min(lean, 1.5), seat); if (g) break; } } if (g) { g.door ??= null; C.terraces.push(g); } }
   if (!k.goods?.length) return; const list = LITE ? k.goods.slice(0, 2) : k.goods; let i = 0, used = 0;
   for (const [a, b] of sides) for (let s = a; i < list.length && b - s > 0.55;) { const name = list[(i + (r > 0.5 && k.goods.length > 2 ? 1 : 0)) % list.length], thin = /hang|pole|posters|cloth|bulbs|rates|brooms|meat|spit|oven/.test(name); if (!thin && D < 0.42) { i++; continue; } const w = GOODS[name](K, s, Math.min(b, s + 2.4), Math.max(D, 0.12), F + 0.02, top); i++; if (/hang|cloth|bulbs/.test(name)) { if (used++ > 1) break; continue; } if (!w) continue; if (!/pole|posters|rates|brooms/.test(name)) for (let m = Math.ceil(w / 0.9), j = 0; j < m; j++) { const p = K.P(s + w * (j + 0.5) / m, 0, F + 0.3); C.goods.push([p[0], p[2], Math.max(0.35, w / m / 2)]); } s += w + 0.05; if (f.cover || f.key || i < 2) continue; break; }
 }
 /** Far enough from the last group? */
-function t2(C, f) { const { x, z } = f.at, kind = C.nearest(x, z, 18)?.r.kind || '', far = /primary|secondary|tertiary|pedestrian/.test(kind) ? 42 - C.old * 12 : 75 - C.old * 25; return !C.terraces.some((g) => Math.hypot(g.x - x, g.z - z) < far); }
+function t2(C, f) { const { x, z } = f.at, kind = C.nearest(x, z, 18)?.r.kind || '', far = /primary|secondary|tertiary|pedestrian/.test(kind) ? 38 - C.old * 12 : 48 - C.old * 22; return !C.terraces.some((g) => Math.hypot(g.x - x, g.z - z) < far); }
 
 /** Neighbours on one wall must not run into each other. */
 function spread(list) {
@@ -119,7 +128,7 @@ export const layer = {
   name: 'shops', casts: false,
   *build(t, wide) {
     const C = context(t, wide), low = new Map(), named = t.fronts.filter((f) => !f.at.host.custom); spread(named); yield;
-    const walls = yield* streetWalls(C), list = [...named, ...(yield* unnamed(C, walls, named))]; yield* covered(C, walls, list); C.fronts = list;
+    const walls = yield* streetWalls(C), more = yield* unnamed(C, walls, named), list = [...more.filter((f) => f.trade === 'dekkeneh'), ...named, ...more.filter((f) => f.trade !== 'dekkeneh')]; /* the corner stores choose first who may put chairs out */ yield* covered(C, walls, list); C.fronts = list;
     for (const f of list) { const b = f.at.host; if (!low.has(b)) low.set(b, baseOf(b, wide)); shopFront(C, f, low.get(b)); yield; } t.terraces = C.terraces; t.goods = C.goods; /* for life.js: where people sit, and what stands on the pavement as [x, z, half width] */
     yield* fuelStations(C); yield* namePlates(C, list, low); yield* roadSigns(C);
     const g = new THREE.Group(), [solid] = facadeMaterials(), add = (m, far) => { m.receiveShadow = true; m.userData.far = far; g.add(m); };

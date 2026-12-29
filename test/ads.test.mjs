@@ -45,7 +45,7 @@ test('only real pictures of the right size are taken', () => {
   assert.equal(readPicture(ART.big, [1024, 512]).type, 'image/jpeg'); for (const bad of [jpeg(10, 10), btoa('<svg onload=alert(1)>'), '%%', undefined, btoa('GIF89a')]) assert.throws(() => readPicture(bad, [1024, 512]), { status: 400 });
 });
 test('a booking is authorised, approved, charged once, shown, and ends', async () => {
-  const s = setup(), o = await s.book(BIG.slice(0, 2)); assert.match(o.pay, /^https:\/\/checkout\.stripe\.com/); const f = s.calls[0].form; assert.equal(f['payment_intent_data[capture_method]'], 'manual'); assert.equal(f['allowed_payment_method_types[0]'], 'card'); assert.equal(f['line_items[0][price_data][unit_amount]'], '600');
+  const s = setup(), o = await s.book(BIG.slice(0, 2)); assert.match(o.pay, /^https:\/\/checkout\.stripe\.com/); const f = s.calls[0].form; assert.equal(f['payment_intent_data[capture_method]'], 'manual'); assert.equal(f['allowed_payment_method_types[0]'], 'card'); assert.equal(f['managed_payments[enabled]'], 'false'); assert.equal(f['line_items[0][price_data][unit_amount]'], '600');
   assert.equal((await s.mine(o)).state, 'draft'); assert.equal((await s.call('live')).ads.length, 0); assert.equal((await s.call('market')).taken.length, 0, 'unpaid bookings block nothing');
   await s.authorise(1); assert.equal((await s.mine(o)).state, 'review'); assert.equal((await s.call('market')).taken.length, 2); assert.equal((await s.call('live')).ads.length, 0, 'nothing shows before approval');
   assert.equal((await s.decide(o.order, 'approve')).status, 200); assert.equal(s.calls.filter((c) => c.path === 'payment_intents/pi_1/capture').length, 1); assert.equal((await s.decide(o.order, 'approve')).status, 409);

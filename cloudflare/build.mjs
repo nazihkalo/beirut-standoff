@@ -2,6 +2,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CARDS, cardFile } from '../public/share.js';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.dirname(here), out = path.join(here, 'dist'), three = path.join(root, 'node_modules/three');
 const site = process.env.SITE || 'https://beirutstandoff.app'; // link previews need the full address
 await rm(out, { recursive: true, force: true });
@@ -21,6 +22,9 @@ if (site) swap('content="/assets/ui/share.jpg"', `content="${site}/assets/ui/sha
 swap('Some missions are written by Claude.', '');
 swap('<section id="today"', '<section id="today" data-live');
 await writeFile(path.join(out, 'index.html'), page);
+// One small page per share picture: chat apps read the picture from it, people are sent on to the game.
+await mkdir(path.join(out, 'c')); const about = page.match(/<meta name="description" content="[^"]*">/)[0], esc = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+for (const c of CARDS.slice(1)) await writeFile(path.join(out, 'c', c.id + '.html'), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Beirut Standoff</title>${about}<meta property="og:title" content="Beirut Standoff"><meta property="og:description" content="${esc(c.line)}"><meta property="og:type" content="website"><meta property="og:url" content="${site}/c/${c.id}"><meta property="og:image" content="${site}${cardFile(c.id)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(c.name)}"><meta name="twitter:card" content="summary_large_image"><script>location.replace('/' + location.search)</script></head><body><a href="/">Play Beirut Standoff</a></body></html>`);
 // Cloudflare compresses only some file types; served as wasm, the 9.8 MB of people shrinks to 6.3 MB.
 await writeFile(path.join(out, '_headers'), '/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: strict-origin-when-cross-origin\n\n/assets/*.bin\n  Content-Type: application/wasm\n\nhttps://:sub.nazihkalo.workers.dev/*\n  X-Robots-Tag: noindex\n');
 console.log('Built', path.relative(root, out));

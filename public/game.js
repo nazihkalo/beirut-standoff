@@ -13,6 +13,8 @@ import { clamp, damp, wrap, gearbox, junctions, Locks, clearance, discoveries, h
 import { Screens } from './screens.js';
 import { Crowd } from './crowd.js';
 import { Effects, makeBeacon, makeCard, makeRoadworks } from './effects.js';
+import { Iqos } from './iqos.js';
+import { poseGirl } from './girl.js';
 import { settle, sendWaiting } from './device.js';
 
 const LOW = 1.5; // parked cars and street furniture are lower than this: people see over them, but nothing walks or drives through
@@ -46,7 +48,7 @@ export class Game {
     this.car = null; this.addCar(at.x, at.z, h, 0xf2a93b, 'parked');
     const c0 = this.cars[0], sp = world.walls.resolve(c0.x - Math.sin(h) * 4.2 + Math.cos(h) * 1.6 * this.lane, c0.z - Math.cos(h) * 4.2 - Math.sin(h) * 1.6 * this.lane, 0.5);
     this.me = { ...makePerson({ shirt: 0xe4572e, pants: 0x2e4057, skin: 0xd99e73, hair: 0x2a1d17 }), x: sp.x, z: sp.z, y: 0, vy: 0, h, speed: 0, state: 'foot', anim: 0 };
-    this.scene.add(this.me.root);
+    this.scene.add(this.me.root); this.iqos = new Iqos(this);
     this.yaw = h; this.pitch = 0.22; this.lookIdle = 9; this.camDist = 5; this.camPos = new THREE.Vector3(sp.x - Math.sin(h) * 6, 3, sp.z - Math.cos(h) * 6);
     for (let i = 0; i < 24; i++) this.spawnTraffic(null, i < 14);
     this.pg = buildGraph(world.roads.map((r) => ({ ...r, drivable: true })), world.walls); // people also use streets closed to cars
@@ -87,7 +89,7 @@ export class Game {
     const dz = (v) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84), b = (i) => g.buttons[i]?.value || 0;
     p.x = dz(g.axes[0]); p.z = -dz(g.axes[1]); p.gas = b(7) - b(6); p.hand = b(this.car ? 0 : 99); p.run = b(10) || b(1);
     const lx = dz(g.axes[2]), ly = dz(g.axes[3]); if (lx || ly) this.look(lx * Math.abs(lx) * 950 * dt, ly * Math.abs(ly) * 650 * dt);
-    [[3, 'KeyE'], [0, 'Space'], [2, 'KeyF'], [14, 'KeyQ'], [15, 'KeyT'], [11, 'KeyH'], [13, 'KeyR']].forEach(([i, code]) => { const on = b(i) > 0.5; if (on && !p.was[i]) this.press(code); p.was[i] = on; });
+    [[3, 'KeyE'], [0, 'Space'], [2, 'KeyF'], [14, 'KeyQ'], [15, 'KeyT'], [11, 'KeyH'], [13, 'KeyR'], [12, 'KeyI']].forEach(([i, code]) => { const on = b(i) > 0.5; if (on && !p.was[i]) this.press(code); p.was[i] = on; });
     if (b(9) > 0.5 && !p.start) this.ui.pause?.(true); p.start = b(9) > 0.5;
   }
   axis() { const c = (v) => clamp(v, -1, 1); return [c(this.down('KeyD', 'ArrowRight') - this.down('KeyA', 'ArrowLeft') + this.pad.x + this.touch.x), c(this.down('KeyW', 'ArrowUp') - this.down('KeyS', 'ArrowDown') + (this.car ? this.pad.gas : this.pad.z) + this.touch.z)]; }
@@ -105,6 +107,7 @@ export class Game {
   /** Ground height under a walker, eased so a kerb is a step and not a jolt. */
   footY(o, dt) { const y = this.y(o.x, o.z, o.gy); return o.gy = o.gy === undefined || Math.abs(y - o.gy) > 0.6 ? y : damp(o.gy, y, 16, dt); }
   press(code) {
+    if (this.city?.day?.press(code)) return; if (code === 'KeyI' && !this.arrest) return this.iqos.press();
     if (this.arrest || this.standoff?.press(code) || this.city?.press(code)) return;
     const f = { KeyE: 'useCar', KeyT: 'toggleAuto', KeyH: 'horn', KeyM: 'toggleSound', KeyF: 'photo', KeyQ: 'toggleRadio', KeyR: this.run?.state === 'failed' ? 'retry' : 'backOnRoad', Space: 'jump', Digit1: 'buy1', Digit2: 'buy2' }[code]; if (f) this[f]();
   }
@@ -492,7 +495,7 @@ export class Game {
   }
   doorPoint(c, s = 1, out = 1.45 + (c.m.wide || 0)) { const k = this.lane * s; return { x: c.x + Math.cos(c.h) * out * k - Math.sin(c.h) * 0.15, z: c.z - Math.sin(c.h) * out * k - Math.cos(c.h) * 0.15 }; }
   stepMe(dt) {
-    const me = this.me; if (me.state === 'entering' || me.state === 'exiting') me.gx = undefined;
+    const me = this.me; if (this.city?.day?.scene) return this.city.day.hold(dt); if (me.state === 'entering' || me.state === 'exiting') me.gx = undefined;
     let [ix, iz] = this.arrest || me.down ? [0, 0] : this.axis(); if (this.arrest && this.car) { this.car.vx *= Math.exp(-4 * dt); this.car.vz *= Math.exp(-4 * dt); }
     let mode = 'move', turn = 0;
     if (me.state === 'foot') {
@@ -542,7 +545,8 @@ export class Game {
     }
     if (me.state !== 'car' && !me.down) { me.root.position.set(me.x, this.footY(me, dt) + me.y, me.z); me.root.rotation.y = me.h; }
     if (me.state === 'foot') { const v = Math.hypot(me.x - (me.px ?? me.x), me.z - (me.pz ?? me.z)) / dt; me.moved = damp(me.moved || 0, Math.min(v, me.speed + 0.5), 14, dt); if (me.moved < 0.15) me.moved = 0; } me.px = me.x; me.pz = me.z; // legs follow the ground really covered
-    animatePerson(me, dt, { speed: me.state === 'foot' && !me.y ? me.moved : me.speed, mode: me.down ? 'down' : mode, turn, hold: me.state === 'foot' && this.standoff?.live ? this.standoff.hold() : null });
+    animatePerson(me, dt, { speed: me.state === 'foot' && !me.y ? me.moved : me.speed, mode: me.down ? 'down' : mode, turn, hold: me.state === 'foot' && this.standoff?.live && !this.iqos.on ? this.standoff.hold() : null });
+    this.iqos.step(dt); if (me.girl) poseGirl(me, dt, { busy: me.state !== 'foot' || me.down || this.iqos.fade > 0, still: me.moved < 0.3 });
   }
 
   surface(x, z) { return this.road(x, z) ? 'asphalt' : this.lawns.some((a) => inRing(x, z, a.pts)) ? 'grass' : 'stone'; }
@@ -560,12 +564,14 @@ export class Game {
   /** Keep to the route we have while we are on it. A fresh one from the nearest node can point behind the car, and would then flip back and forth. */
   reroute(force) {
     if (!this.run?.target) { this.path = null; return; }
-    if (!force && this.path?.length && this.pathTo === this.run.target.node) {
+    const T = this.run.target, walk = !!this.me.girl && !this.car, G = walk ? this.pg : this.g, to = walk ? T.foot ??= nearestNode(this.pg, T.x ?? this.g.nodes[T.node].x, T.z ?? this.g.nodes[T.node].z) : T.node; // the Matcha Girl is shown the way through the streets closed to cars
+    if (walk) { const d = Math.hypot(T.x - this.me.x, T.z - this.me.z); if (this.world.walls.cast(this.me.x, this.me.z, T.x, T.z, LOW) === 1) { this.path = [{ x: T.x, z: T.z }]; this.pathTo = null; this.pathLength = d; return; } } // straight across an open square
+    if (!force && this.path?.length && this.pathTo === to && this.onFoot === walk) {
       const p = along(this.path, this.me.x, this.me.z); if (p.off < (this.car ? 9 : 14)) { if (p.i) this.path = this.path.slice(p.i); this.pathLength = p.left + p.off; return; }
     }
     if (!force && this.t < (this.nextRoute || 0)) return;
-    this.nextRoute = this.t + 0.7; const N = this.g.nodes, to = this.run.target.node, c = this.car, W = this.world.walls; if (this.flow?.to !== to || this.flow.car !== !!c) this.flow = Object.assign(field(this.g, to, c ? 5 : 1), { car: !!c });
-    const r = join(this.g, this.flow, this.me.x, this.me.z, c ? c.h : null, (n) => W.cast(this.me.x, this.me.z, n.x, n.z, LOW) === 1 && (!c || W.cast(c.x, c.z, n.x, n.z) === 1 || (divided(W, c.x, c.z, n.x, n.z) ? 2000 : 70))); // in sight over a fence or a row of parked cars is no way through
+    this.nextRoute = this.t + 0.7; const N = G.nodes, c = this.car, W = this.world.walls; if (this.flow?.to !== to || this.flow.car !== !!c || this.onFoot !== walk) this.flow = Object.assign(field(G, to, c ? 5 : 1), { car: !!c }); this.onFoot = walk;
+    const r = join(G, this.flow, this.me.x, this.me.z, c ? c.h : null, (n) => W.cast(this.me.x, this.me.z, n.x, n.z, LOW) === 1 && (!c || W.cast(c.x, c.z, n.x, n.z) === 1 || (divided(W, c.x, c.z, n.x, n.z) ? 2000 : 70))); // in sight over a fence or a row of parked cars is no way through
     if (r) { this.path = r.path.map((i) => N[i]); this.pathTo = to; this.pathLength = r.length + Math.hypot(this.path[0].x - this.me.x, this.path[0].z - this.me.z); }
   }
   stepMission(dt) {
@@ -636,10 +642,11 @@ export class Game {
       else if (!car && me.speed > 1 && !this.down('KeyS', 'ArrowDown')) this.yaw += wrap(me.h - this.yaw) * (1 - Math.exp(-1.1 * dt));
       this.pitch = damp(this.pitch, car ? 0.24 : 0.2, 1.5, dt);
     }
+    const smoke = this.city?.day?.scene ? this.city.day.view(dt) : this.iqos.view(dt); this.yaw += smoke.turn;
     const sp = car ? Math.abs(car.f) : 0, y0 = car ? car.gy : this.y(me.x, me.z, me.gy); this.groundY = this.groundY === undefined ? y0 : damp(this.groundY, y0, 9, dt);
     // The point we orbit trails the player slightly, which gives cars weight. A jump in position (new game, tests) snaps it.
     const f = this.focus ||= { x: me.x, z: me.z }; if (Math.hypot(f.x - me.x, f.z - me.z) > 6) Object.assign(f, { x: me.x, z: me.z }); const fk = car ? 16 : 20; f.x = damp(f.x, me.x, fk, dt); f.z = damp(f.z, me.z, fk, dt);
-    this.side = damp(this.side ?? 0, car ? 0 : 0.5, 5, dt); const tall = this.camera.aspect < 0.8; /* a phone held upright sees little to the sides, so the camera stands further back */ this.reach = damp(this.reach ?? 4, (car ? 6.4 + (car.m.back || 0) + sp * 0.06 : 4.1 + Math.max(0, me.speed - 5) * 0.14) * (tall ? (car ? 1.6 : 1.2) : 1), 3, dt); this.tall = damp(this.tall ?? 1.6, car ? car.m.tall || 1.45 : 1.62, 5, dt);
+    this.side = damp(this.side ?? 0, car ? 0 : 0.5 - (this.camera.aspect < 0.8 ? 0.5 : 0.3) * smoke.k, 5, dt); const tall = this.camera.aspect < 0.8; /* a phone held upright sees little to the sides, so the camera stands further back */ this.reach = damp(this.reach ?? 4, (car ? 6.4 + (car.m.back || 0) + sp * 0.06 : 4.1 + Math.max(0, me.speed - 5) * 0.14) * (tall ? (car ? 1.6 : 1.2) : 1) * smoke.near, 3, dt); this.tall = damp(this.tall ?? 1.6, car ? car.m.tall || 1.45 : 1.62 - 0.16 * smoke.k, 5, dt);
     const ty = this.groundY + this.tall + Math.max(0, me.y) * 0.6, W = this.wallsAt(f.x, f.z, car ? car.gy : me.gy), cp = Math.cos(this.pitch), dx = -Math.sin(this.yaw), dz = -Math.cos(this.yaw);
     const rx = -Math.cos(this.yaw), rz = Math.sin(this.yaw), side = clearance(W, f.x, f.z, rx, rz, this.side, 1.5, 0.05), sx = f.x + rx * side, sz = f.z + rz * side; // over the shoulder on foot
     const vx = car ? car.vx : Math.sin(me.h) * (me.moved || 0), vz = car ? car.vz : Math.cos(me.h) * (me.moved || 0);
@@ -661,7 +668,7 @@ export class Game {
     }
     me.root.visible = !!car || D > 0.75;
     const fov = (car ? 58 : 57) + (car ? Math.min(19, sp * 0.62) : Math.max(0, me.speed - 5) * 1.3); if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = damp(this.camera.fov, fov, 3.5, dt); this.camera.updateProjectionMatrix(); }
-    const q = 4; this.view.follow(Math.round((me.x + Math.sin(this.yaw) * 35) / q) * q, Math.round((me.z + Math.cos(this.yaw) * 35) / q) * q, this.groundY);
+    const q = 4; this.view.follow(Math.round((me.x + Math.sin(this.yaw) * 35) / q) * q, Math.round((me.z + Math.cos(this.yaw) * 35) / q) * q, this.groundY); this.yaw -= smoke.turn;
   }
 
   step(dt) {

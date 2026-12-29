@@ -1,25 +1,43 @@
 // Sharing: a link that drops a friend into the same mission, a message, and a picture of the game as it looks right now.
 import { clock } from './today.js';
-const SITE = 'https://beirutstandoff.app', ROLES = ['protest', 'forces', 'driver', 'landed', 'flight', 'drive'], PLACES = ['downtown', 'serail', 'airport'], NAME = { protest: 'a protester', forces: 'the security forces', driver: 'a driver stuck in traffic', landed: 'a traveller with a suitcase', flight: 'a traveller late for a flight' };
+const SITE = 'https://beirutstandoff.app', ROLES = ['protest', 'forces', 'driver', 'landed', 'flight', 'drive', 'girl'], PLACES = ['downtown', 'serail', 'airport'], NAME = { protest: 'a protester', forces: 'the security forces', driver: 'a driver stuck in traffic', landed: 'a traveller with a suitcase', flight: 'a traveller late for a flight' };
 const SIDE = { protest: 'the protesters', forces: 'the security forces', valet: 'the Valets' };
 
 /** The address to share. A copy on somebody's own computer still shares the real site. */
-export function shareLink({ side, place, ms } = {}, home = SITE) {
-  const u = new URL('/', /^https:\/\//.test(home) ? home : SITE); if (!ROLES.includes(side)) return u.href; u.searchParams.set('side', side); if (side === 'drive') return u.href;
+/** The pictures to choose from. Each has its own address, /c/<id>, because chat apps show the picture of the page a link leads to. */
+export const CARDS = [
+  { id: 'barricade', name: 'The barricade', line: 'Pick a side in Beirut, or just steal the tank. It runs in your browser.' },
+  { id: 'forces', name: 'Security forces', line: 'I am with the security forces. Come and clear the road with me.' },
+  { id: 'car', name: 'On the road', line: 'Every car in Beirut is unlocked. Come for a drive.' },
+  { id: 'mosque', name: 'Al-Amin Mosque', line: 'Meet me at the Al-Amin Mosque, and bring a car.' },
+  { id: 'cathedral', name: 'St George Cathedral', line: 'Meet me at St George Cathedral, right beside the mosque.' },
+  { id: 'martyrs', name: 'Martyrs’ Square', line: 'Meet me at Martyrs’ Square, and pick a side on the way.' },
+  { id: 'clock', name: 'Nejmeh Square', line: 'Meet me under the clock at Nejmeh Square.' },
+  { id: 'egg', name: 'The Egg', line: 'Meet me at the Egg. It is still standing.' },
+  { id: 'serail', name: 'Grand Serail', line: 'Meet me outside the Grand Serail. Expect traffic.' },
+  { id: 'airport', name: 'Airport Road', line: 'My flight leaves in five minutes and the airport road is closed. Help.' },
+];
+export const cardFile = (id) => (id === 'barricade' ? '/assets/ui/share.jpg' : `/assets/cards/${id}.jpg`);
+export function shareLink({ side, place, ms, card } = {}, home = SITE) {
+  const u = new URL(card !== 'barricade' && CARDS.some((c) => c.id === card) ? `/c/${card}` : '/', /^https:\/\//.test(home) ? home : SITE); if (!ROLES.includes(side)) return u.href; u.searchParams.set('side', side); if (side === 'drive' || side === 'girl') return u.href;
   if (PLACES.includes(place)) u.searchParams.set('place', place); if (Number.isInteger(ms) && ms > 0) u.searchParams.set('beat', ms); return u.href;
 }
-export function shareText({ side, ms, who, corners } = {}) {
+export function shareText({ side, ms, who, corners, card } = {}) {
   if (side === 'drive') return who ? `I work for ${SIDE[who]} in Beirut now${corners ? `, and we hold ${corners} ${corners === 1 ? 'corner' : 'corners'}` : ''}. Come and take ${corners === 1 ? 'it' : corners ? 'them' : 'one'} from me.` : 'I am loose in Beirut and every car is unlocked. Come and pick a side.';
-  if (NAME[side] && ms) return `I finished Beirut Standoff in ${clock(ms)} as ${NAME[side]}. Beat that.`; if (NAME[side]) return `I am playing Beirut Standoff as ${NAME[side]}. Which side are you on?`; return 'Pick a side in Beirut, or just steal the tank. It runs in your browser.';
+  if (side === 'girl') return 'Pilates, matcha, gossip in Saifi. I have never been so busy. Come and live my day in Beirut.';
+  if (NAME[side] && ms) return `I finished Beirut Standoff in ${clock(ms)} as ${NAME[side]}. Beat that.`; if (NAME[side]) return `I am playing Beirut Standoff as ${NAME[side]}. Which side are you on?`; return (CARDS.find((c) => c.id === card) || CARDS[0]).line;
 }
 /** A challenge from a link: { side, place, ms }, or null. Times no mission can have are ignored. */
-export function readDare(search) { const q = new URLSearchParams(search), ms = Number(q.get('beat')), side = q.get('side'), place = q.get('place') || 'downtown'; return Number.isInteger(ms) && ms >= 25e3 && ms < 300e3 && side !== 'drive' && ROLES.includes(side) && PLACES.includes(place) ? { side, place, ms } : null; }
+export function readDare(search) { const q = new URLSearchParams(search), ms = Number(q.get('beat')), side = q.get('side'), place = q.get('place') || 'downtown'; return Number.isInteger(ms) && ms >= 25e3 && ms < 300e3 && !['drive', 'girl'].includes(side) && ROLES.includes(side) && PLACES.includes(place) ? { side, place, ms } : null; }
 
-/** The game as it looks now, cropped to a card with the name on it. */
-async function picture(shot, text) {
-  const c = document.createElement('canvas'), W = c.width = 1200, H = c.height = 630, x = c.getContext('2d'); let src = shot?.(); if (!src) { src = new Image(); src.src = '/assets/ui/share.jpg'; await src.decode(); x.drawImage(src, 0, 0, W, H); return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88)); }
-  const w = src.width, h = src.height, k = Math.max(W / w, H / h), sw = W / k, sh = H / k; x.drawImage(src, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, W, H); const l = x.createLinearGradient(0, H, 0, H * 0.35); l.addColorStop(0, '#0b1216ee'); l.addColorStop(1, '#0b121600'); x.fillStyle = l; x.fillRect(0, 0, W, H);
-  const font = '"Avenir Next","Segoe UI",system-ui,sans-serif'; x.fillStyle = '#fff'; x.font = `800 76px ${font}`; x.fillText('Beirut Standoff', 56, H - 118); x.font = `600 30px ${font}`; let line = '', y = H - 68; for (const word of text.split(' ')) { if (x.measureText(line + word).width > W - 120) { x.fillText(line, 56, y); line = ''; y += 38; } line += word + ' '; } x.fillText(line, 56, y); return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88));
+/** The game as it looks now, cropped to the size of a card. The canvas has to be copied at once, before the browser clears it. */
+function crop(src) { const c = document.createElement('canvas'), W = c.width = 1200, H = c.height = 630, w = src.width, h = src.height, k = Math.max(W / w, H / h), sw = W / k, sh = H / k; c.getContext('2d').drawImage(src, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, W, H); return c; }
+/** A picture with the name of the game and the message on it. */
+async function picture(from, text) {
+  let src = from; if (typeof from === 'string') { src = new Image(); src.src = from; await src.decode(); } const c = crop(src), W = c.width, H = c.height, x = c.getContext('2d');
+  const l = x.createLinearGradient(0, H, 0, H * 0.4); l.addColorStop(0, '#0b1216ee'); l.addColorStop(1, '#0b121600'); x.fillStyle = l; x.fillRect(0, 0, W, H);
+  const font = '"Avenir Next","Segoe UI",system-ui,sans-serif', lines = ['']; x.fillStyle = '#fff'; x.font = `600 30px ${font}`; for (const word of text.split(' ')) { if (x.measureText(lines.at(-1) + word).width > W - 120) lines.push(''); lines[lines.length - 1] += word + ' '; }
+  const y = H - 46 - (lines.length - 1) * 38; lines.forEach((t, i) => x.fillText(t, 56, y + i * 38)); x.font = `800 76px ${font}`; x.fillText('Beirut Standoff', 56, y - 48); return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88));
 }
 
 /** The share dialog. `show(on)` opens it, `said(via)` counts which way was used. */
@@ -30,9 +48,19 @@ export function makeShare(el, show, said = () => {}) {
   $('h-copy').onclick = async () => { try { await navigator.clipboard.writeText(`${now.text} ${now.link}`); note('Copied. Paste it anywhere.'); } catch { $('h-url').select(); note('Press Ctrl or Cmd and C to copy the link.'); } said('copy'); };
   $('h-native').onclick = async () => { const files = now.file && navigator.canShare?.({ files: [now.file] }) ? { files: [now.file] } : {}; try { await navigator.share({ title: 'Beirut Standoff', text: now.text, url: now.link, ...files }); said('device'); } catch (e) { if (e.name !== 'AbortError') note('That did not work. Copy the link instead.'); } };
   for (const k of ['whatsapp', 'telegram', 'x', 'save']) $('h-' + k).addEventListener('click', () => said(k));
-  return { close, async open(what) {
-    back = document.activeElement; const id = ++round, link = shareLink(what, location.origin), text = shareText(what), q = encodeURIComponent; now = { link, text, file: null }; const shot = what.shot; $('h-title').textContent = what.ms ? 'Challenge a friend' : 'Share with friends'; $('h-text').textContent = text; $('h-url').value = link; note('');
-    $('h-whatsapp').href = `https://wa.me/?text=${q(`${text} ${link}`)}`; $('h-telegram').href = `https://t.me/share/url?url=${q(link)}&text=${q(text)}`; $('h-x').href = `https://x.com/intent/tweet?text=${q(text)}&url=${q(link)}`; $('h-native').hidden = !navigator.share; $('h-save').hidden = true; $('h-shot').hidden = true; const drawing = picture(shot, text); show(true); (navigator.share ? $('h-native') : $('h-copy')).focus({ preventScroll: true });
-    try { const b = await drawing; if (id !== round || !b) return; now.file = new File([b], 'beirut-standoff.jpg', { type: 'image/jpeg' }); url = URL.createObjectURL(b); $('h-shot').src = $('h-save').href = url; $('h-shot').hidden = $('h-save').hidden = false; } catch (e) { console.info('no share picture:', e.message); }
+  let what = null, own = null, card = 'barricade', list = []; // own: the game as it looked when the dialog opened
+  const step = (d) => pick(list[(list.findIndex((c) => c.id === card) + d + list.length) % list.length].id);
+  $('h-prev').onclick = () => step(-1); $('h-next').onclick = () => step(1); el.addEventListener('keydown', (e) => { if (e.target === $('h-url') || !['ArrowLeft', 'ArrowRight'].includes(e.code)) return; e.preventDefault(); step(e.code === 'ArrowLeft' ? -1 : 1); if (e.target.parentNode === $('h-cards')) $('h-cards').querySelector('[aria-checked=true]').focus(); });
+  /** Changes the picture, and with it the message and the link. */
+  async function pick(id) {
+    card = id; const turn = ++round, link = shareLink({ ...what, card }, location.origin), text = shareText({ ...what, card }), q = encodeURIComponent, one = list.find((c) => c.id === id); now = { link, text, file: null }; $('h-text').textContent = text; $('h-url').value = link; note(''); $('h-which').textContent = one.name;
+    for (const b of $('h-cards').children) { const on = b.dataset.id === id; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on) $('h-cards').scrollTo({ left: b.offsetLeft - ($('h-cards').clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); }
+    $('h-whatsapp').href = `https://wa.me/?text=${q(`${text} ${link}`)}`; $('h-telegram').href = `https://t.me/share/url?url=${q(link)}&text=${q(text)}`; $('h-x').href = `https://x.com/intent/tweet?text=${q(text)}&url=${q(link)}`;
+    try { const b = await picture(id === 'now' ? own : cardFile(id), text); if (turn !== round || !b) return; now.file = new File([b], 'beirut-standoff.jpg', { type: 'image/jpeg' }); if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); $('h-shot').src = $('h-save').href = url; $('h-shot').alt = `The picture that goes with your message: ${one.name}`; $('h-shot').style.visibility = ''; $('h-save').hidden = false; } catch (e) { console.info('no share picture:', e.message); }
+  }
+  return { close, open(w) {
+    back = document.activeElement; what = w; const live = w.shot?.(); own = live ? crop(live) : null; list = own ? [{ id: 'now', name: 'Your game right now' }, ...CARDS] : CARDS; $('h-title').textContent = w.ms ? 'Challenge a friend' : 'Share with friends'; $('h-native').hidden = !navigator.share; $('h-save').hidden = true; $('h-shot').style.visibility = 'hidden';
+    $('h-cards').replaceChildren(...list.map((c) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = c.id; b.title = c.name; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', c.name); let pic; if (c.id === 'now') { pic = document.createElement('canvas'); pic.width = 192; pic.height = 101; pic.getContext('2d').drawImage(own, 0, 0, 192, 101); } else { pic = new Image(); pic.alt = ''; pic.src = `/assets/cards/${c.id}-s.jpg`; } b.append(pic); b.onclick = () => pick(c.id); return b; }));
+    show(true); (navigator.share ? $('h-native') : $('h-copy')).focus({ preventScroll: true }); pick(own ? 'now' : card === 'now' ? 'barricade' : card);
   } };
 }

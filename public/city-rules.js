@@ -15,7 +15,7 @@ export const fresh = () => ({ faction: null, standing: { protest: 0, forces: 0, 
 export function tidy(d) {
   const s = fresh(); if (!d || typeof d !== 'object') return s; if (SIDES.includes(d.faction)) s.faction = d.faction;
   for (const f of SIDES) if (Number.isFinite(d.standing?.[f])) s.standing[f] = clamp(d.standing[f], -100, 100);
-  for (const [k, v] of Object.entries(d.turf || {})) if (SIDES.includes(v)) s.turf[k] = v; for (const [k, v] of Object.entries(d.done || {})) if (v > 0) s.done[k] = v | 0; if (Array.isArray(d.at) && d.at.length === 2 && d.at.every((n) => Number.isFinite(n) && Math.abs(n) < 560)) s.at = [...d.at]; return s;
+  for (const [k, v] of Object.entries(d.turf || {})) if (SIDES.includes(v)) s.turf[k] = v; for (const [k, v] of Object.entries(d.done || {})) if (v > 0) s.done[k] = v | 0; if (Array.isArray(d.at) && d.at.length === 2 && d.at.every((n) => Number.isFinite(n) && Math.abs(n) < 560)) s.at = [...d.at]; if (typeof d.paid === 'string') s.paid = d.paid.slice(0, 10); return s;
 }
 export const rank = (n) => (n >= 60 ? 2 : n >= 25 ? 1 : 0);
 const shift = (s, f, n) => { s.standing[f] = clamp(s.standing[f] + n, -100, 100); };
@@ -68,13 +68,13 @@ export const CONTACTS = [
   { id: 'service', name: 'Abu Service', title: 'Drive a taxi shift', text: 'My back hurts and the city is hungry for taxis. Take four people where they want to go. Any car will do, nobody looks.' },
   { id: 'race', name: 'Rami, self-declared champion', title: 'Race the clock', text: 'Four checkpoints. I did it blindfolded once. Almost.' },
   { id: 'photo', name: 'Maya, picture editor', title: 'Take the pictures', text: 'I need this city in this light. Go and stand in the right place.' },
-  { id: 'drift', name: 'Zaza, tyre dealer', title: 'Burn some rubber', text: 'Slide a car for eight seconds in all, before the time runs out. I sell tyres. This is marketing.' },
+  { id: 'drift', name: 'Zaza, tire dealer', title: 'Burn some rubber', text: 'Slide a car for eight seconds in all, before the time runs out. I sell tires. This is marketing.' },
   { id: 'escape', name: 'Teta Nadia', title: 'Rescue the wedding cake', text: 'The patrol is watching my cake. Bring it out, and lose them.' },
   { id: 'delivery', name: 'Auntie Turbo', title: 'Run an errand', text: 'I always have something that has to be somewhere else.' },
 ];
 /** Four pick-ups and four drop-offs. */
 export const SHIFT = { id: 'shift', by: null, title: 'Taxi Shift', giver: 'Abu Service', pay: 500, tip: 90, intro: '', steps: Array.from({ length: 4 }, () => [{ do: 'go', at: 'place', wheels: true, rider: 'in', text: 'Pick someone up at {place}' }, { do: 'go', at: 'place', ride: true, rider: 'out', clock: true, text: 'Drive them to {place}' }]).flat(), outro: 'Four people, four opinions about the traffic. You are a professional now.' };
-export const DRIFT = { id: 'drift', by: null, title: 'Burn Some Rubber', giver: 'Zaza, tyre dealer', pay: 600, intro: '', steps: [{ do: 'drift', need: 8, secs: 100, text: 'Slide a car for eight seconds in all' }], outro: 'Do you smell that? That is money.' };
+export const DRIFT = { id: 'drift', by: null, title: 'Burn Some Rubber', giver: 'Zaza, tire dealer', pay: 600, intro: '', steps: [{ do: 'drift', need: 8, secs: 100, text: 'Slide a car for eight seconds in all' }], outro: 'Do you smell that? That is money.' };
 /** Things that come up by themselves near the player. */
 export const EVENTS = [
   { id: 'fare', name: 'Somebody waving', text: 'Taxi? Please? The last one drove off with my shopping.', yes: 'Give them a lift', job: { id: 'fare', by: null, title: 'A Lift Across Town', giver: 'A grateful stranger', pay: 220, steps: [{ do: 'go', at: 'here', wheels: true, rider: 'in', text: 'Bring a car to them' }, { do: 'go', at: 'place', ride: true, rider: 'out', text: 'Drive them to {place}' }], outro: 'You are the first person to stop today. Keep the change.' } },

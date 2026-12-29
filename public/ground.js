@@ -138,7 +138,7 @@ const ROAD_SURF = COMMON + /* glsl */`
   frame(street); lay(1.0, 2.1, cob, vec3(.46,.50,.58), 1.2); frame(uRot);
   float A = 1.0-cob;
   sC *= mix(1.0, mix(.80,1.35,old), A) * (.62+.48*z2.b) * (.8+.4*z1.b);
-  sC *= mix(vec3(1.0), vec3(.86,1.0,1.27), A); // measured against street photos: neutral mid grey
+  sC *= mix(vec3(1.0), vec3(1.04,1.0,1.02), A); // measured against street photos: neutral mid grey, as in the rest of the city
   // repaired trenches and patches with a tar seam
   vec2 g = P/vec2(9.0,5.5), id = floor(g), f = fract(g); float h = h21(id+3.0);
   if (h > .80) { vec2 c = vec2(.5)+.12*(vec2(h21(id+7.0),h21(id+9.0))-.5), s = vec2(.16+.2*h21(id+1.0),.14+.24*h21(id+2.0)); vec2 q = (abs(f-c)-s)*vec2(9.0,5.5); float b = max(q.x,q.y)+(z3.g-.5)*.16;
@@ -153,7 +153,7 @@ const ROAD_SURF = COMMON + /* glsl */`
   float gut = 1.0-smoothstep(.0,.55,e+(z3.g-.5)*.35); sC = mix(sC, vec3(.115,.10,.08)*(.7+.6*z3.b), gut*.6); sC *= mix(.62,1.0,smoothstep(0.0,.28,e));
   sC = mix(sC, sC*vec3(1.14,1.10,1.02)+.006, smoothstep(.5,.75,z1.a)*.5);
   // it rained this morning: water stands along the kerbs and in the worn tracks, with damp asphalt around it
-  float dip = z2.a*.50+z3.a*.26+z1.b*.24 + .10*exp(-pow((e-.45)/.5,2.0)) + .035*tr - .05*cob, damp = smoothstep(.54,.66,dip); wet = smoothstep(.640,.665,dip);
+  float dip = z2.a*.50+z3.a*.26+z1.b*.24 + .10*exp(-pow((e-.45)/.5,2.0)) + .035*tr - .05*cob, dry = smoothstep(430., 690., max(abs(vW.x), abs(vW.z))), damp = smoothstep(.54,.66,dip)*(1.0-dry); wet = smoothstep(.640,.665,dip)*(1.0-smoothstep(.35,.65,dry+z3.a*.3-.15)); // the rest of the city has dried: no hard line where downtown ends
   sC *= 1.0-.36*damp-.24*wet; sR = mix(sR, .50, damp*.75); sR = mix(sR, .05, wet); sN *= 1.0-.97*wet;
 `;
 const TOP_SURF = COMMON + /* glsl */`

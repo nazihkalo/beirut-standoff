@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { hash, WallGrid } from '../world.js';
 import { DIP, cobbled, track } from './ground-field.js';
 
-const WHITE = [0.62, 0.61, 0.57], YELLOW = [0.66, 0.47, 0.1], METAL = [1, 1, 1], LIFT = 0.012, quiet = /service|motorway|trunk|_link/;
+const WHITE = [0.62, 0.61, 0.57], YELLOW = [0.66, 0.47, 0.1], METAL = [1, 1, 1], CEMENT = [0.29, 0.277, 0.25], TAR = [0.055, 0.054, 0.052], RUBBER = [0.03, 0.03, 0.032], LIFT = 0.012, quiet = /service|motorway|trunk|_link/;
 
 export function* marks(t, f, ht, mat) {
   const p = [], uv = [], col = [], T = t.size, sd = (x, z) => f.sd(x, z), mine = (x, z) => x >= t.x && x < t.x + T && z >= t.z && z < t.z + T, close = (x, z, r) => x > t.x - r && x < t.x + T + r && z > t.z - r && z < t.z + T + r, dry = (x, z) => !f.water || f.read(f.water, x, z) > 0.3;
@@ -27,6 +27,15 @@ export function* marks(t, f, ht, mat) {
     const pt = (s, o, y, v) => { const X = x + ux * s - uz * side * (q + o), Z = z + uz * s + ux * side * (q + o); return [X, ht(X, Z) + y + LIFT / 2, Z, s < 0 ? 0.754 : 0.996, 0.006 + 0.488 * v]; };
     const A = pt(-1.5, -0.55, -DIP, 0), B = pt(1.5, -0.55, -DIP, 0), C = pt(1.5, 0.02, 0, 0.45), D = pt(-1.5, 0.02, 0, 0.45), E = pt(1.5, 0.95, 0, 1), G = pt(-1.5, 0.95, 0, 1);
     for (const v of side > 0 ? [A, D, C, A, C, B, D, G, E, D, E, C] : [A, C, D, A, B, C, D, E, G, D, C, E]) { p.push(v[0], v[1], v[2]); uv.push(v[3], v[4]); col.push(1, 1, 1); }
+  };
+  const drive = (x, z, ux, uz, h, side) => { // where a car gets into a yard: a wedge of cement poured against the kerb, and cement over the pavement behind it
+    const q = h, c = 1.4 + hash(Math.round(x * 7) + Math.round(z * 3)) * 0.5, tone = 0.8 + 0.35 * hash(Math.round(z * 9)), pt = (s, o, y) => { const X = x + ux * s - uz * side * (q + o), Z = z + uz * s + ux * side * (q + o); return [X, ht(X, Z) + y + LIFT / 2, Z]; };
+    const rows = [[-0.5, -DIP, 0.25], [0.03, 0.004, 0], [1, 0.004, 0], [2.05, 0.004, 0.1]].map(([o, y, w]) => [pt(-c - w, o, y), pt(c + w, o, y)]);
+    for (let k = 0; k < 3; k++) { const [A, B] = rows[k], [D, C] = rows[k + 1], f = k ? tone * 0.92 : tone; for (const v of side > 0 ? [A, D, C, A, C, B] : [A, C, D, A, B, C]) { p.push(v[0], v[1], v[2]); uv.push(0.125, 0.75); col.push(CEMENT[0] * f, CEMENT[1] * f, CEMENT[2] * f); } }
+  };
+  const bump = (x, z, ux, uz, h, rubber) => { // a speed bump: a strip of rubber blocks in black and yellow, or a hump of asphalt with worn stripes
+    const w = rubber ? 0.24 : 0.7, top = rubber ? 0.05 : 0.07, n = Math.max(4, Math.round((2 * h - 0.5) / 0.5)), W = 2 * h - 0.5, P = (s, q, y) => { const X = x + ux * s - uz * q, Z = z + uz * s + ux * q; return [X, ht(X, Z) - DIP + LIFT + y, Z]; };
+    for (let i = 0; i < n; i++) { const a = W * (i / n - 0.5), b = W * ((i + 1) / n - 0.5), c = i % 2 ? [0.5, 0.35, 0.08] : rubber ? RUBBER : TAR; for (const [s0, y0, s1, y1, f] of [[-w, 0, -w / 3, top, 0.9], [-w / 3, top, w / 3, top, 1], [w / 3, top, w, 0, 0.9]]) { const A = P(s1, a, y1), B = P(s1, b, y1), C = P(s0, b, y0), D = P(s0, a, y0); for (const v of [A, C, B, A, D, C]) { p.push(v[0], v[1], v[2]); uv.push(0.125, 0.75); col.push(c[0] * f, c[1] * f, c[2] * f); } } }
   };
   const zebra = (x, z, ux, uz, h) => { const n = Math.max(3, Math.floor(2 * h - 0.7)); for (let i = 0; i < n; i++) { const q = i - (n - 1) / 2; quad(x - uz * q, z + ux * q, ux, uz, 3, 0.5, 0); } ramp(x, z, ux, uz, h, 1); ramp(x, z, ux, uz, h, -1); zones.push([x, z]); };
   let work = 0;
@@ -71,13 +80,16 @@ export function* marks(t, f, ht, mat) {
     const r = s.owner; if (!r.drivable) continue; const L = Math.hypot(s.bx - s.ax, s.bz - s.az); if (L < 0.5 || Math.max(s.ax, s.bx) < t.x - 12 || Math.min(s.ax, s.bx) > t.x + T + 12 || Math.max(s.az, s.bz) < t.z - 12 || Math.min(s.az, s.bz) > t.z + T + 12) continue; if (++work % 4 === 0) yield;
     const h = r.width / 2, sv = r.kind === 'service', cob = cobbled(r), big = /motorway|trunk|primary|secondary/.test(r.kind), lanes = r.oneway && r.width > 9.5 ? Math.round(r.width / 3.6) : 0, ux = (s.bx - s.ax) / L, uz = (s.bz - s.az) / L, X = (v, q) => s.ax + ux * v - uz * q, Z = (v, q) => s.az + uz * v + ux * q, inn = (v, q) => mine(X(v, q), Z(v, q));
     let run = 0; for (let i = 1; i < r.pts.length && (r.pts[i - 1][0] !== s.ax || r.pts[i - 1][1] !== s.az); i++) run += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
-    if (!sv && !cob) {
+    const bare = big ? 0 : r.kind === 'tertiary' ? 0.3 : 0.6; // small streets were painted once, years ago
+    if (!sv && !cob && hash(r.id % 1e6 + 41) >= bare) {
       const lines = lanes ? Array.from({ length: lanes - 1 }, (_, k) => [(k + 1) * r.width / lanes - h, WHITE]) : r.oneway || r.width < 7.5 ? [] : [[0, big ? YELLOW : WHITE]];
       if (lines.length) for (let v = (7 - run % 7) % 7; v + 2.6 < L; v += 7) for (const [q, c] of lines) { const x = X(v + 1.3, q), z = Z(v + 1.3, q); if (mine(x, z) && !busy(x, z, 6.5) && sd(x, z) < -1.2 && !crossed(X(v, q), Z(v, q), ux, uz, r, 1.5) && !crossed(X(v + 2.6, q), Z(v + 2.6, q), ux, uz, r, 1.5)) quad(x, z, ux, uz, 2.6, 0.13, 0, c); }
       if (big || r.kind === 'tertiary') for (let v = 0; v < L; v += 3) for (const e of [1, -1]) { const len = Math.min(3, L - v), x = X(v + len / 2, e * (h - 0.42)), z = Z(v + len / 2, e * (h - 0.42)); if (mine(x, z) && sd(X(v + len / 2, e * (h + 0.6)), Z(v + len / 2, e * (h + 0.6))) > 0.2 && sd(x, z) < -0.15 && !busy(x, z, 6.5 + h) && !crossed(x, z, ux, uz, r, 2)) quad(x, z, ux, uz, len, 0.12, 0); }
     }
     let seed = (r.id % 1e6) + Math.round(s.ax * 10) * 3 + Math.round(s.az * 10) * 7; const rnd = () => hash(++seed);
-    for (let v = 6 + rnd() * 14; v < L; v += 16 + rnd() * 24) { const q = (rnd() - 0.5) * h, k = rnd(), x = X(v, q), z = Z(v, q); if (mine(x, z) && sd(x, z) < -0.6 && !busy(x, z, 9)) quad(x, z, ux, uz, k < 0.65 ? 0.72 : 0.8, k < 0.65 ? 0.72 : 0.8, k < 0.65 ? 3 : 5, METAL); }
+    for (let v = 6 + rnd() * 14; v < L; v += 16 + rnd() * 24) { const q = (rnd() - 0.5) * h, k = rnd(), x = X(v, q), z = Z(v, q); if (mine(x, z) && sd(x, z) < -0.6 && !busy(x, z, 9)) { const u = rnd(); if (u < 0.45) quad(x, z, ux, uz, 1.05 + u * 0.4, 1.05 + u * 0.4, 0, u < 0.22 ? CEMENT : TAR); quad(x, z, ux, uz, k < 0.65 ? 0.72 : 0.8, k < 0.65 ? 0.72 : 0.8, k < 0.65 ? 3 : 5, METAL); } }
+    if (!sv && !/motorway|trunk/.test(r.kind)) for (let v = 5 + rnd() * 16; v < L - 3; v += 13 + rnd() * 22) { const e = rnd() < 0.5 ? 1 : -1, x = X(v, e * h), z = Z(v, e * h); if (rnd() < 0.55 && mine(x, z) && dry(x, z) && !busy(x, z, 11 + h) && [-1.7, 0, 1.7].every((o) => Math.abs(sd(X(v + o, e * h), Z(v + o, e * h))) < 0.12 && sd(X(v + o, e * (h + 2)), Z(v + o, e * (h + 2))) > 1.6)) drive(X(v, 0), Z(v, 0), ux, uz, h, e); }
+    if (/residential|unclassified|tertiary/.test(r.kind) && !cob && L > 34 && hash(r.id % 1e6 + 77) < 0.42) { const v = L * (0.35 + 0.3 * rnd()), x = X(v, 0), z = Z(v, 0); if (mine(x, z) && !busy(x, z, 14) && kerbs(x, z, ux, uz, h)) bump(x, z, ux, uz, h, rnd() < 0.6); }
     for (let v = 9 + rnd() * 10; v < L; v += 27) for (const e of [1, -1]) if (inn(v, e * (h - 0.27))) { const x = X(v, e * (h - 0.27)), z = Z(v, e * (h - 0.27)), o = sd(X(v, e * (h + 0.4)), Z(v, e * (h + 0.4))); if (o > 0.2 && o < 0.6 && !busy(x, z, 9)) quad(x, z, -uz, ux, 0.42, 0.75, 4, METAL); }
   }
   for (const s of segs) { // hatching where a slip road leaves or joins: stripes across the wedge between the two edges

@@ -2,6 +2,7 @@
 // Neighbouring squares must agree to the last digit along their border, or cracks open. So everything here comes from data that covers
 // the whole city (roads, the far view's outlines, the coast) or from areas that every square they touch knows, never from "what is loaded now".
 import { WallGrid } from '../world.js';
+import { styles, FAST, PAVERS, STAIRS, TURNED } from './ground-street.js';
 
 export const CELL = 1.5, SPAN = 160, M = 16, N = SPAN + 1 + 2 * M, DIP = 0.11; // M nodes beyond each border, so that blurring and trimming see the same there
 const BIG = 100, key = (i, j) => (i + 500) * 1000 + j + 500;
@@ -19,7 +20,7 @@ const beach = (x, z, s) => BEACHES.some(([a, b, c, d]) => x < b && x + s > a && 
 /** Whole-city lookups, made once. */
 export class Town {
   constructor(wide) {
-    const c = wide.city; this.c = c; this.wide = wide;
+    const c = wide.city; this.c = c; this.wide = wide; this.style = styles(c.districts || []);
     this.roads = new WallGrid(80); this.all = new WallGrid(80); for (const r of c.roads) for (let i = 1; i < r.pts.length; i++) { if (flat(r)) this.roads.add(r.pts[i - 1], r.pts[i], r.width / 2, r); this.all.add(r.pts[i - 1], r.pts[i], 0, r); }
     this.coast = new WallGrid(60); for (const l of c.coast) for (let i = 1; i < l.length; i++) this.coast.add(l[i - 1], l[i], 0, null);
     const a = this.outline = c.far, n = a[0]; this.far = new Map(); let at = 1 + n * 3; for (let k = 0; k < n; k++) { this.far.set(key(a[1 + k * 3], a[2 + k * 3]), [at, a[3 + k * 3]]); for (let q = 0; q < a[3 + k * 3]; q++) at += 4 + a[at + 3] * 2; }
@@ -71,22 +72,23 @@ export class Field {
     for (let k = 0; k < e.length; k++) if (e[k] < out[k]) out[k] = e[k]; yield;
   }
   *build(t, town, green, turn, dir, core) {
-    const n = N * N, X = this.x0, Z = this.z0, S = (N - 1) * CELL, d = this.d ||= new Float32Array(n), F = (v) => new Float32Array(n).fill(v), wall = F(14), main = F(9), lot = F(9), tar = F(6), set = F(6), mid = F(9), near = F(45), own = F(6); d.fill(6); let w = 0;
-    const c0 = 127.5 + 127 * Math.cos(turn), s0 = 127.5 + 127 * Math.sin(turn); for (let k = 0; k < n; k++) { dir[k * 4] = c0; dir[k * 4 + 1] = s0;  } yield;
+    const n = N * N, X = this.x0, Z = this.z0, S = (N - 1) * CELL, d = this.d ||= new Float32Array(n), F = (v) => new Float32Array(n).fill(v), wall = F(14), main = F(9), lot = F(9), tar = F(6), set = F(6), mid = F(9), near = F(45), own = F(6), alley = F(9); d.fill(6); let w = 0;
+    const c0 = 127.5 + 127 * Math.cos(turn), s0 = 127.5 + 127 * Math.sin(turn); for (let k = 0; k < n; k++) { dir[k * 4] = c0; dir[k * 4 + 1] = s0; dir[k * 4 + 2] = 38; dir[k * 4 + 3] = 4; } yield;
     for (const r of town.outlines(t.i, t.j, X - 14, Z - 14, X + S + 14, Z + S + 14)) { for (let q = 0; q < r.length; q++) { const a = r[q], b = r[(q + 1) % r.length]; w += this.stamp(a[0], a[1], b[0], b[1], 14, (k, v) => { if (v < wall[k]) wall[k] = v; }) + 9; } if (w > 90000) { w = 0; yield; } }
     yield; this.segs = [...town.roads.near(X - 48, Z - 48, X + S + 48, Z + S + 48)];
     for (const s of this.segs) {
       const r = s.owner; if (!r.drivable) continue; const h = r.width / 2, sv = r.kind === 'service', mine = cobbled(r) ? set : tar, dx = s.bx - s.ax, dz = s.bz - s.az;
       if (!sv && Math.hypot(dx, dz) > 1) { // paving turns with the nearest street, exactly as downtown
-        let a = Math.atan2(dz, dx) * 4 - turn * 4; a = Math.atan2(Math.sin(a), Math.cos(a)) / 4; a = Math.abs(a) < 0.03 ? turn : turn + a; const c = 127.5 + 127 * Math.cos(a), q0 = 127.5 + 127 * Math.sin(a);
-        w += this.stamp(s.ax, s.az, s.bx, s.bz, 40, (k, q) => { if (q - h < near[k]) { near[k] = q - h; dir[k * 4] = c; dir[k * 4 + 1] = q0; } });
+        const way = Math.atan2(dz, dx), look = town.style(r); let a = way * 4 - turn * 4; a = Math.atan2(Math.sin(a), Math.cos(a)) / 4; a = Math.abs(a) < 0.03 ? turn : turn + a; const c = 127.5 + 127 * Math.cos(a), q0 = 127.5 + 127 * Math.sin(a), bits = look[1] | (Math.abs(Math.cos(way - a)) < 0.7 ? TURNED : 0);
+        w += this.stamp(s.ax, s.az, s.bx, s.bz, 40, (k, q) => { if (q - h < near[k]) { near[k] = q - h; dir[k * 4] = c; dir[k * 4 + 1] = q0; dir[k * 4 + 2] = look[0]; dir[k * 4 + 3] = bits; } });
       }
-      w += this.stamp(s.ax, s.az, s.bx, s.bz, h + 9, (k, q) => { const e = q - h; if (e < mine[k]) mine[k] = e; if (q < mid[k]) mid[k] = q; if (e < d[k]) d[k] = e; if (!sv && e < main[k]) main[k] = e; if (sv && e - 5.4 < lot[k]) lot[k] = e - 5.4; });
+      w += this.stamp(s.ax, s.az, s.bx, s.bz, h + 9, (k, q) => { const e = q - h; if (e < mine[k]) mine[k] = e; if (q < mid[k]) mid[k] = q; if (e < d[k]) d[k] = e; if (!sv && e < main[k]) main[k] = e; if (!sv && r.width < 5.3 && e < alley[k]) alley[k] = e; if (sv && e - 5.4 < lot[k]) lot[k] = e - 5.4; });
       if (w > 60000) { w = 0; yield; }
     }
     yield; this.raw = d.slice(); // before anything narrows the roads
     yield* this.special(dir);  const { median, middle, fast } = this; for (let k = 0; k < n; k++) if (median[k]) lot[k] = 9;
-    for (let k = 0; k < n; k++) if (d[k] < 1) d[k] = Math.max(d[k], Math.min(1.5 - wall[k], mid[k] - 2.4)); // streets tight against walls keep a narrow pavement
+    for (let k = 0; k < n; k++) if (alley[k] < 3 && alley[k] <= d[k] && alley[k] + wall[k] < 1.9) d[k] = -wall[k] - 0.5; // lanes between houses have no pavement: the road runs up to the walls
+      else if (d[k] < 1) d[k] = Math.max(d[k], Math.min(1.5 - wall[k], mid[k] - 2.4)); // streets tight against walls keep a narrow pavement
     const inner = (k) => { const i = k % N - M, j = (k / N | 0) - M; return i > 6 && j > 6 && i < SPAN - 6 && j < SPAN - 6; }; // a lawn or car park that ends just short of the border is unknown next door, so it must not change the kerbs there
     const open = new Uint8Array(n); for (let k = 0; k < n; k++) if (lot[k] < 9) { const e = Math.max(lot[k], 3.6 - wall[k], 2.6 - main[k], inner(k) && green(k) ? 3 : -9); if (lot[k] < 0.5 && main[k] > 1.5) open[k] = 1; if (e < d[k]) d[k] = e; } // service lanes in the open are car parks
     yield; const bays = t.areas.filter((a) => a.kind === 'parking'); if (bays.length) { const p = F(6); for (const a of bays) { const one = F(6); yield* this.shape(one, [a.pts, ...a.holes], 6); const xs = a.pts.map((v) => v[0]), zs = a.pts.map((v) => v[1]), W = Math.min(...xs) > t.x, E = Math.max(...xs) < t.x + t.size, A = Math.min(...zs) > t.z, B = Math.max(...zs) < t.z + t.size; for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const l = (i - M) * CELL, u = (j - M) * CELL, e = Math.min(W ? l : 99, E ? 240 - l : 99, A ? u : 99, B ? 240 - u : 99), v = one[k] + Math.max(0, 10 - e) * 2; if (v < p[k]) p[k] = v; } yield; } for (let k = 0; k < n; k++) if (p[k] < 1) { const e = Math.max(p[k] + 0.4, 2 - wall[k]); if (e < d[k]) d[k] = e; if (e < 0 && main[k] > 1) open[k] = 1; } }
@@ -98,6 +100,7 @@ export class Field {
       for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) v[k] = (d[k - (i > 0)] + 2 * d[k] + d[k + (i < N - 1)]) / 4;
       for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) d[k] = (v[k - (j > 0 ? N : 0)] + 2 * v[k] + v[k + (j < N - 1 ? N : 0)]) / 4;
     } yield;
+    for (let k = 0; k < n; k++) if (alley[k] < 1.5) d[k] = Math.min(d[k], alley[k] + wall[k] < 1.9 ? -wall[k] - 0.5 : alley[k]); // the blur would close lanes of 3 m
     for (let k = 0; k < n; k++) if (middle[k] > -2) d[k] = middle[k]; this.middle = null; // the true distance on both sides of a divider's kerb, or the kerb would zigzag along the grid
     if (core) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { // meet downtown's kerbs exactly: carry the difference at its edge a few metres outwards
       const x = X + i * CELL, z = Z + j * CELL, cx = Math.max(-720, Math.min(720, x)), cz = Math.max(-720, Math.min(720, z)), o = Math.max(Math.abs(x - cx), Math.abs(z - cz)), k = j * N + i; if (o >= 9 || (!o && Math.abs(x) < 720 && Math.abs(z) < 720)) continue;
@@ -111,13 +114,14 @@ export class Field {
     const n = N * N, F = (v) => new Float32Array(n).fill(v), e1 = F(9), e2 = F(9), fx = F(0), fz = F(0), ux = F(0), uz = F(0), mw = F(9), ot = F(9), pv = F(9), st = F(9), median = this.median = new Uint8Array(n), middle = this.middle = F(-9), fast = this.fast = new Uint8Array(n); let w = 0;
     const half = this.segs.filter((s) => s.owner.oneway && /^(motorway|trunk|primary|secondary|tertiary)$/.test(s.owner.kind)), dirs = half.map((s) => { const L = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1; return [(s.bx - s.ax) / L, (s.bz - s.az) / L]; });
     for (const s of this.segs) { const r = s.owner; if (!r.drivable) continue; const h = r.width / 2, a = /^motorway/.test(r.kind) ? mw : ot, b = cobbled(r) ? (/paving/.test(r.surface) ? pv : st) : null; w += this.stamp(s.ax, s.az, s.bx, s.bz, h + 9, (k, q) => { const e = q - h; if (e < a[k]) a[k] = e; if (b && e < b[k]) b[k] = e; }); if (w > 60000) { w = 0; yield; } }
+    for (const s of this.segs) if (s.owner.kind === 'steps') w += this.stamp(s.ax, s.az, s.bx, s.bz, s.h + 1.6, (k) => { dir[k * 4 + 3] |= STAIRS; });
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < half.length; i++) {
       const s = half[i], [dx, dz] = dirs[i], h = s.h; w += this.stamp(s.ax, s.az, s.bx, s.bz, h + 9, (k, q, px, pz) => {
         const e = q - h, side = dx * pz - dz * px > 0 ? 1 : -1, nx = -dz * side, nz = dx * side; if (!pass) { if (e < e1[k]) { e1[k] = e; fx[k] = nx; fz[k] = nz; ux[k] = dx; uz[k] = dz; } } else if (e < e2[k] && nx * fx[k] + nz * fz[k] < -0.8 && dx * ux[k] + dz * uz[k] < -0.8) e2[k] = e;
       }); if (w > 60000) { w = 0; yield; }
     }
     for (let k = 0; k < n; k++) {
-      dir[k * 4 + 2] = pv[k] < st[k] ? 255 : 0; if (mw[k] < 9 && mw[k] <= ot[k]) fast[k] = 1; dir[k * 4 + 3] = fast[k] ? 255 : 0;
+      if (pv[k] < st[k]) dir[k * 4 + 3] |= PAVERS; if (mw[k] < 9 && mw[k] <= ot[k]) { fast[k] = 1; dir[k * 4 + 3] |= FAST; }
       const gap = e1[k] + e2[k]; if (e2[k] >= 9 || gap < 0.3 || gap > 16) continue; const e = Math.min(e1[k], e2[k]), wide = Math.max(0, 1.5 - gap / 2), v = this.raw[k] < e - 0.05 ? this.raw[k] : e + wide; if (v > -2) middle[k] = v; if (v > 0) median[k] = 1; // at least 3 m wide, or the 1.5 m grid would lose it
     } yield;
   }

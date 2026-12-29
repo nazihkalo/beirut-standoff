@@ -1,6 +1,7 @@
 // Materials of the wide city's ground. They ARE downtown's (public/ground.js): the finished shaders are taken from its meshes and only told
 // to read this square's own pictures, to follow slopes, and to know a few more kinds of ground. So both sides of the seam always match.
 import * as THREE from 'three';
+import { DECODE, ROAD, PAVING, KERB } from './ground-street.js';
 import { CELL, M, N, sandy, track } from './ground-field.js';
 
 const PAD = 2, T = N - 2 * (M - PAD), HALF = 352, EDGE = 4; // the field picture keeps 2 nodes beyond the square, the mask 4 m
@@ -19,23 +20,30 @@ const EXTRA = /* glsl */`
     if (pool > .01) { vec2 g = abs(fract(P/.6)-.5); sC += pool*vec3(.03,.19,.24)*(.85+.3*z3.g)*(1.0-.25*smoothstep(.46,.49,max(g.x,g.y))*(1.0-smoothstep(.1,.4,fwidth(P.x)))); sR = mix(sR,.08,pool); sN *= 1.0-pool; }
     sC = mix(c0, sC, sum); sN = mix(n0, sN, sum); sR = mix(r0, sR, sum);
   }
-  float steep = ow*smoothstep(.93,.86,vG.y)*step(.4,vG.y); if (steep > .01) { vec3 c0 = sC; sC = vec3(0.0); lay(7.0, 4.7, 1.0, vec3(1.3,1.2,1.02), 1.0); sC = mix(c0, sC*(.5+.8*z3.r), steep); } // bare rock where the ground is too steep for anything else
+  float steep = ow*(1.0-path)*smoothstep(.93,.86,vG.y)*step(.4,vG.y); if (steep > .01) { vec3 c0 = sC; sC = vec3(0.0); lay(7.0, 4.7, 1.0, vec3(1.3,1.2,1.02), 1.0); sC = mix(c0, sC*(.5+.8*z3.r), steep); } // bare rock where the ground is too steep for anything else
 `;
 // Far from every wall and street the ground is earth, not old concrete, except in yards (white in the mask).
-const WILD = `slab -= sett; vec3 my = texture2D(tM, muv + vec2(.5,0.)).rgb; float away = smoothstep(724.0,760.0,max(abs(vW.x),abs(vW.z))); vec4 fd = texture2D(tD, fuv); float wild = smoothstep(11.5,14.0,wallD+rag)*smoothstep(4.5,5.9,d)*(1.0-min(my.r,min(my.g,my.b)))*smoothstep(724.0,760.0,max(abs(vW.x),abs(vW.z))); float verge = away*step(.5,fd.a); walk *= 1.0-verge; wild = max(wild, verge);
+const WILD = `slab -= sett; ${DECODE.replace(/vec4 z5[^;]*;/, '')} vec3 my = texture2D(tM, muv + vec2(.5,0.)).rgb; float away = smoothstep(724.0,760.0,max(abs(vW.x),abs(vW.z))); float wild = smoothstep(11.5,14.0,wallD+rag)*smoothstep(4.5,5.9,d)*(1.0-min(my.r,min(my.g,my.b)))*smoothstep(724.0,760.0,max(abs(vW.x),abs(vW.z))); float verge = away*isFast; walk *= 1.0-verge; wild = max(wild, verge);
   float bed = away*smoothstep(.4,.6,fld.a)*smoothstep(.55-aa,.55+aa,d); walk *= 1.0-bed; slab *= 1.0-bed; sett *= 1.0-bed; path *= 1.0-bed; grass = mix(grass, smoothstep(.44,.56,z2.g*.6+z3.r*.4), bed); wild = max(wild, bed); dirt = max(dirt, wild);` // dividers of avenues are planted, and a motorway has no pavement;
-// `paving_stones` are small flat setts worn smooth; only `sett` keeps the big rounded ones.
-const PAVERS = `float pv = step(.5, texture2D(tD, fuv).b)*smoothstep(724.0,760.0,max(abs(vW.x),abs(vW.z))); lay(1.0, 2.1, cob*(1.0-pv), vec3(.46,.50,.58), 1.2); lay(1.0, 1.0, cob*pv, vec3(.46,.49,.53), .3); sC = mix(sC, vec3(.150,.149,.144)+(sC-vec3(.12))*.30, cob*pv);`;
 let src = null; const spare = [];
-const swap = (s, list) => { for (const [a, b] of list) { if (!s.includes(a)) console.warn('ground.js changed, the wide city misses:', a); s = s.replace(a, () => b); } return s; };
+const swap = (s, list) => { for (const [a, b] of list) { if (a.test ? !a.test(s) : !s.includes(a)) console.warn('ground.js changed, the wide city misses:', a); s = s.replace(a, () => b); } return s; };
 
 /** Finds downtown's materials in the finished scene. Returns its field, so that kerbs can meet at the seam. */
 export function borrow(scene) {
   const get = (n) => { let m = null; scene.traverse((o) => { if (!m && o.name === n && o.material?.onBeforeCompile) m = o.material; }); return m; }, top = get('pavement'), road = get('road'), marks = get('markings');
   const s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; top.onBeforeCompile(s); const u = s.uniforms, r = u.uRot.value, px = u.tF.value.image.data;
-  src = { top, road, marks }; spare.length = 0; return { turn: Math.atan2(r.y, r.x), core: px?.length ? { d: (k) => THREE.DataUtils.fromHalfFloat(px[k * 4]) } : null };
+  src = { top, road, marks, noise: u.tZ }; spare.length = 0; paintMat?.dispose(); paintMat = null; return { turn: Math.atan2(r.y, r.x), core: px?.length ? { d: (k) => THREE.DataUtils.fromHalfFloat(px[k * 4]) } : null };
 }
-export const marksMaterial = () => src.marks;
+/** Downtown's paint and covers, but the paint is worn off by tyres: more in some stretches than in others. Covers and cement are darker than paint, so they stay whole. */
+function worn(s) {
+  s.uniforms.tZ = src.noise; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = position.xz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ; uniform sampler2D tZ;').replace('#include <color_fragment>', `
+    if (vColor.r > .58) { vec4 a = texture2D(tZ, vQ/61.0+.13), b = texture2D(tZ, vQ/2.9), c = texture2D(tZ, vQ/.53); float w = .30+.5*smoothstep(.35,.68,a.r); diffuseColor.a *= .92*smoothstep(w-.10, w+.10, b.g*.45+c.b*.35+b.a*.20+.12); diffuseColor.rgb *= .78+.3*b.r; }
+    else diffuseColor.rgb *= .72+.56*texture2D(tZ, vQ/2.9).b;
+    #include <color_fragment>`);
+}
+let paintMat = null;
+export const marksMaterial = () => { if (!paintMat) { paintMat = src.marks.clone(); paintMat.onBeforeCompile = worn; paintMat.customProgramCacheKey = () => 'wide paint'; } return paintMat; };
 
 function material(kind, u) {
   const from = src[kind], m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
@@ -44,9 +52,10 @@ function material(kind, u) {
     s.fragmentShader = swap(s.fragmentShader, [['uniform float uUrban;', 'uniform float uUrban; uniform vec2 uO;'],
       ['(vW.xz + 720.0)/1441.5', `(vW.xz - uO + ${(PAD * CELL).toFixed(1)})/${(T * CELL).toFixed(1)}`], [(0.5 / 961).toFixed(8), (0.5 / T).toFixed(8)],
       ['vec4(sN.x,1.0,sN.y,0.0)', 'vec4(normalize(vG)+vec3(sN.x,0.0,sN.y),0.0)'],
-      ...(kind === 'road' ? [['wet = smoothstep(.640,.665,dip);', 'float lie = smoothstep(.9975,.9996,normalize(vG).y); float away = smoothstep(724.0,760.0,max(abs(vW.x),abs(vW.z))); lie *= 1.0-away; wet = lie*smoothstep(.640,.665,dip); damp *= (.4+.6*lie)*(1.0-.92*away);'], ['lay(1.0, 2.1, cob, vec3(.46,.50,.58), 1.2);', PAVERS]] // water runs off slopes, and only downtown it has just rained
+      ...(kind === 'road' ? []
         : [['texture2D(tM, (vW.xz+720.0)/1440.0)', 'texture2D(tM, muv)'], ['step(max(abs(vW.x),abs(vW.z)),720.0)', '1.0'], ['vec3 mk =', `vec2 muv = (vW.xz-uO+${EDGE.toFixed(1)})/${(240 + 2 * EDGE).toFixed(1)}*vec2(.5,1.); vec3 mk =`],
-          ['slab -= sett;', WILD], ['float red = smoothstep(.45,.55,fld.b)', 'float red = smoothstep(.45,.55,fld.b)*(1.0-away)'], ['edge *= 1.0-creep;', 'edge *= (1.0-creep)*(1.0-bed);'], ['mix(crumb,plot,dirt))', 'mix(crumb,plot,dirt))*(1.0-wild)'], ['float kb = 1.0-smoothstep(', EXTRA + '  float kb = 1.0-smoothstep('], ['smoothstep(-.11,-.03,vW.y)', 'smoothstep(0.,.73,vG.y*4.0)']])]);
+          ['slab -= sett;', WILD], ['float red = smoothstep(.45,.55,fld.b)', 'float red = 0.0'], ['lay(3.0, 1.9, walk*red, vec3(.80,1.75,2.15), 1.0);', ''], ['lay(4.0, 2.6, walk*(1.0-red)+paved+path, vec3(1.10,1.31,1.52), 1.0);', PAVING + ' frame(street); lay(4.0, 2.6, path*(1.0-isStair), vec3(1.15,1.22,1.30), 1.0);'], ['edge *= 1.0-creep;', 'edge *= (1.0-creep)*(1.0-bed);'], ['lay(7.0, 3.3, yard, vec3(1.0,1.06,1.10), .8);', 'lay(7.0, 3.3, yard, vec3(1.10,1.12,1.05), .8);'], ['mix(crumb,plot,dirt))', 'mix(crumb,plot,dirt))*(1.0-wild)'], ['float kb = 1.0-smoothstep(', EXTRA + '  float kb = 1.0-smoothstep('], [/float pt = firm[^;]*; vec3 bw = [^;]*;/, KERB], ['smoothstep(-.11,-.03,vW.y)', 'smoothstep(0.,.73,vG.y*4.0)']])]);
+    if (kind === 'road') { const a = s.fragmentShader.indexOf('float cob = '), b = s.fragmentShader.indexOf('diffuseColor.rgb = max(sC'); if (a < 0 || b < a) console.warn('ground.js changed, the wide city misses its road'); else s.fragmentShader = s.fragmentShader.slice(0, a) + ROAD + s.fragmentShader.slice(b); }
     if (kind === 'top') s.fragmentShader = s.fragmentShader.replaceAll('vec2(.0006,0.)', 'vec2(.0035,0.)').replaceAll('vec2(0.,.0006)', 'vec2(0.,.0035)');
   };
   m.customProgramCacheKey = () => 'wide ground ' + kind; if (kind === 'road') { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 2; } return m;

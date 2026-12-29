@@ -143,9 +143,10 @@ export function startSpot(g, spawn, lane, hit) {
 /** Does a straight drive from (x, z) to (tx, tz) cross a road divider? */
 export function divided(walls, x, z, tx, tz) {
   const rx = tx - x, rz = tz - z;
-  for (const s of walls.near(Math.min(x, tx), Math.min(z, tz), Math.max(x, tx), Math.max(z, tz))) {
-    if (s.owner?.kind !== 'barrier') continue; const sx = s.bx - s.ax, sz = s.bz - s.az, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;
-    const t = ((s.ax - x) * sz - (s.az - z) * sx) / den, u = ((s.ax - x) * rz - (s.az - z) * rx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) return true;
+  for (const s of walls.near(Math.min(x, tx) - 7, Math.min(z, tz) - 7, Math.max(x, tx) + 7, Math.max(z, tz) + 7)) {
+    const sx = s.bx - s.ax, sz = s.bz - s.az; if (s.owner?.kind !== 'barrier' && !(s.owner?.prop && s.h < 1.2 && Math.hypot(sx, sz) >= 1.9)) continue; // downtown's dividers, and the long low blocks along the roads outside it, with room for a car to turn round their ends
+    const m = s.owner.kind === 'barrier' ? 0 : 7 / Math.hypot(sx, sz), den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;
+    const t = ((s.ax - x) * sz - (s.az - z) * sx) / den, u = ((s.ax - x) * rz - (s.az - z) * rx) / den; if (t > 0 && t < 1 && u >= -m && u <= 1 + m) return true;
   }
   return false;
 }

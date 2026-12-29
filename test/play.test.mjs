@@ -81,6 +81,9 @@ test('cars go round rather than up a one-way street, unless it is the only way',
 test('a road divider counts as a divider, a parked car does not', () => {
   const w = new WallGrid(); w.add([-20, 10], [20, 10], 1, { prop: true, kind: 'barrier' }); w.add([-20, -10], [20, -10], 1.4, { prop: true, kind: 'prop' });
   assert.ok(divided(w, 0, 0, 0, 20)); assert.ok(!divided(w, 0, 0, 0, -20)); assert.ok(!divided(w, 0, 0, 0, 9)); assert.ok(!divided(w, 30, 0, 30, 20));
+  const wall = (x0, x1, h, owner) => { const g = new WallGrid(); g.near = () => [{ ax: x0, az: 10, bx: x1, bz: 10, h, owner }]; return divided(g, 0, 0, 0, 20); };
+  assert.ok(wall(-2, 2, 0.9, { prop: true }), 'the blocks on the roads outside downtown count too'); assert.ok(!wall(-0.5, 0.5, 0.9, { prop: true }), 'a bollard does not'); assert.ok(!wall(-2, 2, 1.4, { prop: true }), 'nor does a parked car');
+  assert.ok(wall(3, 7, 0.9, { prop: true }), 'a car cannot squeeze past the very end of one'); assert.ok(!wall(9, 13, 0.9, { prop: true }), 'further along it can');
 });
 
 test('one bad stop does not throw away a written job, but too few good ones do', async () => {

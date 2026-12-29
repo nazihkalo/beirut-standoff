@@ -642,7 +642,7 @@ export class Game {
     }
     if (!force && this.t < (this.nextRoute || 0)) return;
     this.nextRoute = this.t + 0.7; const N = G.nodes, c = this.car, W = this.world.walls; if (this.flow?.to !== to || this.flow.car !== !!c || this.onFoot !== walk) this.flow = Object.assign(field(G, to, c ? 5 : 1), { car: !!c }); this.onFoot = walk;
-    const r = join(G, this.flow, this.me.x, this.me.z, c ? c.h : null, (n) => W.cast(this.me.x, this.me.z, n.x, n.z, LOW) === 1 && (!c || W.cast(c.x, c.z, n.x, n.z) === 1 || (divided(W, c.x, c.z, n.x, n.z) ? 2000 : 70))); // in sight over a fence or a row of parked cars is no way through
+    const r = join(G, this.flow, this.me.x, this.me.z, c ? c.h : null, (n) => W.cast(this.me.x, this.me.z, n.x, n.z, LOW) === 1 && (!c || (divided(W, c.x, c.z, n.x, n.z) ? 2000 : W.cast(c.x, c.z, n.x, n.z) === 1 || 70))); // in sight over a fence or a row of parked cars is no way through
     if (r) { this.path = r.path.map((i) => N[i]); this.pathTo = to; this.pathLength = r.length + Math.hypot(this.path[0].x - this.me.x, this.path[0].z - this.me.z); }
   }
   stepMission(dt) {

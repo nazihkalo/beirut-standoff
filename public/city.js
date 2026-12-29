@@ -97,6 +97,8 @@ export class City {
     const g = this.g, r = join(this.s, f, g.cash); if (r.why) return g.ui.toast(r.why); g.cash -= r.cost; g.audio.win(); this.dressUp(); g.fx.confetti(g.me.x, g.y(g.me.x, g.me.z), g.me.z);
     g.ui.moment('begin', r.left ? 'You switched sides' : 'You joined', FACTIONS[f].name, FACTIONS[f].perk, 5600); this.on.changed();
   }
+  /** Who the player chose to be on the start page. It costs nothing and nobody is offended; what the sides think of you stays. */
+  become(f) { const s = this.s; if (f) { s.faction = f; s.standing[f] = Math.max(s.standing[f], 5); } else if (s.faction !== 'valet') s.faction = null; this.dressUp(); }
   quit() { const f = leave(this.s); if (f) this.g.ui.toast(`You no longer work with ${FACTIONS[f].name}`); this.dressUp(); this.on.changed(); }
   thrownOut(f) { this.g.audio.fail(); this.g.ui.moment('fail', FACTIONS[f].name, 'You are out', 'They found out who you have been helping', 4600); this.dressUp(); }
   /** Called when the player takes a vehicle. What it costs them depends on whose it was, and on who they are. */

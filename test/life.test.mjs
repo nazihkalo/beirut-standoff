@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { benchesOf, railing, stops, walkway } from '../public/wide/life-shore.js';
 import { WallGrid } from '../public/world.js';
-import { atTable, bustle, byCars, cast, footfall, guest, KINDS, lift, pace, puff, remain, share, speaker } from '../public/wide/life-rules.js';
+import { barred, stuck, turn, atTable, bustle, byCars, cast, footfall, guest, KINDS, lift, pace, puff, remain, share, speaker } from '../public/wide/life-rules.js';
 import { Crowd } from '../public/crowd.js';
 
 const spot = (kind, i = 0, n = 2) => ({ x: 100 + i * 7.3, z: -40 + i * 3.1, h: 0, kind, seats: Array.from({ length: n }, (_, k) => ({ x: Math.cos(k * 6.283 / n) * 0.7, z: Math.sin(k * 6.283 / n) * 0.7, h: Math.atan2(-Math.cos(k * 6.283 / n), -Math.sin(k * 6.283 / n)) })), table: [0, 0] });
@@ -50,6 +50,14 @@ test('by the sea: some at the railing, some fishing, some on chairs, a cart; nob
   for (const k of ['rail', 'fish', 'cart']) assert.ok(all.some((o) => o.stand === k), k); assert.ok(S.some((q) => q.things.some((o) => o.kind === 'chair'))); const carts = S.filter((q) => q.things.some((o) => o.kind === 'cart')); assert.ok(carts.length >= 1 && carts.length < 4);
   for (const q of S) { assert.ok(cast(q) === q.people); for (const o of q.people) { const p = o.at || q.seats[o.seat]; assert.ok(p.z > 0.2, 'on land'); if (o.stand === 'rail' || o.stand === 'fish') assert.ok(Math.cos(p.h) < -0.9, 'faces the sea'); } }
   for (const q of S) if (q.seats.length === 2 && q.things.length) { const [a, b] = q.seats, k = Math.sign(b.x - a.x); assert.ok(Math.sin(a.h) * k > 0 && Math.sin(b.h) * k < 0, 'chairs are turned to each other'); }
+});
+test('nobody walks through the barriers of a median, and whoever stands still for three seconds turns round', () => {
+  const W = new WallGrid(), ring = (x, z, w, d, h, prop = true) => { const pts = [[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]], owner = { prop, pts }; pts.forEach((p, i) => W.add(p, pts[(i + 1) % 4], h, owner)); };
+  for (let i = 0; i < 5; i++) ring(0, i * 4, 0.25, 2, 0.9); ring(10, 0, 0.12, 0.12, 0.8); ring(20, 0, 0.9, 2.2, 1.4);
+  assert.ok(barred(W, -3, 1, 3, 12)); assert.ok(!barred(W, -3, 1, -1, 12)); assert.ok(!barred(W, 9, 0, 11, 0), 'round a bollard'); assert.ok(!barred(W, 17, 0, 23, 0), 'round a car');
+  const p = { x: 0, z: 0, from: 1, to: 2, side: 1 }; let n = 0; while (!stuck(p, 0.35)) n++; assert.ok(n * 0.35 > 2.6 && n * 0.35 < 3.5); const w = { x: 0, z: 0, waits: true }; for (let i = 0; i < 30; i++) assert.ok(!stuck(w, 0.35), 'waiting at the kerb'); const m = { x: 0, z: 0 }; for (let i = 0; i < 30; i++) { m.x += 0.3; assert.ok(!stuck(m, 0.35)); }
+  turn(p, []); assert.deepEqual([p.from, p.to, p.side], [2, 1, -1]); turn(p, []); assert.deepEqual([p.from, p.to, p.side], [1, 2, -1]);
+  const lost = { from: null, to: 0, side: 1 }; turn(lost, [{ adj: [{ to: 4 }] }]); assert.equal(lost.to, 4); turn({ from: null, to: 0 }, [{ adj: [] }]);
 });
 test('benches are found among the walls', () => { const o = { prop: true, pts: [[0, 0], [1.8, 0], [1.8, 0.5], [0, 0.5]] }, w = o.pts.map((p, i) => ({ ax: p[0], az: p[1], bx: o.pts[(i + 1) % 4][0], bz: o.pts[(i + 1) % 4][1], h: 0.8, owner: o })); const b = benchesOf(w); assert.equal(b.length, 1); assert.ok(Math.abs(b[0].x - 0.9) < 1e-9 && Math.abs(b[0].nz) > 0.99); });
 test('busy in Hamra, Bourj Hammoud and Mar Elias, quiet by the airport, nobody strolls on a motorway', () => {

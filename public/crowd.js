@@ -4,7 +4,7 @@ import * as people from './people.js';
 import { hash } from './world.js';
 import { wrap } from './play.js';
 import { LITE } from './device.js';
-import { bustle, byCars, footfall, pace } from './wide/life-rules.js';
+import { barred, bustle, byCars, footfall, pace, stuck, turn } from './wide/life-rules.js';
 
 const NEAR = 35, FAR = 90, WALKERS = LITE ? 24 : 36, SEATED = LITE ? 12 : 26, KEEP = 95, POP = 44, CELL = 100, ARM = 0.72; // ARM: from the middle of a person to a hand that swings, and a little air; beyond POP metres a person is small enough to appear in plain sight
 const FOOD = /cafe|restaurant|fast_food|bar|pub|bakery|ice_cream|coffee|food/i;
@@ -87,6 +87,7 @@ export class Crowd {
     for (const p of this.g.peds) if (p.beside && !p.stay && !p.down && !(p.jump > 0)) this.aside(p, dt);
     if ((this.next -= dt) > 0) return; this.next = 0.35; const g = this.g, m = g.me; this.busy = g.world.wide ? bustle(m.x, m.z) : 1; const away = (p) => Math.hypot(p.x - m.x, p.z - m.z);
     for (const p of g.peds) p.beside = !p.stay && !p.lost && away(p) < 60 && byCars(g.world.walls, g.cars, p.x, p.z, ARM + 0.4);
+    for (const p of g.peds) if (!p.stay && !p.lost && !p.down && !p.fear) { this.course(p); if (stuck(p, 0.35)) this.free(p); } else p.sx = undefined;
     for (const s of this.spots) if (s.on && Math.hypot(s.x - m.x, s.z - m.z) > KEEP && !g.onScreen(s)) this.clear(s);
     if (this.at && Math.hypot(m.x - this.at.x, m.z - this.at.z) > 25) this.refill(); this.at = { x: m.x, z: m.z };
     if (g.peds.filter((p) => !p.lost && away(p) < 85 && g.onScreen(p)).length < 7) { // too quiet ahead: bring over people nobody is looking at
@@ -95,6 +96,18 @@ export class Crowd {
     if (this.sea > 2) { let by = 0, off = null; for (const p of g.peds) if (!p.stay && !p.lost && !p.keep) { if (p.strand) by++; else { by -= 1.5; if (!off && !p.fear && away(p) > 12 && !g.onScreen(p)) off = p; } } if (by < 0 && off) g.spawnPed(off, null, true); } // who walks behind the houses comes to the sea instead
     this.gather(); const walk = g.peds.filter((p) => !p.stay), extra = walk.length - Math.round(WALKERS * this.busy) + (this.sea > 2 ? g.peds.filter((p) => p.keep).length : 0); // by the sea those who stop there are part of the usual number
     if (extra > 0) { const p = walk.find((q) => q.lost || (away(q) > 45 && !g.onScreen(q))); if (p) this.drop(p); } else if (extra < 0) g.spawnPed(null, null, true);
+  }
+  /** Once for each piece of the way: if a barrier lies across it, take the other side, another street, or go back. */
+  course(p) {
+    const g = this.g, N = g.pg.nodes, key = `${p.from},${p.to},${p.side}`; if (p.from == null || p.leg === key) return; p.leg = key; p.turns = 0;
+    const ways = N[p.from].adj, now = ways.find((q) => q.to === p.to); if (!now) return; const ok = (q, side) => { const t = g.pavement(p.from, q.to, q.e, side); return !barred(g.world.walls, p.x, p.z, t.x, t.z); };
+    for (const q of [now, ...ways.filter((q) => q !== now)]) for (const side of [p.side, -p.side]) if (ok(q, side)) { p.to = q.to; p.side = side; p.leg = `${p.from},${p.to},${side}`; return; }
+    turn(p, N); p.leg = `${p.from},${p.to},${p.side}`;
+  }
+  /** Someone is caught at a wall or a corner: back the way they came, by whichever side they can reach in a straight line. If that fails too and nobody sees it, they start again elsewhere. */
+  free(p) {
+    const g = this.g, N = g.pg.nodes, m = g.me; if (p.turns > 1 && (Math.hypot(p.x - m.x, p.z - m.z) > POP || !g.onScreen(p))) { g.spawnPed(p, null, true); p.turns = 0; p.leg = null; return; }
+    turn(p, N); const l = N[p.from]?.adj.find((q) => q.to === p.to), open = (side) => { const t = g.pavement(p.from, p.to, l.e, side); return g.world.walls.cast(p.x, p.z, t.x, t.z) === 1; }; if (l && !open(p.side) && open(-p.side)) p.side = -p.side; p.leg = `${p.from},${p.to},${p.side}`;
   }
   /** Walk round a parked car with the hands clear of it: the game itself only keeps the shoulders out. */
   aside(p, dt) {

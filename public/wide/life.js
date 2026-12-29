@@ -214,7 +214,7 @@ export const layer = {
     if (!kit) return; game = g; const m = g.car || g.me; clock += dt;
     if ((next -= dt) < 0) { // four times a second: who is near enough to be here at all
       next = 0.25; const jump = !last || Math.hypot(m.x - last.x, m.z - last.z) > 40, list = []; last = { x: m.x, z: m.z };
-      for (const t of wide.tiles.values()) if (!t.shored && t.life && t.done.has('sea')) { t.shored = true; shore(t, wide, g); if (!jump) break; }
+      for (const t of wide.tiles.values()) if (!t.shored && t.life && t.done.has('sea')) { t.shored = true; g.paves?.clear(); /* worked out before the barriers and trees stood */ shore(t, wide, g); if (!jump) break; }
       for (const q of parties) { q.d = Math.hypot(q.x - m.x, q.z - m.z); if (q.things) { if (q.d < (LITE ? 70 : 120)) dressed.add(q); else dressed.delete(q); } if (g.standoff || q.d > REACH + 10 || (!q.on && q.empty > clock)) continue; list.push({ d: q.d, n: q.on ? q.on.length + q.left.length : q.cast.length, on: !!q.on, seen: g.onScreen(q), q }); }
       const want = share(list, CAP, REACH), near = new Set(list.map((w) => w.q)), keep = new Map(); let used = 0; for (const [w, n] of want) keep.set(w.q, n);
       for (const q of on) if (!keep.has(q) && (jump || !near.has(q) || !g.onScreen(q))) sleep(q); else used += q.on.length;

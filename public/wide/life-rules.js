@@ -51,6 +51,18 @@ export function share(list, cap, reach) {
   for (const want of [1, 2, Infinity]) for (const q of near) { const had = out.get(q) || 0, k = Math.min(q.n, want) - had; if (k <= 0 || left <= 0) continue; const n = Math.min(k, left); out.set(q, had + n); left -= n; } return out;
 }
 
+/** Does the way between two points cross a barrier, such as the concrete blocks between two carriageways? They are too low for the sight tests, and stand end to end, so nobody gets round them. */
+export function barred(walls, x0, z0, x1, z1) {
+  const rx = x1 - x0, rz = z1 - z0; for (const s of walls.near(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1))) {
+    const p = s.owner?.prop && s.h < 1.2 && s.owner.pts; if (!p || Math.max(Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), Math.hypot(p[2][0] - p[1][0], p[2][1] - p[1][1])) < 1.9) continue;
+    const sx = s.bx - s.ax, sz = s.bz - s.az, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue; const t = ((s.ax - x0) * sz - (s.az - z0) * sx) / den, u = ((s.ax - x0) * rz - (s.az - z0) * rx) / den; if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return true;
+  } return false;
+}
+/** Has a walker hardly moved for three seconds, although nothing told them to wait? Call it now and then with the time since the last call. */
+export function stuck(p, dt) { if (p.waits || p.sx === undefined || Math.hypot(p.x - p.sx, p.z - p.sz) > 0.5) { p.sx = p.x; p.sz = p.z; p.still = 0; return false; } if ((p.still += dt) < 3) return false; p.still = 0; return true; }
+/** Back the way they came, along the same pavement: seen from the other end it is the other side. A second time in a row they try across the street. */
+export function turn(p, nodes) { const from = p.from ?? nodes[p.to].adj[0]?.to; if (from === undefined) return; p.from = p.to; p.to = from; p.turns = (p.turns || 0) + 1; if (p.turns % 2) p.side = -p.side; p.trip = p.veer = p.balk = 0; p.leg = null; }
+
 /** Is there a parked car within r metres of a person's middle? Those of props.js are walls 1.4 m high with the car's outline as owner; `cars` are the game's own. */
 export function byCars(walls, cars, x, z, r) {
   for (const s of walls.near(x - r, z - r, x + r, z + r)) {

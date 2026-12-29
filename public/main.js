@@ -18,6 +18,7 @@ import { Wide } from './wide/index.js';
 import { WideAtlas as Atlas } from './wide/atlas.js';
 import { around } from './wide/places.js';
 import { StartMap, MISSIONS, SPOTS } from './startmap.js';
+import { Together } from './together.js';
 import { makeShare, readDare } from './share.js';
 import { live, clock, crowdText, scoreText, warText, BOARDS, TOP } from './today.js';
 import { count as countWar } from './war.js';
@@ -105,7 +106,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; if (!standoff && (girl || picked)) g.city.arrive(!picked || picked.usual ? null : !picked.place && g.city.town?.start(picked.id) || { x: picked.x, z: picked.z, node: atlas.nearest(g, picked.x, picked.z) }); if (wide && (girl || picked)) await wide.settle(g.me.x, g.me.z); if (g !== game) return; const chosenSpot = standoff || picked || girl ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
     status(''); count('game_loaded', { ...what, seconds: Math.round((performance.now() - from) / 100) / 10 });
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
-    crowd?.enter(girl ? 'girl' : 'drive'); window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
+    crowd?.enter(girl ? 'girl' : 'drive'); if (crowd && $('n-others').checked) { const asked = $('n-name').value.trim(); g.others = new Together(g, asked, (n) => { if (asked && n.startsWith('Guest ') && n !== asked) ui.toast(`That name cannot be used here. The others see you as ${n}`); g.others.hinted = performance.now() + 6e3; }); } window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
     if (!girl) ui.toast((home === first ? 'Your ride is the orange one' : 'Your car is parked nearby') + '. Press N for the map' + (shopNote ? `. ${shopNote}` : ''));
     hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction; if (!side) ui.moment('begin', 'Beirut is open', 'Go anywhere, take anything', 'Three sides want you. The coloured dots on the map show where', 6500); else if (as) ui.moment('begin', 'Beirut is open', `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
   } catch (err) { if (id === loadNo) { loadingDone(true); status(err.message, true); count('load_failed', { ...what, reason: String(err.message).slice(0, 160) }); } }
@@ -127,7 +128,7 @@ function drawTime() {
 }
 function signed(s) {
   $('v-sign').querySelector('button').disabled = false; if (!time) return; if (s.why === 'name') { time.note = 'That name cannot be used. Try another one.'; drawTime(); return $('v-name').select(); }
-  time.done = true; time.note = s.why ? 'The connection dropped, so the time could not be saved.' : s.kept ? `You already have a faster time under this name: ${clock(s.kept)}.` : s.rank ? `You are number ${s.rank} on the leaderboard.` : 'Someone was just faster, and pushed this time off the leaderboard.'; if (!s.why) keep.set('name', $('v-name').value.trim()); drawTime(); $('v-board').focus();
+  time.done = true; time.note = s.why ? 'The connection dropped, so the time could not be saved.' : s.kept ? `You already have a faster time under this name: ${clock(s.kept)}.` : s.rank ? `You are number ${s.rank} on the leaderboard.` : 'Someone was just faster, and pushed this time off the leaderboard.'; if (!s.why) keep.set('name', $('v-name').value.trim()); $('n-name').value = $('v-name').value.trim(); drawTime(); $('v-board').focus();
 }
 $('v-name').value = keep.get('name', '');
 $('v-sign').addEventListener('submit', (e) => { e.preventDefault(); const b = $('v-sign').querySelector('button'); if (b.disabled) return; if (crowd?.sign($('v-name').value)) b.disabled = true; else signed({ why: 'gone' }); });
@@ -176,12 +177,16 @@ function lineup() {
   const ways = waysFor(), fly = place.place === 'airport'; if (!ways.includes(day)) day = ways[0]; const near = SPOTS.find((q) => Math.hypot(q.x - place.x, q.z - place.z) < 700);
   $('n-line').style.setProperty('--pic', `url(/assets/${place.pic || near?.pic || 'cards/car'}.jpg)`); $('n-walk').src = `/assets/start/${fly ? 'traveller' : 'pedestrian'}.webp`; for (const b of $('n-line').children) b.setAttribute('aria-pressed', b.dataset.who === who); $('n-where').textContent = place.name;
   $('n-ways').replaceChildren(...(ways.length > 1 ? ways : []).map((w) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: DAYS[w][0], onclick: () => { day = w; lineup(); $('n-ways').querySelector('[aria-pressed=true]').focus(); } }); b.setAttribute('aria-pressed', w === day); return b; }));
-  const far = Math.hypot(place.x, place.z) > 900; $('n-text').textContent = day === 'girl' && far ? `${DAYS.girl[1]} All of it is downtown, so find a ride first.` : day === 'driver' && fly ? 'You have a flight to catch. Honk, yell, and squeeze through.' : day === 'drive' && ROAM[who] || DAYS[day][1]; show('s-war', !!crowd && day === 'drive');
+  const far = Math.hypot(place.x, place.z) > 900; $('n-text').textContent = day === 'girl' && far ? `${DAYS.girl[1]} All of it is downtown, so find a ride first.` : day === 'driver' && fly ? 'You have a flight to catch. Honk, yell, and squeeze through.' : day === 'drive' && ROAM[who] || DAYS[day][1]; show('s-war', !!crowd && day === 'drive'); show('n-together', !!crowd && ['drive', 'girl'].includes(day));
 }
 $('n-play').addEventListener('click', () => step('map')); for (const b of document.querySelectorAll('#start .back')) b.addEventListener('click', () => step(b.closest('#n-who') ? 'map' : 'home'));
 for (const b of $('n-line').children) b.addEventListener('click', () => { who = b.dataset.who; day = ''; lineup(); });
 $('n-go').addEventListener('click', () => load(day === 'drive' ? null : day, place, who === 'walk' ? null : who));
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('start').hidden && $('loading').hidden && ['credits', 'board', 'share'].every((i) => $(i).hidden) && $('start').dataset.step !== 'home') step($('start').dataset.step === 'who' ? 'map' : 'home'); });
+/** Playing with others in the open city. Only the online version has them. */
+$('n-others').checked = keep.get('others', true); $('n-name').value = keep.get('name', ''); const named = () => show('n-named', $('n-others').checked); named();
+$('n-others').addEventListener('change', (e) => { keep.set('others', e.target.checked); named(); }); $('n-name').addEventListener('change', (e) => { const n = e.target.value.trim(); keep.set('name', n); $('v-name').value = n; });
+$('n-together').addEventListener('submit', (e) => { e.preventDefault(); $('n-name').blur(); $('n-go').click(); });
 lineup();
 
 /** A job that is still being written, or waiting for a yes, is off the table once the player starts another. */

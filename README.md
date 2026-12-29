@@ -95,6 +95,9 @@ The live site also shows how many people have the game open, and one score every
 The Leaderboard button on the start page opens the ten fastest wins of each mission. For each it keeps the name the player typed, the time, and which of the three places they played; no addresses. Only wins before the five minutes run out count, and a time longer than the server saw the mission last is refused. That stops simple tricks, not someone who writes their own client. Names are filtered in `cloudflare/names.mjs`; to take one off, add it to `REMOVED` there and deploy.
 The count is hidden while fewer than five people are here. A local copy has neither, and if the counter cannot be reached the game plays on without it.
 
+In the open city, players of the live site can see each other (`public/together.js`, rules in `public/together-rules.js`). `cloudflare/roam.mjs` (a second Durable Object, one per room of 60 people) passes on each player's typed name, clothes, vehicle and position in the game, and stores none of it. Names go through the same filter as the leaderboard, and there is no chat: players can only wave (G) and honk. Traffic, walkers, jobs and money stay separate for every player. The start page has a switch for it.
+Each room takes a fixed number of messages per day (`BUDGET`), so that a busy day cannot use up the free plan and take the leaderboard down with it. After that everybody plays on alone until midnight UTC.
+
 ## Real street photos
 Press V (Real on a phone) for the closest real photo, from Mapillary. It needs `MAPILLARY_ACCESS_TOKEN` in `.env`, here or one folder up. The token
 stays on the local server, photos are not saved to disk, and nothing is sent to Mapillary until the view is first opened. Photos are CC BY-SA: keep the credit line.

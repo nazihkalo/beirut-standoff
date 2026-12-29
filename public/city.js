@@ -219,8 +219,8 @@ export class City {
 
   /** Pays a shared taxi to a sight you have already found. Your car comes along if you are in it. */
   ride(p) {
-    const g = this.g; if (g.heat > 0 || g.arrest) return g.ui.toast('No taxi stops while the patrol is after you'); if (g.me.state !== 'foot' && g.me.state !== 'car') return; if (g.cash < TAXI) return g.ui.toast('You need $20 for the taxi'); g.cash -= TAXI; this.drop();
-    g.blink(() => { const c = g.me.state === 'car' ? g.car : null; if (c) { c.x = p.x; c.z = p.z; g.toRoad(c, null); g.me.x = c.x; g.me.z = c.z; g.yaw = c.h; } else { const step = () => { const q = roadside(g.world, g.road, p.node ?? nearestNode(g.g, p.x, p.z)) || p; Object.assign(g.me, { x: q.x, z: q.z, y: 0, vy: 0, speed: 0, gx: undefined, gy: undefined }); g.yaw = g.me.h = Math.atan2(p.x - q.x, p.z - q.z); }; step(); this.town?.after(g.me, step); } g.focus = null; g.ui.toast(p.name); });
+    const g = this.g; if (g.heat > 0 || g.arrest) return g.ui.toast('No taxi stops while the patrol is after you'); if (g.me.state !== 'foot' && g.me.state !== 'car') return; const cost = p.kind === 'player' ? 0 : TAXI; if (g.cash < cost) return g.ui.toast('You need $20 for the taxi'); g.cash -= cost; this.drop();
+    g.blink(() => { const c = g.me.state === 'car' ? g.car : null; if (c) { c.x = p.x; c.z = p.z; g.toRoad(c, null); g.me.x = c.x; g.me.z = c.z; g.yaw = c.h; } else { const step = () => { const q = roadside(g.world, g.road, p.node ?? nearestNode(g.g, p.x, p.z)) || p, o = p.kind === 'player' ? g.world.walls.resolve(q.x + 1.8, q.z + 0.6, 0.4) : q; Object.assign(g.me, { x: o.x, z: o.z, y: 0, vy: 0, speed: 0, gx: undefined, gy: undefined }); g.yaw = g.me.h = Math.atan2(p.x - o.x, p.z - o.z); }; step(); this.town?.after(g.me, step); } g.focus = null; g.ui.toast(p.name); });
   }
   /** Where a visit can begin: where you left off, where the game always started, anything you could walk to, and any sight you have found. */
   starts() {
@@ -239,7 +239,8 @@ export class City {
     const g = this.g, own = (t) => (t.owner ? FACTIONS[t.owner].name.replace('The ', '') : 'Nobody'), out = [];
     for (const p of this.posts) out.push({ kind: p.kind, name: p.kind === 'contact' ? p.contact.title : p.name, note: p.kind === 'hq' ? (this.faction === p.faction ? 'Your side' : 'Jobs, and a way in') : p.kind === 'contact' ? p.name : 'Somebody needs you', colour: p.kind === 'hq' ? FACTIONS[p.faction].colour : p.kind === 'event' ? '#57c785' : '#ffffff', x: p.x, z: p.z, node: p.node });
     for (const t of this.turf) out.push({ kind: 'turf', name: t.name, note: `Held by: ${own(t)}`, colour: t.owner ? FACTIONS[t.owner].colour : '#b9c0c4', x: t.x, z: t.z, node: t.node }); if (g.garage) out.push({ kind: 'garage', name: 'Garage', note: 'New paint and a faster engine', colour: '#4aa3f0', x: g.garage.x, z: g.garage.z });
-    for (const f of g.finds) { const known = g.found.has('l:' + f.name); out.push({ kind: 'sight', name: known || f.wide ? f.name : 'Something to discover', note: known ? 'Found' : f.wide ? 'Not visited yet' : 'Get close to find out', known, colour: '#c08a4a', x: f.x, z: f.z, node: nearestNode(g.g, f.x, f.z) }); } return out;
+    for (const f of g.finds) { const known = g.found.has('l:' + f.name); out.push({ kind: 'sight', name: known || f.wide ? f.name : 'Something to discover', note: known ? 'Found' : f.wide ? 'Not visited yet' : 'Get close to find out', known, colour: '#c08a4a', x: f.x, z: f.z, node: nearestNode(g.g, f.x, f.z) }); }
+    for (const p of g.others?.dots() || []) out.push({ kind: 'player', name: p.name, note: 'Another player', colour: '#a274ff', x: p.x, z: p.z, node: nearestNode(g.g, p.x, p.z) }); return out;
   }
 
   step(dt) {

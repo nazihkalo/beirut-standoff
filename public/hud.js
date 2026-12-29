@@ -64,7 +64,7 @@ export function makeHud(audio, pause) {
     postcard(g, name) { ui.reward(150); moment('place', 'Lost postcard', name, `${g.count('c:')} of ${g.cards.length} postcards`); g.onFound?.(); },
     frame(g) {
       const run = g.run, c = g.car; put('cash', '$' + g.cash.toLocaleString('en')); put('stars', '★'.repeat(Math.ceil(g.heat))); const bust = !g.screens && g.bust > 0.4; show('bust', bust); if (bust) $('bust').lastChild.firstChild.style.transform = `scaleX(${Math.min(1, g.bust / 3)})`;
-      show('mode', !!(c && g.auto)); press('KeyT', !!g.auto); press('KeyQ', !!audio.radio); if (g.city) put('crew', g.city.title); put('tally', `${g.count('l:')}/${g.finds.length} landmarks  ·  ${g.count('c:')}/${g.cards.length} postcards`);
+      show('mode', !!(c && g.auto)); press('KeyT', !!g.auto); press('KeyQ', !!audio.radio); if (g.city) put('crew', g.city.title); put('others', g.others?.text || ''); show('p-wave', !!g.others?.nearest(80)); put('tally', `${g.count('l:')}/${g.finds.length} landmarks  ·  ${g.count('c:')}/${g.cards.length} postcards`);
       if (c) { put('kmh', Math.round(Math.abs(c.f) * 3.6)); put('gear', c.f < -0.5 ? 'R' : c.gear || 1); $('rpm').style.transform = `scaleX(${c.rpm || 0.2})`; $('rpm').className = c.rpm > 0.9 ? 'hot' : ''; }
       if (run?.target || (run?.city && run.state !== 'complete')) { const s = Math.ceil(run.time); put('o-time', run.free ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); put('o-dist', !run.target ? '' : Math.round((!g.car && g.distance < 90 ? g.distance : g.pathLength) / 10) * 10 + ' m'); $('o-time').classList.toggle('low', s < 15); $('o-bar').style.transform = `scaleX(${Math.min(1, run.time / (run.full || 1))})`; }
       else show('objective', false);

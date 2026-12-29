@@ -16,6 +16,7 @@ import { makeMoped } from './traveller-models.js';
 import { Effects, makeBeacon, makeCard, makeRoadworks } from './effects.js';
 import { Iqos } from './iqos.js';
 import { poseGirl } from './girl.js';
+import { wave } from './together.js';
 import { settle, sendWaiting } from './device.js';
 
 const LOW = 1.5; // parked cars and street furniture are lower than this: people see over them, but nothing walks or drives through
@@ -112,12 +113,14 @@ export class Game {
   press(code) {
     if (this.city?.day?.press(code)) return; if (code === 'KeyI' && !this.arrest) return this.iqos.press();
     if (this.arrest || this.standoff?.press(code) || this.city?.press(code)) return;
-    const f = { KeyE: 'useCar', KeyT: 'toggleAuto', KeyH: 'horn', KeyM: 'toggleSound', KeyF: 'photo', KeyQ: 'toggleRadio', KeyR: this.run?.state === 'failed' ? 'retry' : 'backOnRoad', Space: 'jump', Digit1: 'buy1', Digit2: 'buy2' }[code]; if (f) this[f]();
+    const f = { KeyE: 'useCar', KeyT: 'toggleAuto', KeyH: 'horn', KeyM: 'toggleSound', KeyF: 'photo', KeyQ: 'toggleRadio', KeyR: this.run?.state === 'failed' ? 'retry' : 'backOnRoad', Space: 'jump', KeyG: 'wave', Digit1: 'buy1', Digit2: 'buy2' }[code]; if (f) this[f]();
   }
   // Everything below may be called by buttons as well as keys.
   jump() { if (this.me.state === 'foot' && this.me.y === 0) this.me.vy = 5.2; }
   toggleAuto() { if (!this.car || !this.run?.target) return this.ui.toast(this.car ? 'Take a job first' : 'Get in a car first'); this.auto = !this.auto; this.best = undefined; this.ui.toast(this.auto ? 'Autodrive on' : 'Autodrive off'); }
-  horn() { if (!this.car) return; this.audio.horn(); for (const c of this.cars) if (c.mode === 'traffic' && Math.hypot(c.x - this.car.x, c.z - this.car.z) < 16) c.hurry = 3; for (const p of this.peds) if (Math.hypot(p.x - this.car.x, p.z - this.car.z) < 14) this.dodge(p, this.car); }
+  /** Says hello to the other players nearby. */
+  wave() { if (this.others?.on && !this.others.wave()) this.ui.toast('No other player is close enough to see you wave'); }
+  horn() { if (!this.car) return; this.audio.horn(); this.others?.horn(); for (const c of this.cars) if (c.mode === 'traffic' && Math.hypot(c.x - this.car.x, c.z - this.car.z) < 16) c.hurry = 3; for (const p of this.peds) if (Math.hypot(p.x - this.car.x, p.z - this.car.z) < 14) this.dodge(p, this.car); }
   toggleSound() { this.ui.toast(this.audio.toggle() ? 'Sound on' : 'Sound off'); }
   toggleRadio() { this.ui.toast(this.car ? (this.audio.toggleRadio() ? 'Radio on: Mina Sound 92' : 'Radio off') : 'The radio is in the car'); }
   retry() { if (this.run?.state !== 'failed' && !this.run?.target) return; this.heat = 0; this.beginStep(true); }
@@ -376,7 +379,7 @@ export class Game {
       const mutual = o.mode === 'traffic' && o.blocker === c && o.still > c.still; // two cars waiting on each other: one may squeeze past, but never through
       const thin = (slim ? 0.5 : 0) + (o.m.slim ? 0.45 : 0); see(o, (mutual ? 1.6 : o.mode === 'traffic' && (Math.cos(o.h - c.h) < -0.7 || o.halt || (c.goal && Math.cos(o.h - c.h) > 0.7)) ? 1.45 : 1.9) - Math.min(thin, 0.65), o.m.slim ? [-0.6, 0.6] : [-1.5, 0, 1.5]);
     }
-    if (this.me.state === 'foot') see(this.me, 1.8, [0]);
+    if (this.me.state === 'foot') see(this.me, 1.8, [0]); for (const p of this.others?.walkers || []) if (Math.abs(p.x - c.x) < 26 && Math.abs(p.z - c.z) < 26) see(p, 1.8, [0]);
     for (const p of this.peds) if (Math.abs(p.x - c.x) < 22 && Math.abs(p.z - c.z) < 22) see(p, p.waits ? 0.9 : 1.6, [0]);
     // Junctions: hold a place before driving in, and give way to the player.
     const j = this.junction.id[c.to], left = c.edge.len - c.s; let line = Infinity;
@@ -403,7 +406,7 @@ export class Game {
   collideCars(dt) {
     for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) {
       const a = this.cars[i], b = this.cars[j]; let dx = b.x - a.x, dz = b.z - a.z;
-      if (dx * dx + dz * dz > 30 || (a.mode === 'traffic' && b.mode === 'traffic')) continue;
+      if (dx * dx + dz * dz > 30 || (a.mode === 'traffic' && b.mode === 'traffic')) continue; if ((a.mode === 'other' || b.mode === 'other') && !this.others?.bumps(a, b)) continue;
       let best = null; const row = (c) => (c.m.slim ? [-0.6, 0, 0.6] : [-1.35, 0, 1.35]), room = (a.m.slim ? 0.4 : 0.925) + (b.m.slim ? 0.4 : 0.925); // each car is three circles along its length
       for (const p of row(a)) for (const q of row(b)) {
         const x = b.x + Math.sin(b.h) * q - a.x - Math.sin(a.h) * p, z = b.z + Math.cos(b.h) * q - a.z - Math.cos(a.h) * p, d = Math.hypot(x, z);
@@ -552,7 +555,7 @@ export class Game {
     }
     if (me.state !== 'foot' || me.y > 0) return;
     let best = null, bd = 6.5;
-    for (const c of this.cars) { const d = Math.hypot(c.x - me.x, c.z - me.z); if ((!c.cop || this.city) && c.mode !== 'queue' && d < bd && Math.hypot(c.vx, c.vz) < 12 && this.world.walls.cast(me.x, me.z, c.x, c.z, LOW) === 1) { bd = d; best = c; } }
+    for (const c of this.cars) { const d = Math.hypot(c.x - me.x, c.z - me.z); if ((!c.cop || this.city) && c.mode !== 'queue' && c.mode !== 'other' && d < bd && Math.hypot(c.vx, c.vz) < 12 && this.world.walls.cast(me.x, me.z, c.x, c.z, LOW) === 1) { bd = d; best = c; } }
     if (!best) return this.ui.toast('No unlocked car close enough');
     const c = best; me.state = 'entering'; me.anim = 0; me.target = c; const dr = this.doorPoint(c); me.via = this.world.walls.cast(c.x, c.z, dr.x, dr.z, LOW) === 1 && this.world.walls.cast(me.x, me.z, dr.x, dr.z, LOW) === 1 ? 1 : -1; me.sx = me.x; // a door against a wall: climb in from the other side
     me.sz = me.z;
@@ -617,7 +620,7 @@ export class Game {
     if (me.state !== 'car' && !me.down) { me.root.position.set(me.x, this.footY(me, dt) + me.y, me.z); me.root.rotation.y = me.h; }
     if (me.state === 'foot') { const v = Math.hypot(me.x - (me.px ?? me.x), me.z - (me.pz ?? me.z)) / dt; me.moved = damp(me.moved || 0, Math.min(v, me.speed + 0.5), 14, dt); if (me.moved < 0.15) me.moved = 0; } me.px = me.x; me.pz = me.z; // legs follow the ground really covered
     animatePerson(me, dt, { speed: me.state === 'foot' && !me.y ? me.moved : me.speed, mode: me.down ? 'down' : mode, turn, hold: me.state === 'foot' && this.standoff?.live && !this.iqos.on ? this.standoff.hold() : null });
-    this.iqos.step(dt); if (me.girl) poseGirl(me, dt, { busy: me.state !== 'foot' || me.down || this.iqos.fade > 0, still: me.moved < 0.3 });
+    this.iqos.step(dt); if (me.girl) poseGirl(me, dt, { busy: me.state !== 'foot' || me.down || this.iqos.fade > 0 || this.others?.waving > 0, still: me.moved < 0.3 }); if (this.others?.waving > 0 && me.state === 'foot' && !this.iqos.on) wave(me, this.others.waving);
   }
 
   surface(x, z) { return this.road(x, z) ? 'asphalt' : this.lawns.some((a) => inRing(x, z, a.pts)) ? 'grass' : 'stone'; }
@@ -752,8 +755,8 @@ export class Game {
       else if (c.mode === 'parked' && Math.abs(c.vx) + Math.abs(c.vz) > 0.01) this.drive(c, { hand: 1 }, dt);
     }
     this.collideCars(dt);
-    for (const c of this.cars) if (c.mode !== 'traffic') this.guard(c);
-    if (this.me.state === 'foot') this.guard(this.me);
+    for (const c of this.cars) if (c.mode !== 'traffic' && c.mode !== 'other') this.guard(c);
+    if (this.me.state === 'foot') this.guard(this.me); this.others?.step(dt);
     for (const c of this.cars) { this.placeCar(c, dt); c.m.root.visible = c === this.car || this.near(c, 320); if (c.m.animate) c.m.animate(dt, c); else if (c.m.root.visible) animateCar(c.m, dt, { speed: c.f, steer: c.steer, lateral: c.lat, accel: c.acc, brake: c.brake, open: c.door, t: this.t }); }
     for (const p of [...this.peds]) this.stepPed(p, dt);
     this.crowd.step(dt); this.world.wide?.step(dt, this);
@@ -762,7 +765,7 @@ export class Game {
     for (const c of this.cards) if (c.m.visible) { c.m.card.rotation.y = this.t * 1.4; c.m.card.position.y = 1 + Math.sin(this.t * 2) * 0.08; }
     if (this.beacon.visible) this.beacon.tick(this.t);
     const c = this.car; this.audio.engine(c ? Math.abs(c.f) : -1, this.axis()[1] > 0 || this.auto, this.cops.length > 0, c ? { rpm: c.rpm, gear: c.gear, slip: c.slip } : {});
-    if (this.audio.ctx && this.t > (this.nextEar || 0)) { this.nextEar = this.t + 0.06; const near = this.cars.filter((k) => k !== c && k.mode !== 'parked').map((k) => ({ key: k, x: k.x, z: k.z, speed: Math.abs(k.f), siren: k.cop && this.cops.includes(k), d: Math.hypot(k.x - this.me.x, k.z - this.me.z) - (this.cops.includes(k) ? 60 : 0) })).filter((k) => k.d < 70).sort((a, b) => a.d - b.d).slice(0, 5); this.audio.world(this.camera.position, this.yaw, near, !!c); }
+    if (this.audio.ctx && this.t > (this.nextEar || 0)) { this.nextEar = this.t + 0.06; const near = this.cars.filter((k) => k !== c && k.mode !== 'parked' && !k.left).map((k) => ({ key: k, x: k.x, z: k.z, speed: Math.abs(k.f), siren: k.cop && this.cops.includes(k), d: Math.hypot(k.x - this.me.x, k.z - this.me.z) - (this.cops.includes(k) ? 60 : 0) })).filter((k) => k.d < 70).sort((a, b) => a.d - b.d).slice(0, 5); this.audio.world(this.camera.position, this.yaw, near, !!c); }
   }
   /** The road we are on, as { name, latin }. */
   street() { let bd = 400, out = null; for (const r of this.world.wide?.near || this.world.roads) if (r.name && (r.drivable || this.city && !this.car)) for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], dx = bx - ax, dz = bz - az, u = clamp(((this.me.x - ax) * dx + (this.me.z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = (this.me.x - ax - dx * u) ** 2 + (this.me.z - az - dz * u) ** 2; if (d < bd) { bd = d; out = r; } } return out || this.city?.town?.area || null; }
@@ -783,7 +786,7 @@ export class Game {
     requestAnimationFrame(loop);
   }
   dispose() {
-    this.dead = true; this.abort.abort(); this.audio.engine(-1, 0, false); this.screens.dispose(); this.world.wide?.dispose();
+    this.dead = true; this.abort.abort(); this.others?.dispose(); this.audio.engine(-1, 0, false); this.screens.dispose(); this.world.wide?.dispose();
     this.scene.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } });
     this.view.dispose();
   }

@@ -2,7 +2,7 @@
 import { FACTIONS, SIDES, rank } from './city-rules.js';
 import { holds } from './war.js';
 const $ = (id) => document.getElementById(id), make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const GROUPS = [['start', 'Good places to start'], ['event', 'Right now'], ['hq', 'The three sides'], ['contact', 'People with a job'], ['turf', 'Corners'], ['garage', 'Garage'], ['sight', 'Sights']];
+const GROUPS = [['start', 'Good places to start'], ['event', 'Right now'], ['player', 'Other players'], ['hq', 'The three sides'], ['contact', 'People with a job'], ['turf', 'Corners'], ['garage', 'Garage'], ['sight', 'Sights']];
 /** From a spot in the world to a share of the map's width and height, north up, and back. R is half the map's width in metres. */
 export const toMap = (x, z, R) => [(x + R) / (2 * R), (z + R) / (2 * R)];
 export const fromMap = (u, v, R) => [u * 2 * R - R, v * 2 * R - R];
@@ -46,6 +46,6 @@ export class Atlas {
   choose(p) {
     this.at = p; if (!p) return; for (const q of $('a-pins').querySelectorAll('.on, .spot')) { q.classList.remove('on'); if (q.classList.contains('spot')) q.remove(); }
     if (p.pin) p.pin.classList.add('on'); else { const [u, v] = toMap(p.x, p.z, this.R), i = make('i', { className: 'pin spot on' }); i.style.cssText = `left:${u * 100}%;top:${v * 100}%;--c:#ff8c1e`; $('a-pins').append(i); }
-    $('a-name').textContent = p.name; $('a-note').textContent = p.note; $('a-taxi').textContent = this.begin ? 'Surprise me' : 'Take a taxi, $20'; if (this.begin) { $('a-taxi').hidden = false; $('a-go').textContent = 'Start here'; return; } $('a-taxi').hidden = !(p.kind === 'sight' && p.known); $('a-go').textContent = this.game().city.run && this.game().run.job?.id !== 'way' ? 'Drop my job and go there' : 'Set a marker';
+    $('a-name').textContent = p.name; $('a-note').textContent = p.note; $('a-taxi').textContent = this.begin ? 'Surprise me' : 'Take a taxi, $20'; if (this.begin) { $('a-taxi').hidden = false; $('a-go').textContent = 'Start here'; return; } $('a-taxi').hidden = !(p.kind === 'sight' && p.known || p.kind === 'player'); if (p.kind === 'player') $('a-taxi').textContent = 'Go there now, free'; $('a-go').textContent = this.game().city.run && this.game().run.job?.id !== 'way' ? 'Drop my job and go there' : 'Set a marker';
   }
 }

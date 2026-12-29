@@ -53,7 +53,7 @@ async function handle(req, env, ctx) {
   if (path === '/api/ads/stripe' && req.method === 'POST') return ads(); // Stripe reports payments here, and proves with a signature that it is Stripe
   // Only the game itself may use these addresses, so nobody borrows the photo key or the map servers for another site.
   if ((req.headers.get('Sec-Fetch-Site') || 'none') !== 'same-origin') throw new HttpError(403, 'This address only works from inside the game.');
-  const who = req.headers.get('CF-Connecting-IP') || 'local', guess = ['/api/ads/order', '/api/ads/queue', '/api/ads/decide'].includes(path), limit = guess ? env.ADS_LIMIT : path.startsWith('/api/photo') || path.startsWith('/api/ads/art/') ? env.PHOTO_LIMIT : env.MAP_LIMIT; // the few that cost storage or ask for a password get a tight limit of their own
+  const who = req.headers.get('CF-Connecting-IP') || 'local', guess = ['/api/ads/order', '/api/ads/queue', '/api/ads/decide', '/api/ads/hello'].includes(path), limit = guess ? env.ADS_LIMIT : path.startsWith('/api/photo') || path.startsWith('/api/ads/art/') ? env.PHOTO_LIMIT : env.MAP_LIMIT; // the few that cost storage or ask for a password get a tight limit of their own
   if (limit && !(await limit.limit({ key: who })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
 
   if (path.startsWith('/api/ads/')) return ads();

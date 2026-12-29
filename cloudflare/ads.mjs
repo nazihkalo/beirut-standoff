@@ -8,7 +8,9 @@ import { SPOT, SPOTS } from '../public/ads/spots.js';
 import { dayOf } from '../public/today.js';
 
 export const PATIENCE = 6 * DAY; // a card stays authorised for about 7 days, so a booking must be reviewed before that
+const LAST = 2 * DAY; // this long before that, the owner is reminded once
 const DRAFTS = 2 * DAY, BIGGEST = 450e3; // unpaid drafts are deleted after this; the most bytes of one picture
+const REVIEW = 'https://beirutstandoff.app/ads/review';
 const LIMIT = { rows: 80, views: 6, secs: 300, clicks: 5 }; // one report of a game covers about two minutes
 class Refuse extends Error { constructor(status, text) { super(text); this.status = status; } }
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -58,11 +60,12 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS booked (order_id TEXT, spot TEXT, PRIMARY KEY (order_id, spot)) WITHOUT ROWID',
   'CREATE TABLE IF NOT EXISTS art (id TEXT PRIMARY KEY, order_id TEXT, kind TEXT, type TEXT, bytes BLOB)',
   'CREATE TABLE IF NOT EXISTS seen (order_id TEXT, day TEXT, spot TEXT, views INTEGER, secs INTEGER, clicks INTEGER, PRIMARY KEY (order_id, day, spot)) WITHOUT ROWID', // order_id is empty while nobody rents the board
-  'CREATE TABLE IF NOT EXISTS reach (order_id TEXT, day TEXT, n INTEGER, PRIMARY KEY (order_id, day)) WITHOUT ROWID'];
+  'CREATE TABLE IF NOT EXISTS reach (order_id TEXT, day TEXT, n INTEGER, PRIMARY KEY (order_id, day)) WITHOUT ROWID',
+  'CREATE TABLE IF NOT EXISTS mailed (order_id TEXT, what TEXT, PRIMARY KEY (order_id, what)) WITHOUT ROWID']; // emails to the owner that have left: new, last
 
 export class Desk {
-  /** `sql(query, ...values)` returns rows. `test`: practise without real payments. `admin`: the password of the review page. */
-  constructor(sql, { stripe = null, hook = '', admin = '', test = false, now = Date.now } = {}) { Object.assign(this, { sql, stripe, hook, admin, test: test && !stripe, now }); for (const t of TABLES) sql(t); }
+  /** `sql(query, ...values)` returns rows. `test`: practise without real payments. `admin`: the password of the review page. `mail({ subject, text })` writes to the owner. `wake(time)` asks for post() to be called then. */
+  constructor(sql, { stripe = null, hook = '', admin = '', test = false, mail = null, wake = null, now = Date.now } = {}) { Object.assign(this, { sql, stripe, hook, admin, test: test && !stripe, mail, wake, now }); for (const t of TABLES) sql(t); }
   /** Nothing is sold until somebody can be paid, be told about it, and review what is sold. */
   get open() { return !!this.admin && (this.test || !!(this.stripe && this.hook)); }
 
@@ -77,6 +80,7 @@ export class Desk {
       if (path === '/seen' && post) { this.count(await body(2e4)); return json({ ok: true }); }
       if (path === '/practice' && post && this.test) { const m = await body(1e3); await this.owner(m.order, m.key); this.hold(m.order, 'practice'); return json({ ok: true }); }
       if (path === '/queue' && !post) { await this.boss(req); return json(this.queue()); }
+      if (path === '/hello' && post) { await this.boss(req); if (!this.mail) throw new Refuse(409, 'Emails are not set up yet.'); try { await this.mail({ subject: 'Test: booking emails work', text: 'You will get an email like this for every new ad booking.' }); } catch (e) { console.error('mail:', e.code || '', e.message); throw new Refuse(502, `The email could not be sent (${e.code || 'no reason given'}).`); } return json({ ok: true }); }
       if (path === '/decide' && post) { await this.boss(req); return json(await this.decide(await body(5e3))); }
       const pic = /^\/art\/([0-9a-f]{32})$/.exec(path); if (pic && !post) { const [a] = this.sql('SELECT type, bytes FROM art WHERE id = ?', pic[1]); if (a) return new Response(a.bytes, { headers: { 'Content-Type': a.type, 'Cache-Control': 'private, max-age=604800, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } }); }
       throw new Refuse(404, 'Not found.');
@@ -115,7 +119,7 @@ export class Desk {
   /** The money is there: keep the boards for this booking. False if somebody else was faster. Nothing may wait in here, or two bookings could both get through. */
   hold(id, intent) {
     const [o] = this.sql('SELECT state FROM orders WHERE id = ?', id); if (o?.state !== 'draft') return true; const taken = this.taken(), ok = !this.spots(id).some((s) => taken.has(s));
-    this.sql('UPDATE orders SET state = ?, paid = ?, intent = ?, note = ? WHERE id = ?', ok ? 'review' : 'void', this.now(), intent, ok ? null : 'Somebody else rented one of these boards a moment before you. Your card was not charged.', id); return ok;
+    this.sql('UPDATE orders SET state = ?, paid = ?, intent = ?, note = ? WHERE id = ?', ok ? 'review' : 'void', this.now(), intent, ok ? null : 'Somebody else rented one of these boards a moment before you. Your card was not charged.', id); if (ok) this.ring(); return ok;
   }
   /** Asks Stripe whether a draft has been paid. Both the message from Stripe and the visitor's return lead here, in any order. */
   async check(o) { if (o.state !== 'draft' || !o.session || !this.stripe) return; const p = await this.stripe.paid(o.session); if (p.status !== 'requires_capture' || p.amount !== o.amount) return; if (!this.hold(o.id, p.intent)) await this.stripe.cancel(p.intent); }
@@ -124,9 +128,28 @@ export class Desk {
     if (e.type === 'checkout.session.completed') { const [o] = this.sql('SELECT * FROM orders WHERE session = ?', String(e.data?.object?.id || '')); if (o) await this.check(o); } return json({ ok: true }); // a failure above makes Stripe try again later
   }
 
+  // ---------- emails to the owner ----------
+  /** Emails that are still to be sent: { o, what, at }. One when a booking comes in, one shortly before it lapses. */
+  letters() {
+    if (!this.mail) return []; const sent = new Set(this.sql('SELECT order_id, what FROM mailed').map((r) => r.order_id + r.what));
+    return this.sql("SELECT * FROM orders WHERE state = 'review' AND paid > ?", this.now() - PATIENCE).flatMap((o) => [{ o, what: 'new', at: o.paid }, { o, what: 'last', at: o.paid + PATIENCE - LAST }]).filter((l) => !sent.has(l.o.id + l.what)).sort((a, b) => a.at - b.at);
+  }
+  /** Sets the alarm for the next email. Booking never waits for the post, and never fails because of it. */
+  ring(least = 0) { const [l] = this.letters(); if (l) this.wake?.(Math.max(l.at, this.now() + least)); }
+  /** Sends what is due. What fails is tried again ten minutes later. */
+  async post() {
+    let failed = false; for (const { o, what, at } of this.letters()) {
+      if (at > this.now()) break; const spots = this.spots(o.id).map((s) => SPOT.get(s)).filter(Boolean), areas = [...new Set(spots.map((s) => s.area))], left = Math.round((o.paid + PATIENCE - this.now()) / DAY);
+      try {
+        await this.mail({ subject: what === 'new' ? `New ad booking: ${o.name}, ${money(o.amount)}` : `${left} days left to review the ad from ${o.name}`, text: [`${o.name} booked ${o.n} ${o.n === 1 ? 'board' : 'boards'} for ${o.weeks} ${o.weeks === 1 ? 'week' : 'weeks'}, ${money(o.amount)}.`, `Where: ${areas.slice(0, 5).join(', ')}${areas.length > 5 ? ` and ${areas.length - 5} more` : ''}`, `Leads to: ${hostOf(o.link)}`, `Advertiser's email: ${o.email}`, '', `Approve or refuse it here: ${REVIEW}`, '', `The card is held, not charged. You have ${left} days. After that the booking lapses and nobody is charged.`].join('\n') });
+        this.sql('INSERT INTO mailed (order_id, what) VALUES (?, ?) ON CONFLICT DO NOTHING', o.id, what);
+      } catch (e) { failed = true; console.error('mail:', e.code || '', e.message); }
+    } this.ring(failed ? 10 * 60e3 : 1000);
+  }
+
   // ---------- the owner of the game ----------
   stateOf(o) { return o.state === 'review' && o.paid <= this.now() - PATIENCE ? 'lapsed' : o.state === 'live' && o.ends <= this.now() ? 'ended' : o.state; }
-  queue() { return { test: this.test, orders: this.sql("SELECT id, name, email, link, weeks, amount, n, state, made, paid, begins, ends, note FROM orders WHERE state != 'draft' ORDER BY paid DESC LIMIT 200").map((o) => ({ ...o, state: this.stateOf(o), left: o.paid + PATIENCE - this.now(), art: this.arts(o.id), spots: this.spots(o.id), views: this.sql('SELECT SUM(views) AS n FROM seen WHERE order_id = ?', o.id)[0].n || 0 })) }; }
+  queue() { return { test: this.test, mail: !!this.mail, orders: this.sql("SELECT id, name, email, link, weeks, amount, n, state, made, paid, begins, ends, note FROM orders WHERE state != 'draft' ORDER BY paid DESC LIMIT 200").map((o) => ({ ...o, state: this.stateOf(o), left: o.paid + PATIENCE - this.now(), art: this.arts(o.id), spots: this.spots(o.id), views: this.sql('SELECT SUM(views) AS n FROM seen WHERE order_id = ?', o.id)[0].n || 0 })) }; }
   async decide(m) {
     const [o] = this.sql('SELECT * FROM orders WHERE id = ?', String(m.order || '')), state = o && this.stateOf(o), note = line(m.note, 300) || null, now = this.now(), real = this.stripe && o?.intent !== 'practice';
     if (m.do === 'approve' && state === 'review') { if (real) await this.stripe.capture(o.intent); this.sql("UPDATE orders SET state = 'live', begins = ?, ends = ?, note = ? WHERE id = ? AND state = 'review'", now, now + o.weeks * WEEK, note, o.id); }
@@ -154,11 +177,15 @@ export class Desk {
   }
 }
 
+const SENDER = 'bookings@beirutstandoff.app';
 /** The one object that keeps all of this online. */
 export class Ads {
   constructor(ctx, env) {
     const db = ctx.storage.sql, sql = (q, ...v) => db.exec(q, ...v.map((x) => (x instanceof Uint8Array ? x.buffer : x ?? null))).toArray();
-    this.desk = new Desk(sql, { stripe: env.STRIPE_SECRET_KEY ? new Stripe(env.STRIPE_SECRET_KEY) : null, hook: env.STRIPE_WEBHOOK_SECRET, admin: env.ADS_ADMIN_KEY, test: env.ADS_PRACTICE === '1' });
+    this.desk = new Desk(sql, { stripe: env.STRIPE_SECRET_KEY ? new Stripe(env.STRIPE_SECRET_KEY) : null, hook: env.STRIPE_WEBHOOK_SECRET, admin: env.ADS_ADMIN_KEY, test: env.ADS_PRACTICE === '1', wake: (t) => ctx.waitUntil(ctx.storage.setAlarm(t)),
+      mail: env.EMAIL && env.ADS_NOTIFY ? (m) => env.EMAIL.send({ to: env.ADS_NOTIFY, from: { email: SENDER, name: 'Beirut Standoff ads' }, ...m }) : null });
+    this.desk.ring(1000); // bookings that came in before the emails were set up
   }
   fetch(req) { return this.desk.fetch(req); }
+  alarm() { return this.desk.post(); }
 }

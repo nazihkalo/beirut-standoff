@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { shopsNear } from './shops.mjs';
 import { photoCell, photoFile } from './photos.mjs';
 import { readCache, writeCache } from './fetchkit.mjs';
+import { Desk, Stripe } from './cloudflare/ads.mjs';
 import { HttpError, RADIUS, UA, OVERPASS, firstToWork, geocode, overpassQuery } from './sources.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,14 @@ const CACHE = path.join(ROOT, '.cache');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' };
 
 
+
+/** Ad space on your own computer: the same code as online, in .cache/ads.db. Without a Stripe test key it is practice, and nobody pays. The password of /ads/review is "practice" unless ADS_ADMIN_KEY says otherwise. */
+let desk = null;
+const adDesk = () => (desk ||= (async () => {
+  const { DatabaseSync } = await import('node:sqlite'), { mkdirSync } = await import('node:fs'); mkdirSync(CACHE, { recursive: true }); const db = new DatabaseSync(path.join(CACHE, 'ads.db')), key = process.env.STRIPE_SECRET_KEY || '';
+  if (key && !/^(sk|rk)_test_/.test(key)) throw new Error('Only a Stripe test key may be used on this computer.');
+  return new Desk((q, ...v) => db.prepare(q).all(...v.map((x) => x ?? null)), { stripe: key ? new Stripe(key) : null, hook: process.env.STRIPE_WEBHOOK_SECRET || 'none', admin: process.env.ADS_ADMIN_KEY || 'practice', test: true });
+})());
 
 async function world(lat, lon) {
   const file = path.join(CACHE, `v2_${lat.toFixed(4)}_${lon.toFixed(4)}.json`);
@@ -113,6 +122,11 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const json = (body) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
 
+  if (url.pathname.startsWith('/api/ads/')) {
+    const parts = []; let n = 0; for await (const c of req) { if ((n += c.length) > 3e6) throw new HttpError(413, 'Too large.'); parts.push(c); }
+    const r = await (await adDesk()).fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: Object.entries(req.headers).filter(([, v]) => typeof v === 'string'), ...(req.method === 'POST' && { body: Buffer.concat(parts) }) }));
+    res.writeHead(r.status, Object.fromEntries(r.headers)); return res.end(Buffer.from(await r.arrayBuffer()));
+  }
   if (url.pathname === '/api/geocode') {
     const q = (url.searchParams.get('q') || '').trim().slice(0, 200);
     if (!q) throw new HttpError(400, 'Type an address first.');
@@ -144,7 +158,7 @@ async function handle(req, res) {
   const addons = url.pathname.startsWith('/vendor/addons/'), vendor = url.pathname.startsWith('/vendor/');
   const base = path.join(ROOT, addons ? 'node_modules/three/examples/jsm' : vendor ? 'node_modules/three/build' : 'public');
   const rel = addons ? url.pathname.slice(14) : vendor ? url.pathname.slice(7) : url.pathname === '/' ? '/index.html' : url.pathname;
-  const file = path.join(base, path.normalize(decode(rel)));
+  const file = path.join(base, path.normalize(decode(rel === '/ads/' ? '/ads/index.html' : /^\/ads\/[a-z]+$/.test(rel) ? rel + '.html' : rel))); // Cloudflare finds these pages by itself
   if (!file.startsWith(base + path.sep)) throw new HttpError(404, 'Not found.');
   let data, tag;
   try { const s = await stat(file); tag = `"${s.size.toString(36)}-${Math.round(s.mtimeMs).toString(36)}"`; if (!s.isFile()) throw 0; } catch { throw new HttpError(404, 'Not found.'); }

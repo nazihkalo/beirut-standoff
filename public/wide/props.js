@@ -9,6 +9,7 @@ import { Town, Spots, inArea, boxOf, edge, onAirfield } from './props-town.js';
 import { Pools, shell } from './props-pools.js';
 import { bitShapes, assemble, pick, CRATE, SCOOTER, CHAIR, CLAY, TIN, FUR, GENSET } from './props-bits.js';
 import { parkedCar } from '../cars.js';
+import { stand, clear as unstand } from '../ads/standing.js';
 import { climber, hardHere, foliageHere, hardShapes, umbrellaPine, pineAfar, fanPalm, adverts, wideCell, tallCell, mirrored } from './props-shapes.js';
 
 const PAINT = [0xe9eae8, 0xe9eae8, 0xdfe1e0, 0xf2f2ee, 0xa9adb0, 0xa9adb0, 0x8b9094, 0x14161a, 0x14161a, 0x1c1f24, 0x4a4e53, 0x5d6266, 0x24324f, 0x2b3f6b, 0x6d1d1f, 0x8a8069, 0x37423a];
@@ -84,7 +85,7 @@ const square = (x, z, a, len, wid) => { const s = Math.sin(a), c = Math.cos(a), 
 export const layer = {
   name: 'props', reach: 1,
   start(wide, scene) { town = new Town(wide); pools = new Pools(scene, wide.city.tile); models(scene); trunks = null; },
-  drop(t) { pools.take(t.key); t.trunks = null; },
+  drop(t) { pools.take(t.key); unstand(t.key); t.trunks = null; },
   /** The camera steps round thin things close by: give it those of the squares around the player. */
   step(dt, wide, game) {
     if ((this.next = (this.next || 0) - dt) > 0) return; this.next = 0.5; if (trunks !== game.trunks) { trunks = game.trunks; base = trunks.length; } trunks.length = base; const { x, z } = game.car || game.me;
@@ -206,11 +207,11 @@ export const layer = {
     yield* kerbs((r) => /^(primary|secondary|trunk)$/.test(r.kind), 330, 1.7, ({ x, z, dx, dz, a, side, id }) => {
       const face = a + Math.PI / 2 * side; if (hash(id + 5) < 0.3 || ![-2, 0, 2].every((o) => open(x + dx * o, z + dz * o, 1.1) && used.free(x + dx * o, z + dz * o, 0.8)) || T.joint(x, z, 9) || rush(x, z) || calm(x, z, 40) || atDoor(x, z, 3) || !alone('shelter', x, z, 60)) return;
       add('shelter', { x, z, a: face }); if (used.free(x + dx * 2.9, z + dz * 2.9, 0.3) && T.road(x + dx * 2.9, z + dz * 2.9) > 0.5) put('stop', x + dx * 2.9, z + dz * 2.9, a, 0, 90); for (const o of [-1.6, 0, 1.6]) used.take(x + dx * o, z + dz * o, 1.1); const y = gy(x, z), c = Math.cos(face), s = Math.sin(face); solid.push([square(x - s * 0.56, z - c * 0.56, face + Math.PI / 2, 3.6, 0.1), 2.3], [square(x + c * 1.75, z - s * 1.75, face, 1.2, 0.14), 2.3]);
-      for (const k of [1, -1]) add('advert', { x: x + c * (1.75 + k * 0.07), z: z - s * (1.75 + k * 0.07), y: y + 1.32, a: face + k * Math.PI / 2, s: 1.04, sy: 1.8, ex: tallCell(id + k) });
+      const faces = [1, -1].map((k) => ({ x: x + c * (1.75 + k * 0.07), z: z - s * (1.75 + k * 0.07), y: y + 1.32, a: face + k * Math.PI / 2, s: 1.04, sy: 1.8, ex: tallCell(id + k) })); for (const f of faces) add('advert', f); stand(t.key, 'street', x + c * 1.75, z - s * 1.75, faces);
     }, 120);
     yield* kerbs((r) => (FAST.test(r.kind) || r.kind === 'secondary') && r.width >= 8, 95, 4.2, ({ x, z, a, side, r, id }) => {
       if (hash(id + 6) < (FAST.test(r.kind) ? 0.15 : 0.5) || !paved(x, z) || T.road(x, z) < 1 || T.house(x, z, 4.4) || T.sea(x, z) || hitsExtra(x, z, 3) || !used.free(x, z, 1.4) || calm(x, z, 60) || !alone('board', x, z, 48) || T.toSea(x, z, 0, -1) < 1e9 || T.toSea(x, z, -1, 0) < 1e9) return; // never between the street and the sea
-      const h = a + (side > 0 ? Math.PI + 0.25 : -0.25), y = gy(x, z); used.take(x, z, 1.5); add('board', { x, z, y, a: h }); block(x, z, h, 0.6, 0.6, 1.4); for (const k of [0, Math.PI]) add('advert', { x: x + Math.sin(h + k) * 0.2, z: z + Math.cos(h + k) * 0.2, y: y + 8.5, a: h + k, s: 7.7, sy: 3.85, ex: wideCell(id + (k ? 1 : 0)) });
+      const h = a + (side > 0 ? Math.PI + 0.25 : -0.25), y = gy(x, z); used.take(x, z, 1.5); add('board', { x, z, y, a: h }); block(x, z, h, 0.6, 0.6, 1.4); const faces = [0, Math.PI].map((k) => ({ x: x + Math.sin(h + k) * 0.2, z: z + Math.cos(h + k) * 0.2, y: y + 8.5, a: h + k, s: 7.7, sy: 3.85, ex: wideCell(id + (k ? 1 : 0)) })); for (const f of faces) add('advert', f); stand(t.key, 'big', x, z, faces);
     }, 40);
 
     /** A climber against a wall that faces a. */

@@ -138,12 +138,34 @@ Live at https://beirutstandoff.app. The domain's HTTP/3 setting should stay off:
 the maps saved in `.cache` online, so those places load even when the free map servers are down. The code is in `cloudflare/`; `sources.mjs` is shared with the local server.
 Differences: missions are the built-in ones (the writer needs a Claude login on the computer that runs the game), and Overture shop names cover central Beirut only.
 
+## Advertising
+
+Players see rented ads on the big billboards and the street panels, and can open the advertiser's page from the pavement. About one free board in four says "Your ad here" and leads to the shop. The pages:
+
+- `/ads/`: the shop. Pick boards on the map or take a whole area, upload a picture, pay.
+- `/ads/my`: what an advertiser sees: where the ad hangs, views, time in view, page openings. It opens with a private link, there are no accounts. A lost link cannot be sent again.
+- `/ads/review`: yours. Approve, refuse or take down ads. Nothing is sent to you when a booking comes in, so look here: one that waits six days lapses, and nobody is charged.
+
+Prices, discounts, the contact address and what counts as a view are in `public/ads/rules.js`. The anchor is $100 a week for a whole neighborhood of the dearest kind (`TIERS`); single boards and deals follow from it. The server is `cloudflare/ads.mjs` (a Durable Object), the boards in the game are `public/ads/boards.js`.
+
+**Try it:** `npm start`, then open `/ads/`. A local copy runs in practice mode: nobody pays, and the password of `/ads/review` is `practice`. To try the payment page, start it with a Stripe test key in `STRIPE_SECRET_KEY`; live keys are refused.
+
+**Open it online:** ad space stays closed until all three secrets are set with `npx wrangler@4 secret put NAME`:
+
+- `STRIPE_SECRET_KEY`: from Stripe.
+- `STRIPE_WEBHOOK_SECRET`: from a webhook in Stripe that sends `checkout.session.completed` to `https://beirutstandoff.app/api/ads/stripe`.
+- `ADS_ADMIN_KEY`: a long password you choose for `/ads/review`.
+
+The shop shows the address in `CONTACT`, `ads@beirutstandoff.app`. Turn on Email Routing for the domain in Cloudflare and forward it to your own inbox first, or mail to it is lost.
+
+The card is only authorised when somebody books, and charged when you approve.
+
+**When boards move:** boards are placed by code, so a new city bake or a change to the street furniture can move them. Run `node tools/city/adspots.mjs --check`, and again with `--lite` for the phone version, before a release: it lists boards that are gone. Without `--check` it writes the new list, `public/ads/spots.js`.
+
 ## Credits and rights
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Business names from [Overture Maps](https://docs.overturemaps.org/attribution/). The map of the whole city comes from [Geofabrik's](https://download.geofabrik.de/asia/lebanon.html) copy of OpenStreetMap, and its hills from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) ([sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)). The mosque's calligraphy and carved inscription are edited from a [Mapillary photo](https://www.mapillary.com/app/?pKey=4384105954957090) by kaartcam and stay under CC BY-SA 4.0, as do pictures that show them. Other sources and licences are listed in `public/assets/*/CREDITS.md`.
 
-## Voices and music
-
-The people in the street shout recordings from `public/assets/sound`. To add one, trim it to a second or two, make it mono, put it there and add its name to `LINES` in `public/standoff-rules.js`, under the side that says it. Each speaker plays it slightly higher or lower, so one recording sounds like several people. A shout only carries `EARSHOT` metres (12).
+## Music
 
 The security forces hear the Lebanese Army's anthem (`army-anthem.mp3`) softly for their first 20 seconds, then more faintly near their armour. `anthem()` in `public/standoff-rules.js` sets how loud. It is only downloaded for that side.

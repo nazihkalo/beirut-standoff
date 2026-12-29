@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { createHmac } from 'node:crypto';
+import { Desk, Stripe, PATIENCE, readPicture } from '../cloudflare/ads.mjs';
+import worker from '../cloudflare/worker.mjs';
+import { quote, whole, priceOf, cleanLink, KINDS, LEAST, TIERS, WEEK, VIEW } from '../public/ads/rules.js';
+import { SPOTS, SPOT } from '../public/ads/spots.js';
+import { Counter, shareOf } from '../public/ads/boards.js';
+import { idOf } from '../public/ads/standing.js';
+
+const jpeg = (w, h) => Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0, 0xff, 0xd9]).toString('base64');
+const ART = { big: jpeg(1024, 512), street: jpeg(512, 880) }, BIG = SPOTS.filter((s) => s.kind === 'big').slice(0, 4).map((s) => s.id);
+/** A desk with a pretend Stripe and a clock that can be turned. */
+function setup(over = {}) {
+  const db = new DatabaseSync(':memory:'), clock = { t: Date.parse('2026-12-29T10:00Z') }, calls = [], pay = new Map(); let n = 0;
+  const stripe = new Stripe('sk_test_x', async (url, o) => {
+    const path = url.replace('https://api.stripe.com/v1/', ''), form = Object.fromEntries(new URLSearchParams(o.body || '')); calls.push({ path, form, headers: o.headers }); let m;
+    if (path === 'checkout/sessions') { const id = 'cs_' + ++n; pay.set(id, { id: 'pi_' + n, status: 'requires_payment_method', amount: +form['line_items[0][price_data][unit_amount]'] }); return Response.json({ id, url: 'https://checkout.stripe.com/' + id }); }
+    if ((m = /^checkout\/sessions\/(\w+)\?/.exec(path))) return Response.json({ id: m[1], payment_intent: pay.get(m[1]) }); return Response.json({ id: 'ok' });
+  });
+  const desk = new Desk((q, ...v) => db.prepare(q).all(...v.map((x) => x ?? null)), { stripe, hook: 'whsec', admin: 'pw', now: () => clock.t, ...over });
+  const call = async (path, body, headers = {}) => { const r = await desk.fetch(new Request('https://game.test/api/ads/' + path, { method: body ? 'POST' : 'GET', headers, ...(body && { body: typeof body === 'string' ? body : JSON.stringify(body) }) })); return { status: r.status, ...(await r.json()) }; };
+  const book = (spots = BIG.slice(0, 1), more = {}) => call('order', { name: 'Shop', email: 'a@b.co', link: 'example.com', weeks: 1, spots, rules: true, art: ART, total: quote(spots.map((s) => SPOT.get(s)), more.weeks || 1, SPOTS, new Set(desk.taken().keys())).total, ...more });
+  const tell = (session, sig) => { const body = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: session } } }), t = Math.floor(clock.t / 1000); return call('stripe', body, { 'Stripe-Signature': sig ?? `t=${t},v1=${createHmac('sha256', 'whsec').update(`${t}.${body}`).digest('hex')}` }); };
+  const authorise = async (k) => { pay.get('cs_' + k).status = 'requires_capture'; return tell('cs_' + k); }, decide = (order, what) => call('decide', { order, do: what, note: 'n' }, { 'X-Ads-Admin': 'pw' }), mine = (o) => call('mine?order=' + o.order, null, { 'X-Ads-Key': o.key });
+  return { desk, clock, calls, pay, call, book, tell, authorise, decide, mine };
+}
+
+test('a whole neighborhood of the dearest kind costs $100 a week, and nothing costs more', () => {
+  const of = (a) => SPOTS.filter((s) => s.area === a), cost = (l, w = 1) => quote(l, w, SPOTS).total; assert.equal(cost(of('Downtown')), 1e4); assert.equal(cost(of('Beirut Airport')), 1e4);
+  for (const a of new Set(SPOTS.map((s) => s.area))) { const w = whole(a, SPOTS), l = of(a); if (w) assert.ok(w.price <= 1e4 && w.price < w.apart * 0.6, a); for (let i = 1; i <= l.length; i++) { const q = quote(l.slice(0, i), 1, SPOTS); if (w) assert.ok(q.total <= Math.max(LEAST, w.price), `${a}: part of it costs more than all of it`); assert.equal(q.full - q.lines.reduce((c, x) => c + x.cents, 0) + q.least, q.total, 'the lines add up'); } }
+  for (const t of TIERS) for (const a of t.areas) assert.ok(of(a).length, `${a} is spelled as in spots.js`);
+});
+test('the more boards, weeks and whole neighborhoods, the cheaper', () => {
+  const d = SPOTS.filter((s) => s.area === 'Downtown' && s.kind === 'street'), P = 500, all = (...l) => SPOTS.filter((s) => l.includes(s.area)), cost = (l, w = 1, taken) => quote(l, w, SPOTS, taken).total;
+  assert.equal(cost(d.slice(0, 1)), P); assert.equal(cost(d.slice(0, 3)), 3 * P * 0.9); assert.equal(cost(d.slice(0, 10)), 10 * P * 0.8); assert.equal(cost(d.slice(0, 1), 4), 3 * P, 'four weeks for the price of three');
+  assert.equal(cost(all('Downtown', 'Beirut Airport')), 2e4 * 0.9); assert.equal(quote(d, 1, SPOTS).near.area, 'Downtown'); assert.equal(cost([]), 0); const cheap = SPOTS.find((s) => priceOf(s, SPOTS) === 100); assert.equal(cost([cheap]), LEAST, 'the smallest booking');
+  const gone = new Set(d.slice(0, 5).map((s) => s.id)); assert.deepEqual(quote(all('Downtown').filter((s) => !gone.has(s.id)), 1, SPOTS, gone).areas, ['Downtown'], 'rented boards are not needed for a whole neighborhood');
+});
+test('links lead to ordinary secure pages only', () => {
+  assert.equal(cleanLink('example.com/a'), 'https://example.com/a'); for (const bad of ['http://a.com', 'javascript:alert(1)', 'https://a:b@c.com', 'https://localhost', 'https://10.0.0.1', 'https://a.com:81', 'data:text/html,x', 'a b.com', '']) assert.equal(cleanLink(bad), '', bad);
+});
+test('only real pictures of the right size are taken', () => {
+  assert.equal(readPicture(ART.big, [1024, 512]).type, 'image/jpeg'); for (const bad of [jpeg(10, 10), btoa('<svg onload=alert(1)>'), '%%', undefined, btoa('GIF89a')]) assert.throws(() => readPicture(bad, [1024, 512]), { status: 400 });
+});
+test('a booking is authorised, approved, charged once, shown, and ends', async () => {
+  const s = setup(), o = await s.book(BIG.slice(0, 2)); assert.match(o.pay, /^https:\/\/checkout\.stripe\.com/); const f = s.calls[0].form; assert.equal(f['payment_intent_data[capture_method]'], 'manual'); assert.equal(f['allowed_payment_method_types[0]'], 'card'); assert.equal(f['line_items[0][price_data][unit_amount]'], '600');
+  assert.equal((await s.mine(o)).state, 'draft'); assert.equal((await s.call('live')).ads.length, 0); assert.equal((await s.call('market')).taken.length, 0, 'unpaid bookings block nothing');
+  await s.authorise(1); assert.equal((await s.mine(o)).state, 'review'); assert.equal((await s.call('market')).taken.length, 2); assert.equal((await s.call('live')).ads.length, 0, 'nothing shows before approval');
+  assert.equal((await s.decide(o.order, 'approve')).status, 200); assert.equal(s.calls.filter((c) => c.path === 'payment_intents/pi_1/capture').length, 1); assert.equal((await s.decide(o.order, 'approve')).status, 409);
+  const [ad] = (await s.call('live')).ads; assert.deepEqual([...ad.spots].sort(), BIG.slice(0, 2).sort()); assert.ok(!JSON.stringify(ad).includes('a@b.co'), 'the email stays private');
+  s.clock.t += WEEK + 1; assert.equal((await s.call('live')).ads.length, 0); assert.equal((await s.mine(o)).state, 'ended'); assert.equal((await s.call('market')).taken.length, 0);
+});
+test('two people cannot rent the same board, and the slower one never pays', async () => {
+  const s = setup(), a = await s.book(), b = await s.book(BIG.slice(0, 2)); await s.authorise(2); await s.authorise(1); assert.equal((await s.mine(b)).state, 'review'); assert.equal((await s.mine(a)).state, 'void'); assert.ok(s.calls.some((c) => c.path === 'payment_intents/pi_1/cancel')); assert.ok(!s.calls.some((c) => c.path.endsWith('capture')));
+  assert.equal((await s.book()).status, 409);
+});
+test('a refused booking gives the hold on the card back, and so does time', async () => {
+  const s = setup(), a = await s.book(); await s.authorise(1); await s.decide(a.order, 'refuse'); assert.ok(s.calls.some((c) => c.path === 'payment_intents/pi_1/cancel')); assert.equal((await s.mine(a)).state, 'refused');
+  const b = await s.book(); await s.authorise(2); s.clock.t += PATIENCE; assert.equal((await s.mine(b)).state, 'lapsed'); assert.equal((await s.decide(b.order, 'approve')).status, 409); assert.equal((await s.book()).status, 200);
+});
+test('a live ad can be taken down', async () => { const s = setup(), a = await s.book(); await s.authorise(1); await s.decide(a.order, 'approve'); await s.decide(a.order, 'remove'); assert.equal((await s.call('live')).ads.length, 0); assert.equal((await s.mine(a)).state, 'removed'); });
+test('the server sets the price and checks everything', async () => {
+  const s = setup(); assert.equal((await s.book(BIG.slice(0, 1), { total: 1 })).status, 409); for (const bad of [{ spots: ['b1_1'], total: 0 }, { weeks: 3 }, { link: 'javascript:1' }, { email: 'x' }, { name: ' ' }, { rules: false }, { art: {} }]) assert.equal((await s.book(BIG.slice(0, 1), bad)).status, 400, JSON.stringify(bad)); assert.equal(s.calls.length, 0);
+});
+test('doors stay shut without the right key', async () => {
+  const s = setup(), a = await s.book(); assert.equal((await s.mine({ ...a, key: 'x' })).status, 403); assert.equal((await s.call('queue')).status, 403); assert.equal((await s.call('decide', { order: a.order, do: 'approve' }, { 'X-Ads-Admin': 'no' })).status, 403); assert.equal((await s.call('practice', { order: a.order, key: a.key })).status, 404, 'no practice bookings where real ones are sold');
+  s.pay.get('cs_1').status = 'requires_capture'; assert.equal((await s.tell('cs_1', 't=1,v1=00')).status, 400); assert.equal((await s.tell('cs_1', '')).status, 400);
+});
+test('nothing is on sale until payment, messages and review are set up', async () => { for (const o of [{ admin: '' }, { hook: '' }, { stripe: null }]) { const s = setup(o); assert.equal((await s.call('live')).open, false); assert.equal((await s.book()).status, 503); } });
+test('views go to whoever rents the board, and one report cannot claim much', async () => {
+  const s = setup(), a = await s.book(); await s.authorise(1); await s.decide(a.order, 'approve'); const [mineId, other] = BIG;
+  await s.call('seen', { s: [[mineId, 2, 9, 1], [mineId, 2, 9, 1], [other, 1, 3, 1], ['b0_0', 1, 1, 0], [BIG[2], 1e9, 1e9, -4], null], f: [a.order, a.order, 'nobody'] });
+  const m = await s.mine(a); assert.deepEqual(m.boards, [{ spot: mineId, views: 2, secs: 9, clicks: 1 }]); assert.deepEqual(m.reach.map((r) => r.n), [1]); const seen = (await s.call('market')).seen; assert.equal(seen[other], 1); assert.equal(seen[BIG[2]], 6); assert.equal(seen.b0_0, undefined);
+});
+test('a view takes a second without a break, and a glance away is not a new one', () => {
+  const c = new Counter(), on = new Map([['b1', 'o']]); for (let t = 0; t < 0.8; t += 0.2) c.look(on, t, 0.2); c.look(new Map(), 1, 0.2); assert.equal(c.take(), null);
+  let t = 2; const watch = (secs) => { for (let i = 0; i < Math.round(secs / 0.2); i++) c.look(on, t += 0.2, 0.2); }, away = (secs) => { for (let i = 0; i < Math.round(secs / 0.2); i++) c.look(new Map(), t += 0.2, 0.2); };
+  watch(3); away(5); watch(2); assert.deepEqual(c.take(), { s: [['b1', 1, 5, 0]], f: ['o'] }); away(VIEW.again + 1); watch(2); assert.deepEqual(c.take(), { s: [['b1', 1, 2, 0]], f: [] });
+  assert.ok(shareOf(1.04, 1.8, 1, 5, 62, 1.6) > VIEW.share && shareOf(1.04, 1.8, 1, 30, 62, 1.6) < VIEW.share);
+});
+test('the list of boards is sound', () => { assert.ok(SPOTS.length > 500); assert.equal(SPOT.size, SPOTS.length); for (const s of SPOTS) { assert.equal(idOf(s.kind, s.x, s.z), s.id); assert.ok(s.area); } });
+test('online, Stripe may knock from outside, everybody else only from the game', async () => {
+  const got = [], env = { ADS: { idFromName: (n) => n, get: () => ({ fetch: async (r) => { got.push(new URL(r.url).pathname); return new Response('{}'); } }) } }, go = (p, method, h = {}) => worker.fetch(new Request('https://game.test/api/ads/' + p, { method, headers: h }), env, {});
+  assert.equal((await go('stripe', 'POST')).status, 200); assert.equal((await go('live', 'GET')).status, 403); assert.equal((await go('live', 'GET', { 'Sec-Fetch-Site': 'same-origin' })).status, 200); assert.deepEqual(got, ['/api/ads/stripe', '/api/ads/live']);
+});

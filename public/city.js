@@ -82,7 +82,7 @@ export class City {
   show(panel) { if (panel && !panel.choice) panel.close = () => this.close(); this.panel = panel; this.on.meet(panel); }
   close() { this.shut = this.panel?.at || null; this.show(null); }
   offer(p) {
-    const g = this.g, busy = !!this.run, act = (label, run, note = '', off = false) => ({ label, note, off, run: () => { this.close(); run(); } });
+    const g = this.g, busy = !!this.run, act = (label, run, note = '', off = false) => ({ label, note, off, run: () => { this.close(); run(); } }); if (p.faces) return g.boards.offer(p, act);
     if (p.kind === 'event') return { at: p, who: p.name, title: p.event.yes, text: p.event.text, options: [act(p.event.yes, () => { this.endEvent(); this.start(p.event.job, p); }, money(p.event.job.pay))] };
     if (p.kind === 'contact') { const c = p.contact; return { at: p, who: c.name, title: c.title, text: c.text, options: [act(busy ? 'Drop what I am doing and start' : 'I am in', () => { this.drop(); if (c.id === 'girl') this.day.start(); else if (c.id === 'service') this.start(SHIFT); else if (c.id === 'drift') this.start(DRIFT); else this.on.chore(c.id); })] }; }
     if (this.day) return { at: p, who: FACTIONS[p.faction].boss, title: FACTIONS[p.faction].name, colour: FACTIONS[p.faction].colour, text: 'With those nails? No. But I love the bag.', options: [] };
@@ -247,7 +247,7 @@ export class City {
     const g = this.g, me = g.me, car = me.state === 'car' ? g.car : null; this.dressUp(); this.town?.step(); if (car?.m.turret) car.m.turret.rotation.y += wrap(wrap(g.yaw - car.h) - car.m.turret.rotation.y) * (1 - Math.exp(-3 * dt));
     for (const p of this.posts) { p.m.tick(g.t); p.m.visible = g.near(p, 200); g.fitText(p.sign, p.kind === 'hq' ? 150 : 70); }
     this.stepTurf(dt); this.stepLife(dt); this.day?.step(dt); if (this.panel?.choice || g.arrest) return;
-    const still = me.state === 'foot' || (car && Math.abs(car.f) < 3), at = still && !g.atGarage ? this.posts.filter((p) => D(p, me) < (car ? HERE + 4 : HERE)).sort((a, b) => D(a, me) - D(b, me))[0] : null;
+    const still = me.state === 'foot' || (car && Math.abs(car.f) < 3), at = still && !g.atGarage ? this.posts.filter((p) => D(p, me) < (car ? HERE + 4 : HERE)).sort((a, b) => D(a, me) - D(b, me))[0] || (!car && g.boards?.here) || null : null;
     if (this.shut && this.shut !== at) { if (!at || D(this.shut, me) > 10) this.shut = null; } const show = at && at !== this.shut && !g.dark ? at : null; if (show !== (this.panel?.at || null)) this.show(show ? this.offer(show) : null);
   }
 }

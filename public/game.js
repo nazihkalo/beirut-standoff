@@ -761,7 +761,7 @@ export class Game {
     for (const p of [...this.peds]) this.stepPed(p, dt);
     this.crowd.step(dt); this.world.wide?.step(dt, this);
     this.stepArrest(dt); this.stepBlink(dt); this.stepGarage(); this.screens.bust(this.arrest ? 0 : this.bust / 3);
-    if (!this.standoff) { this.stepMission(dt); this.city?.step(dt); this.stepFinds(); } this.stepCamera(dt); this.stepEffects(dt);
+    if (!this.standoff) { this.stepMission(dt); this.city?.step(dt); this.stepFinds(); } this.stepCamera(dt); this.boards?.step(dt); this.stepEffects(dt);
     for (const c of this.cards) if (c.m.visible) { c.m.card.rotation.y = this.t * 1.4; c.m.card.position.y = 1 + Math.sin(this.t * 2) * 0.08; }
     if (this.beacon.visible) this.beacon.tick(this.t);
     const c = this.car; this.audio.engine(c ? Math.abs(c.f) : -1, this.axis()[1] > 0 || this.auto, this.cops.length > 0, c ? { rpm: c.rpm, gear: c.gear, slip: c.slip } : {});
@@ -786,7 +786,7 @@ export class Game {
     requestAnimationFrame(loop);
   }
   dispose() {
-    this.dead = true; this.abort.abort(); this.others?.dispose(); this.audio.engine(-1, 0, false); this.screens.dispose(); this.world.wide?.dispose();
+    this.dead = true; this.abort.abort(); this.others?.dispose(); this.boards?.dispose(); this.audio.engine(-1, 0, false); this.screens.dispose(); this.world.wide?.dispose();
     this.scene.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } });
     this.view.dispose();
   }

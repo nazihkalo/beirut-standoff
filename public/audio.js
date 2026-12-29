@@ -1,4 +1,4 @@
-// Every sound is synthesised here, except the voices and the anthem: those are recordings in assets/sound.
+// Every sound is synthesised here, except the anthem: that is a recording in assets/sound.
 /** Moves a sound setting smoothly. Called at every step of the game: while the sound is not running such calls would queue up for ever and each one takes longer, so they are left out, and so are changes nobody hears. */
 function glide(p, v, t, k) { if (p.was !== undefined && Math.abs(v - p.was) <= Math.abs(v) * 0.002 || t === p.at0) return; p.was = v; p.at0 = t; p.setTargetAtTime(v, t, k); }
 export class Audio {
@@ -74,13 +74,6 @@ export class Audio {
     }
   }
   step(surface, run) { const v = run ? 0.2 : 0.11, r = 0.9 + Math.random() * 0.2; if (surface === 'grass') this.hiss('bandpass', 900 * r, 0.6, 0, 0.13, v * 0.9); else { this.tone(95 * r, 0, 0.07, 'sine', v * 1.4, this.sfx, 50); this.hiss('bandpass', (surface === 'stone' ? 2300 : 1300) * r, 1.1, 0, surface === 'stone' ? 0.05 : 0.08, v); } }
-  /** Fetches recordings ahead of time. One that fails is tried again the next time it is wanted. */
-  load(urls) { if (this.ctx) for (const u of urls) if (!this.clips.has(u)) { this.clips.set(u, null); fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => this.ctx.decodeAudioData(b)).then((b) => this.clips.set(u, b)).catch(() => this.clips.delete(u)); } }
-  /** Plays a recording from a spot in the street, or up close without one. `rate` shifts the voice, so one recording can be several people. Returns its length in seconds, or 0 if it cannot play yet. */
-  say(url, at, rate = 1, v = 1) {
-    if (!this.ctx) return 0; const b = this.clips.get(url); if (!b) { this.load([url]); return 0; }
-    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(at ? this.panner(at.x, at.z, 1.7) : this.sfx); s.start(); return b.duration / rate;
-  }
   /** Background music at `level`, 0 to 1. It fades out by itself when this stops being called, so a pause, a menu or a new game needs no extra care. */
   band(url, level) {
     if (!this.ctx) return; const t = this.ctx.currentTime, b = this.tune ||= { url, wait: 0, next: 0 }; if (t < b.next) return; b.next = t + 0.2;

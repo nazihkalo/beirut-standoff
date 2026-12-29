@@ -10,18 +10,19 @@ export const asset = (p) => (LITE && /\.(webp|jpg)$/.test(p) ? p.replace('assets
 /** Runs a loader one time and shares the answer. A failed try is forgotten, so that the next one starts fresh. */
 export const once = (f) => { let p = null; return () => (p ||= f().catch((e) => { p = null; throw e; })); };
 
-const waiting = [];
+const waiting = new Set();
 /** On phones, drop the working copy of a texture once the graphics chip has it. Only for textures that never change. */
 export function handOver(t) {
   if (!LITE) return t;
-  waiting.push(t); t.onUpdate = () => {
-    t.onUpdate = null; const im = t.image; if (!im) return;
+  const gone = () => { waiting.delete(t); t.removeEventListener('dispose', gone); }; // drawn or thrown away: nothing may hold on to its picture, a drive across town makes hundreds
+  waiting.add(t); t.addEventListener('dispose', gone); t.onUpdate = () => {
+    gone(); t.onUpdate = null; const im = t.image; if (!im) return;
     if (im.data) im.data = null; else if (im.getContext) im.width = im.height = 1; else { t.source.data = { width: im.width, height: im.height }; im.src = ''; }
   };
   return t;
 }
 /** Sends the waiting textures to the graphics chip now. */
-export function sendWaiting(renderer) { for (const t of waiting.splice(0)) renderer.initTexture(t); }
+export function sendWaiting(renderer) { for (const t of [...waiting]) renderer.initTexture(t); }
 
 const seen = new WeakSet();
 let plain = null; // one for all steps, or the graphics chip would prepare it again every time

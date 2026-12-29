@@ -320,5 +320,5 @@ function portStrip(group, w, { clear, footway, solidAt, wall, drive, samples, T 
   const cyl = (x, z, r, y0, y1, col) => { for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, b = (i + 1) / 10 * Math.PI * 2, N = [Math.cos((a + b) / 2), 0, Math.sin((a + b) / 2)], A = [x + Math.cos(a) * r, z + Math.sin(a) * r], B = [x + Math.cos(b) * r, z + Math.sin(b) * r]; p.tri([A[0], y0, A[1]], [B[0], y0, B[1]], [B[0], y1, B[1]], N, col); p.tri([A[0], y0, A[1]], [B[0], y1, B[1]], [A[0], y1, A[1]], N, col); p.tri([x, y1, z], [A[0], y1, A[1]], [B[0], y1, B[1]], [0, 1, 0], col); } };
   for (let i = 0; i < 14; i++) for (let j = 0; j < 3; j++) { const u = (i - 6.5) * 8.6, v = (j - 1) * 8.6; cyl(sx + Math.cos(a0) * u - Math.sin(a0) * v, sz + Math.sin(a0) * u + Math.cos(a0) * v, 4.4, 0, 48, CREAM); }
   box(sx, sz, a0, 122, 12, 48, 53, CREAM); box(sx + Math.cos(a0) * 66, sz + Math.sin(a0) * 66, a0, 12, 24, 0, 62, CREAM);
-  const o = p.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); o.name = 'silos'; o.receiveShadow = false; group.add(o);
+  const o = p.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); o.name = 'silos'; o.receiveShadow = false; if (!w.wide) group.add(o); // the whole city has its own, as they stand today (wide/landmarks/port.js)
 }

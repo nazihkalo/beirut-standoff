@@ -22,7 +22,7 @@ if (!C.fog_fragment.includes('hazeColor')) {
     // Haze lies low and thins out with height (scale 70 m), so rooftops and high viewpoints see far. The last term hides the edge of the map.
     float hazeD = length(vHaze), hazeY = clamp(vHaze.y / 70.0, -6.0, 6.0), hazeF = hazeD / 1150.0;
     float hazeK = hazeD * fogDensity * exp(-max(cameraPosition.y, 0.0) / 70.0) * (abs(hazeY) < 0.01 ? 1.0 : (1.0 - exp(-hazeY)) / hazeY);
-    gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor(vHaze / max(hazeD, 0.001)), 1.0 - exp(-hazeK - pow(hazeF, 6.0)));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor(vHaze / max(hazeD, 0.001)), 1.0 - exp(-hazeK - (fogColor.r > 0.9 ? pow(hazeD / 6500.0, 3.0) + hazeD / 24000.0 : pow(hazeF, 6.0)))); // a white fog colour marks the whole city, which has no edge to hide
   #endif\n`;
   // The first three shadowed directional lights are one sun with a near, middle and far shadow map.
   const head = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )';

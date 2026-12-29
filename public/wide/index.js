@@ -38,21 +38,25 @@ export class Wide {
     this.world = world; world.wide = this; const own = new Set(world.roads.map((r) => r.id)), C = this.city.core + 10; this.coreRoads = own;
     // Downtown's ground is a square, but its map is a circle: fill the corners with the city's roads.
     for (const r of this.city.roads) if (!own.has(r.id) && !r.tunnel && r.pts.some((p) => Math.abs(p[0]) < C && Math.abs(p[1]) < C)) world.roads.push(r);
-    growGraph(world.graph, this.city.roads, own); this.near = []; return this;
+    growGraph(world.graph, this.city.roads, own, (x, z) => this.terrain.inside(x, z, 60)); this.near = []; return this;
   }
   async preload() { await Promise.all(LAYERS.map((l) => l.preload?.(this))); }
   /** After downtown's scenery exists. */
   start(scene) { this.scene = scene; this.root = new THREE.Group(); this.root.name = 'wide'; scene.add(this.root); for (const l of LAYERS) l.start?.(this, scene); }
   /** Bound to the game once it exists. */
-  join(game) { this.game = game; game.wide = this; }
+  join(game) { this.game = game; game.wide = this; game.scene.fog?.color.set(0xffffff); } // white: the haze of a city without an edge, see render.js
 
   // ---------- the ground ----------
   /** Height to stand on. `from` is the height you are at now, so that a bridge and the street below it can share a spot. */
   y(x, z, from) { const d = decks.at?.(x, z, from); if (d !== undefined && d !== null) return d; return this.terrain.inCore(x, z) ? this.coreY(x, z) : ground.at(x, z, this); }
+  /** On a deck or in a tunnel, out of reach of the street's walls? */
+  aloft(x, z, y) { return decks.away(x, z, y); }
+  /** Height of this very road at a spot, or undefined where it lies on the ground. */
+  on(road, x, z) { return decks.on(road, x, z) ?? undefined; }
   coreY(x, z) { return this.coreHeight ? this.coreHeight(x, z) : 0; }
   tileAt(x, z) { const T = this.city.tile; return this.tiles.get(Math.floor(x / T) + '_' + Math.floor(z / T)); }
   /** Where nobody can go: the sea and the edge of the map. */
-  closed(x, z) { return !this.terrain.inside(x, z, 40) || (!this.terrain.inCore(x, z, 60) && this.terrain.sea(x, z) && !decks.at?.(x, z)); }
+  closed(x, z) { return !this.terrain.inside(x, z, 40) || (!this.terrain.inCore(x, z, 60) && this.terrain.sea(x, z) && !ground.dry(x, z) && !decks.at?.(x, z)); }
 
   // ---------- squares ----------
   wall(tile, a, b, h, owner = null) { tile.walls.push(this.world.walls.add(a, b, h, owner)); }

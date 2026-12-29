@@ -1,6 +1,6 @@
 // The open city: three sides to work for, corners to hold, people with jobs, and any vehicle you like. Nothing here has to be done in order.
 import * as THREE from 'three';
-import { nearestNode } from './world.js';
+import { nearestNode, nodesNear } from './world.js';
 import { textSprite } from './scenery.js';
 import { makePerson } from './actors.js';
 import { makeBeacon } from './effects.js';
@@ -8,6 +8,7 @@ import { wrap, startSpot, clamp } from './play.js';
 import { dress, setMask, makeArmour, makePointer } from './standoff-models.js';
 import { makeMoped } from './traveller-models.js';
 import { stepSeconds } from './mission.js';
+import { Town, lastSpot } from './wide/places.js';
 import { LITE } from './device.js';
 import { FACTIONS, SIDES, JOBS, CONTACTS, EVENTS, SHIFT, DRIFT, CityRun, tidy, rank, earn, join, leave, price, settle, counter, roadside, spread } from './city-rules.js';
 
@@ -24,12 +25,12 @@ export class City {
   /** `on` are the page's parts: meet(panel or null), chore(kind) for the older jobs, changed() when something should be saved. */
   constructor(g, saved, on) {
     this.g = g; this.on = on; this.s = tidy(saved); this.worn = null; this.last = this.s.at || null; this.begun = false; this.plain = { root: g.me.root, rig: g.me.rig, wear: g.me.wear }; this.looks = {}; this.panel = null; this.shut = null; this.next = { event: 45, rival: 110, rent: 60, crew: 0 }; this.event = null; this.held = null;
-    const w = g.world, home = (f) => { const [x, z] = w.toLocal(...HOMES[f]); return Math.hypot(x, z) < 480 ? roadside(w, g.road, nearestNode(w.graph, x, z, true)) : null; };
+    const w = g.world; if (w.wide) this.last = lastSpot(saved, w.wide); const home = (f) => { const [x, z] = w.toLocal(...HOMES[f]); return Math.hypot(x, z) < 480 ? roadside(w, g.road, nearestNode(w.graph, x, z, true)) : null; };
     const hqs = []; for (const f of SIDES) { const at = home(f) || spread(w, g.road, 1, 200, hqs)[0]; if (at) hqs.push({ ...at, id: 'hq:' + f, kind: 'hq', faction: f, name: FACTIONS[f].name, colour: FACTIONS[f].hex }); }
     this.turf = spread(w, g.road, CORNERS.length, 150, hqs).map((at, i) => ({ ...at, id: 't' + i, kind: 'turf', name: CORNERS[i], owner: this.s.turf['t' + i] || null }));
     const people = spread(w, g.road, CONTACTS.length, 95, [...hqs, ...this.turf, ...(g.garage ? [g.garage] : [])]).map((at, i) => ({ ...at, id: 'c:' + CONTACTS[i].id, kind: 'contact', contact: CONTACTS[i], name: CONTACTS[i].name, colour: 0xffffff }));
     this.posts = [...hqs, ...people]; for (const p of this.posts) this.mark(p); for (const t of this.turf) this.flag(t); for (const h of hqs) this.park(h);
-    this.pointer = makePointer(); this.pointer.visible = false; g.scene.add(this.pointer); this.man(true); this.dressUp();
+    this.pointer = makePointer(); this.pointer.visible = false; g.scene.add(this.pointer); this.man(true); this.dressUp(); this.town = w.wide ? new Town(this) : null;
   }
   get faction() { return this.s.faction; }
   /** The patrol loses interest faster when a crowd hides you. */
@@ -55,7 +56,7 @@ export class City {
   }
   /** A free piece of kerb near a road point, clear of the vehicles already there. */
   kerb(node, room = 7) { // not on top of the people who stand there
-    const g = this.g, n = g.g.nodes[node], near = g.g.main.filter((i) => D(g.g.nodes[i], n) < 90).sort((a, b) => D(g.g.nodes[a], n) - D(g.g.nodes[b], n));
+    const g = this.g, n = g.g.nodes[node], near = nodesNear(g.g, n.x, n.z, 90).sort((a, b) => D(g.g.nodes[a], n) - D(g.g.nodes[b], n));
     for (const i of near) { const at = startSpot(g.g, i, g.lane, (x, z) => !!g.world.walls.resolve(x, z, 1.5).hit || this.g.cars.some((c) => c.mode === 'parked' && Math.hypot(c.x - x, c.z - z) < room)); if (at && !g.world.walls.resolve(at.x, at.z, 1.5).hit && D(at, n) < 100 && !(this.posts || []).some((p) => D(p, at) < 6.5) && !g.cars.some((c) => c.mode === 'parked' && D(c, at) < room)) return at; } return null;
   }
   park(h) { h.fleet = []; for (const type of FLEET[h.faction]) { const at = this.kerb(h.node); if (at) { const c = this.vehicle(type, at); c.home = h.faction; c.spot = at; h.fleet.push(c); } } }
@@ -109,8 +110,8 @@ export class City {
   start(job, here = null) { this.drop(); this.on.begun?.(); const g = this.g; this.here = here; this.used = []; g.run = new CityRun(job); g.auto = false; this.begin(); if (job.intro) g.ui.line(job.giver, job.intro); }
   /** Guides the player to any spot on the map. */
   guide(p) { this.drop(); this.here = p; this.g.run = new CityRun({ id: 'way', by: null, title: 'Your marker', giver: '', pay: 0, outro: '', steps: [{ do: 'go', at: 'here', text: p.name }] }, { quiet: true }); this.begin(); }
-  place(far = 150) { const g = this.g, all = g.world.places.filter((p) => p.mission && !this.used.includes(p.id)), ok = all.filter((p) => D(p, g.me) > far && D(p, g.me) < 620), p = pick(ok.length ? ok : all.length ? all : g.world.places); this.used.push(p.id); const n = g.g.nodes[p.node]; return { x: n.x, z: n.z, node: p.node, name: p.name }; }
-  spot(at) { if (at === 'here') return this.here; if (at.startsWith('hq:')) return this.hq(at.slice(3)); return this.place(); }
+  place(far = 150) { if (this.town) return this.town.place(this.used, this.g.run?.step); const g = this.g, all = g.world.places.filter((p) => p.mission && !this.used.includes(p.id)), ok = all.filter((p) => D(p, g.me) > far && D(p, g.me) < 620), p = pick(ok.length ? ok : all.length ? all : g.world.places); this.used.push(p.id); const n = g.g.nodes[p.node]; return { x: n.x, z: n.z, node: p.node, name: p.name }; }
+  spot(at) { if (at === 'here') return this.here; if (at.startsWith('town:')) return this.town.start(at.slice(5)); if (at.startsWith('hq:')) return this.hq(at.slice(3)); return this.place(); }
   /** Starts the current step, or starts it again. */
   begin(retry = false) {
     const g = this.g, r = g.run, s = r.step; r.near = 0; r.slide = 0; if (!retry || !r.goal) r.goal = s.do === 'go' ? this.spot(s.at) : s.do === 'raise' ? this.corner(r) : s.do === 'take' ? this.find(s) : null;
@@ -125,7 +126,7 @@ export class City {
   find(s) {
     const g = this.g, fit = g.cars.filter((c) => c.m.type === s.what && (!s.from || c.home === s.from) && (c.mode === 'parked' || c === g.car)).sort((a, b) => D(a, g.me) - D(b, g.me))[0]; if (fit) return { car: fit };
     if (s.from) { const h = this.hq(s.from), at = h && this.kerb(h.node); if (at) { const c = this.vehicle(s.what, at); c.home = s.from; return { car: c }; } }
-    const far = g.g.main.filter((i) => { const d = D(g.g.nodes[i], g.me); return d > 110 && d < 260; }); for (let k = 0; k < 12; k++) { const at = this.kerb(pick(far.length ? far : g.g.main)); if (at) return { car: this.vehicle(s.what, at) }; } return { car: g.cars.find((c) => c.m.type === s.what) || g.cars[0] };
+    const far = nodesNear(g.g, g.me.x, g.me.z, 260).filter((i) => D(g.g.nodes[i], g.me) > 110); for (let k = 0; k < 12; k++) { const at = this.kerb(pick(far.length ? far : g.g.main)); if (at) return { car: this.vehicle(s.what, at) }; } return { car: g.cars.find((c) => c.m.type === s.what) || g.cars[0] };
   }
   /** Points the route, the marker and autodrive at the right thing: the goal, or the vehicle that has to come along. */
   aim(force) {
@@ -155,7 +156,7 @@ export class City {
   stop() { const g = this.g; g.path = null; g.beacon.visible = this.pointer.visible = false; g.targetNode = null; this.last = this.goal = null; if (this.panel?.choice) this.show(null); g.ui.hideJob(); }
 
   // ---------- passengers ----------
-  waitFor(at) { this.clearRider(); const g = this.g, q = roadside(g.world, g.road, at.node) || at, p = g.spawnPed(null, q); this.rider = this.stand(p, q, Math.atan2(at.x - q.x, at.z - q.z), 'stand'); }
+  waitFor(at) { this.clearRider(); const g = this.g, q = roadside(g.world, g.road, at.node) || at, p = g.spawnPed(null, q); this.rider = this.stand(p, q, Math.atan2(at.x - q.x, at.z - q.z), 'stand'); this.town?.settle(this.rider, at); }
   seat(c) { return new THREE.Vector3(-2 * (c.m.seat.position.x || 0.36), -0.38, 0); }
   pickUp(c) { const g = this.g, p = this.rider; g.run.ride = c; if (!p || !p.root) return; g.peds = g.peds.filter((q) => q !== p); p.stay = null; g.scene.remove(p.root); if (!c.m.armour) { p.root.rotation.x = 0; g.seatDriver(c, p); p.root.position.copy(this.seat(c)); } this.riding = c; g.audio.door(); g.say(g.me, pick(['Hello! Straight ahead, then you ask someone', 'Thank God. Drive', 'Do you mind if I eat in here?', 'My cousin drives faster, but fine'])); }
   alight(c) { const g = this.g, p = this.rider; if (!p || !this.riding) return; p.root.parent?.remove(p.root); p.root.scale.setScalar(1); const d = g.doorPoint(c, -1, 1.7), w = g.world.walls.resolve(d.x, d.z, 0.4); g.scene.add(p.root); g.peds.push(p); g.spawnPed(p, { x: w.x, z: w.z }); p.fear = 0; p.keep = false; this.rider = this.riding = null; g.audio.door(); }
@@ -180,7 +181,7 @@ export class City {
 
   // ---------- things that happen by themselves ----------
   makeEvent() {
-    const g = this.g, list = g.g.main.filter((i) => { const n = g.g.nodes[i], d = D(n, g.me); return d > 28 && d < 75 && !this.posts.some((p) => D(p, n) < 35); }); if (!list.length) return; const at = roadside(g.world, g.road, pick(list)); if (!at) return; const ev = pick(EVENTS.filter((e) => e.id !== this.lastEvent)); this.lastEvent = ev.id;
+    const g = this.g, list = nodesNear(g.g, g.me.x, g.me.z, 75).filter((i) => { const n = g.g.nodes[i], d = D(n, g.me); return d > 28 && d < 75 && !this.posts.some((p) => D(p, n) < 35); }); if (!list.length) return; const at = roadside(g.world, g.road, pick(list)); if (!at) return; const ev = pick((this.town?.events() || EVENTS).filter((e) => e.id !== this.lastEvent)); this.lastEvent = ev.id;
     const p = { ...at, id: 'event', kind: 'event', event: ev, name: ev.name, colour: 0x57c785, left: 75, crew: [] }; this.mark(p); this.posts.push(p); this.event = p; this.man(); g.ui.toast(`${ev.name} nearby. Look for the green ring`);
   }
   endEvent() { const p = this.event; if (!p) return; this.unmark(p); this.posts = this.posts.filter((q) => q !== p); this.event = null; for (const q of p.crew) if (q) { q.keep = false; if (q.stay && this.g.peds.includes(q)) this.g.crowd.leave(q); } if (this.panel?.at === p) this.show(null); this.next.event = 50 + Math.random() * 45; }
@@ -197,29 +198,30 @@ export class City {
   /** Pays a shared taxi to a sight you have already found. Your car comes along if you are in it. */
   ride(p) {
     const g = this.g; if (g.heat > 0 || g.arrest) return g.ui.toast('No taxi stops while the patrol is after you'); if (g.me.state !== 'foot' && g.me.state !== 'car') return; if (g.cash < TAXI) return g.ui.toast('You need $20 for the taxi'); g.cash -= TAXI; this.drop();
-    g.blink(() => { const c = g.me.state === 'car' ? g.car : null; if (c) { c.x = p.x; c.z = p.z; g.toRoad(c, null); g.me.x = c.x; g.me.z = c.z; g.yaw = c.h; } else { const q = roadside(g.world, g.road, p.node ?? nearestNode(g.g, p.x, p.z)) || p; Object.assign(g.me, { x: q.x, z: q.z, y: 0, vy: 0, speed: 0, gx: undefined, gy: undefined }); g.yaw = g.me.h = Math.atan2(p.x - q.x, p.z - q.z); } g.focus = null; g.ui.toast(p.name); });
+    g.blink(() => { const c = g.me.state === 'car' ? g.car : null; if (c) { c.x = p.x; c.z = p.z; g.toRoad(c, null); g.me.x = c.x; g.me.z = c.z; g.yaw = c.h; } else { const step = () => { const q = roadside(g.world, g.road, p.node ?? nearestNode(g.g, p.x, p.z)) || p; Object.assign(g.me, { x: q.x, z: q.z, y: 0, vy: 0, speed: 0, gx: undefined, gy: undefined }); g.yaw = g.me.h = Math.atan2(p.x - q.x, p.z - q.z); }; step(); this.town?.after(g.me, step); } g.focus = null; g.ui.toast(p.name); });
   }
   /** Where a visit can begin: where you left off, where the game always started, anything you could walk to, and any sight you have found. */
   starts() {
     const g = this.g, n = g.g.nodes[g.world.spawn], out = []; if (this.last) out.push({ kind: 'start', name: 'Where you left off', note: 'Carry on from the same street', colour: '#ff8c1e', x: this.last[0], z: this.last[1] });
-    out.push({ kind: 'start', usual: true, name: 'Beside the Al-Amin Mosque', note: 'The middle of downtown, close to everything', colour: '#ff8c1e', x: g.me.x, z: g.me.z, node: g.world.spawn }); return [...out, ...this.places().filter((p) => p.kind !== 'garage' && (p.kind !== 'sight' || p.known))];
+    out.push({ kind: 'start', usual: true, name: 'Beside the Al-Amin Mosque', note: 'The middle of downtown, close to everything', colour: '#ff8c1e', x: g.me.x, z: g.me.z, node: g.world.spawn }); return [...out, ...(this.town?.starts || []), ...this.places().filter((p) => p.kind !== 'garage' && (p.kind !== 'sight' || p.known))];
   }
   /** Puts the player down at a chosen spot, a few steps from whoever stands there, with their own car at the nearest free kerb. */
   arrive(p) {
     const g = this.g, own = g.cars[0]; this.begun = true; if (!p || p.usual) return; const node = p.node ?? nearestNode(g.g, p.x, p.z), busy = [...this.posts, ...this.turf], q = roadside(g.world, g.road, node, busy, 7) || roadside(g.world, g.road, node, busy) || g.g.nodes[node], far = D(q, p) > 3 ? p : g.g.nodes[node];
     Object.assign(g.me, { x: q.x, z: q.z, y: 0, vy: 0, speed: 0, gx: undefined, gy: undefined }); g.yaw = g.me.h = Math.atan2(far.x - q.x, far.z - q.z); g.focus = null;
     const at = own?.mode === 'parked' && this.kerb(node); if (at) { Object.assign(own, { x: at.x, z: at.z, h: at.h, vx: 0, vz: 0, f: 0, gx: undefined, gy: undefined }); g.placeCar(own); }
+    this.town?.after(p, () => this.arrive(p)); // the walls of a far street arrive a moment later
   }
   /** Everything worth going to, for the big map. */
   places() {
     const g = this.g, own = (t) => (t.owner ? FACTIONS[t.owner].name.replace('The ', '') : 'Nobody'), out = [];
     for (const p of this.posts) out.push({ kind: p.kind, name: p.kind === 'contact' ? p.contact.title : p.name, note: p.kind === 'hq' ? (this.faction === p.faction ? 'Your side' : 'Jobs, and a way in') : p.kind === 'contact' ? p.name : 'Somebody needs you', colour: p.kind === 'hq' ? FACTIONS[p.faction].colour : p.kind === 'event' ? '#57c785' : '#ffffff', x: p.x, z: p.z, node: p.node });
     for (const t of this.turf) out.push({ kind: 'turf', name: t.name, note: `Held by: ${own(t)}`, colour: t.owner ? FACTIONS[t.owner].colour : '#b9c0c4', x: t.x, z: t.z, node: t.node }); if (g.garage) out.push({ kind: 'garage', name: 'Garage', note: 'New paint and a faster engine', colour: '#4aa3f0', x: g.garage.x, z: g.garage.z });
-    for (const f of g.finds) { const known = g.found.has('l:' + f.name); out.push({ kind: 'sight', name: known ? f.name : 'Something to discover', note: known ? 'Found' : 'Get close to find out', known, colour: '#c08a4a', x: f.x, z: f.z, node: nearestNode(g.g, f.x, f.z) }); } return out;
+    for (const f of g.finds) { const known = g.found.has('l:' + f.name); out.push({ kind: 'sight', name: known || f.wide ? f.name : 'Something to discover', note: known ? 'Found' : f.wide ? 'Not visited yet' : 'Get close to find out', known, colour: '#c08a4a', x: f.x, z: f.z, node: nearestNode(g.g, f.x, f.z) }); } return out;
   }
 
   step(dt) {
-    const g = this.g, me = g.me, car = me.state === 'car' ? g.car : null; this.dressUp(); if (car?.m.turret) car.m.turret.rotation.y += wrap(wrap(g.yaw - car.h) - car.m.turret.rotation.y) * (1 - Math.exp(-3 * dt));
+    const g = this.g, me = g.me, car = me.state === 'car' ? g.car : null; this.dressUp(); this.town?.step(); if (car?.m.turret) car.m.turret.rotation.y += wrap(wrap(g.yaw - car.h) - car.m.turret.rotation.y) * (1 - Math.exp(-3 * dt));
     for (const p of this.posts) { p.m.tick(g.t); p.m.visible = g.near(p, 200); g.fitText(p.sign, p.kind === 'hq' ? 150 : 70); }
     this.stepTurf(dt); this.stepLife(dt); if (this.panel?.choice || g.arrest) return;
     const still = me.state === 'foot' || (car && Math.abs(car.f) < 3), at = still && !g.atGarage ? this.posts.filter((p) => D(p, me) < (car ? HERE + 4 : HERE)).sort((a, b) => D(a, me) - D(b, me))[0] : null;

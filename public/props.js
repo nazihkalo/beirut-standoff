@@ -5,6 +5,7 @@ import { buildingAt, hash, inRing, onRoad, WORLD_R, WallGrid } from './world.js'
 import { tileOf, TILE } from './kit.js';
 import { EXTRA } from './places/beirut.js';
 import { hardMaterial, foliageMaterial, signMaterial, carModels, furniture, treeModels, palmTree, cypressTree, SignSheet, frontQuad, pigeonMaterial } from './props-models.js';
+import { mirrored } from './wide/props-shapes.js'; // the arm of a signal must reach over the road, on its left
 import { asset, handOver, once } from './device.js';
 
 let tex = null;
@@ -245,7 +246,7 @@ export function buildProps(scene, w, { bays = [], crossings = [], heightAt = () 
       }
     }
   }
-  field.kind([{ geo: F.signal, mat: hard, to: 150 }], lights, { radius: 3 });
+  field.kind([{ geo: mirrored(F.signal), mat: hard, to: 150 }], lights, { radius: 3 });
   field.kind([{ geo: F.signPost, mat: hard, to: 90, shadow: false }], posts, { radius: 2 });
 
   // ---------- lamps ----------
@@ -253,7 +254,7 @@ export function buildProps(scene, w, { bays = [], crossings = [], heightAt = () 
   kerbs(drivable, (r) => r.kind !== 'service', 30, 0.75, ({ x, z, dx, dz, side, r, n, id }) => {
     if (r.width < 9 ? side === 1 : (n + (side > 0 ? 0 : 1)) % 2) return;
     if (blocked(x, z) || !roomy(x, z, 0.5) || !used.free(x, z, 0.5) || !lampItems.every((l) => Math.hypot(l.x - x, l.z - z) > 17)) return;
-    used.take(x, z, 0.5); lampItems.push({ x, z, a: Math.atan2(dz * side, -dx * side) + Math.PI, s: r.width < 9 ? 0.78 : 1 }); // the long arm reaches over the road
+    used.take(x, z, 0.5); lampItems.push({ x, z, a: Math.atan2(-dx * side, -dz * side), s: r.width < 9 ? 0.78 : 1 }); // the long arm reaches over the road
   }, 14);
   field.kind([{ geo: F.lamp, mat: hard, to: 70 }, { geo: F.lampFar, mat: hard, to: 420, shadow: false }], lampItems, { radius: 6, y: 4 });
 

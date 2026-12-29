@@ -1,4 +1,5 @@
 // Assembles the neighbourhood from its modules. Also name labels and the minimap image.
+import { remember } from './wide/core.js';
 import * as THREE from 'three';
 import { WORLD_R, onRoad } from './world.js';
 import { buildBridges } from './places/airport.js';
@@ -32,7 +33,7 @@ export const early = () => Promise.all([people, ground, props, bigroads].map((m)
 
 /** Builds the city in steps, so that the browser can breathe and tidy its memory in between. */
 export async function buildScenery(scene, w, rest = () => {}) {
-  landmarks.buildLandmarks(scene, w); await rest(); // first: it marks the buildings it draws itself as `custom`
+  landmarks.buildLandmarks(scene, w); if (w.wide) remember(scene); await rest(); // first: it marks the buildings it draws itself as `custom`
   const g = ground.buildGround(scene, w); await rest(); const big = bigroads.buildBigRoads(scene, w); await rest();
   if (w.bridges) buildBridges(scene, w, onRoad(w.roads));
   facades.buildFacades(scene, w); await rest();

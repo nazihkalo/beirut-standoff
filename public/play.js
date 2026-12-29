@@ -132,7 +132,7 @@ export function cornerSpeed(pts, top, brake = 6) {
 export const running = (was, push) => push > (was ? 0.8 : 0.92);
 /** Where the player's car waits: by the kerb at the spawn node, further out if that is tight, or else at the next node with room. `hit(x, z)` says whether a 1.2 m circle touches a wall. */
 export function startSpot(g, spawn, lane, hit) {
-  const s = g.nodes[spawn], order = [spawn, ...g.main.filter((i) => i !== spawn).sort((a, b) => Math.hypot(g.nodes[a].x - s.x, g.nodes[a].z - s.z) - Math.hypot(g.nodes[b].x - s.x, g.nodes[b].z - s.z)).slice(0, 60)]; let first = null;
+  const s = g.nodes[spawn], few = nodesNear(g, s.x, s.z, 260), order = [spawn, ...(few.length > 60 ? few : g.main).filter((i) => i !== spawn).sort((a, b) => Math.hypot(g.nodes[a].x - s.x, g.nodes[a].z - s.z) - Math.hypot(g.nodes[b].x - s.x, g.nodes[b].z - s.z)).slice(0, 60)]; let first = null;
   for (const i of order) for (const { to, e } of g.nodes[i].adj) {
     const a = g.nodes[i], b = g.nodes[to], h = Math.atan2(b.x - a.x, b.z - a.z), max = Math.max(0, Math.min(e.road.width / 2 - 1.2, 3));
     for (const k of [1, 0.6, 0.3, 0]) { const off = max * k * lane, p = { x: a.x - Math.cos(h) * off, z: a.z + Math.sin(h) * off, h }; first ||= p; if (![-1.4, 0, 1.4].some((d) => hit(p.x + Math.sin(h) * d, p.z + Math.cos(h) * d))) return p; }

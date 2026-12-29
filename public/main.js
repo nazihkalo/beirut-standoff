@@ -14,7 +14,8 @@ import { liftBridges } from './places/airport.js';
 import { count, startStats, matchLog } from './stats.js';
 import { City } from './city.js';
 import { Wide } from './wide/index.js';
-import { Atlas } from './atlas.js';
+import { WideAtlas as Atlas } from './wide/atlas.js';
+import { around } from './wide/places.js';
 import { makeShare, readDare } from './share.js';
 import { live, clock, crowdText, scoreText, BOARDS, TOP } from './today.js';
 
@@ -164,9 +165,9 @@ places();
 /** A job that is still being written, or waiting for a yes, is off the table once the player starts another. */
 function noOffer() { ++missionNo; talk = null; show('phone', false); show('job', false); }
 async function newMission(side = 'delivery') { // what the people on the street hand out; the three sides have their own jobs, see city.js
-  const all = game.world.places.filter((p) => p.mission), far = all.filter((p) => Math.hypot(p.x - game.me.x, p.z - game.me.z) >= 130), places = far.length >= 5 ? far : all, g = game; noOffer(); const no = missionNo; show('done', false);
+  const all = around(game.world.places, game.me).filter((p) => p.mission), far = all.filter((p) => Math.hypot(p.x - game.me.x, p.z - game.me.z) >= 130), places = far.length >= 5 ? far : all, g = game; noOffer(); const no = missionNo; show('done', false);
   if (places.length < 3) return ui.toast('Too few named places here for a mission. Free roam only');
-  if (side !== 'delivery') { const m = sideJob(side, game.world.places, game.finds, no, game.me); if (!m) return ui.toast('Nothing for you right now. Try again in a while'); audio.click(); return game.startMission(m); }
+  if (side !== 'delivery') { const m = sideJob(side, around(game.world.places, game.me, side), game.finds, no, game.me); if (!m) return ui.toast('Nothing for you right now. Try again in a while'); audio.click(); return game.startMission(m); }
   $('phone').textContent = 'Someone is writing you a job…'; show('phone', true);
   let m = null, why = ''; const usable = () => m?.off || validMission(m, places); // the online version has no writer
   for (let go = 0; go < 2 && !why && !usable(); go++) {
@@ -238,7 +239,7 @@ const photos = window.photos = new PhotoView($('real'), (p) => findPhotos(api, p
 $('real-x').addEventListener('click', () => { photos.toggle(false); document.activeElement?.blur(); });
 $('t-real').addEventListener('click', () => photos.toggle());
 
-const ui = makeHud(audio, pause); const hudFrame = ui.frame; ui.frame = (g) => { hudFrame(g); photos.update(g, performance.now()); }; bindTouch(() => game, pause);
+const ui = makeHud(audio, pause); const hudFrame = ui.frame; ui.frame = (g) => { hudFrame(g); g.map.frame?.(g); photos.update(g, performance.now()); }; bindTouch(() => game, pause);
 
 /** Test hook: run the game faster than real time. */
 function advance(seconds, until) { let t = 0; for (; t < seconds; t += 1 / 60) { game.step(1 / 60); if (until?.(game)) break; } ui.frame(game); game.render(); return t; }

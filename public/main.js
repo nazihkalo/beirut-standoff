@@ -172,6 +172,7 @@ function lineup() {
 }
 $('n-play').addEventListener('click', () => step('map')); for (const b of document.querySelectorAll('#start .back')) b.addEventListener('click', () => step(b.closest('#n-who') ? 'map' : 'home'));
 for (const b of document.querySelectorAll('#n-city .spot')) b.addEventListener('click', () => { spot = b.dataset.place; keep.set('place', spot); lineup(); step('who'); });
+$('n-all').addEventListener('click', () => { spot = 'downtown'; load(null); }); // the big map asks where, once the city stands
 for (const b of $('n-line').children) b.addEventListener('click', () => { who = b.dataset.who; lineup(); });
 $('n-go').addEventListener('click', () => { const side = who === 'walk' ? day : who; load(side === 'drive' ? null : side, true); });
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('start').hidden && $('loading').hidden && ['credits', 'board', 'share'].every((i) => $(i).hidden) && $('start').dataset.step !== 'home') step($('start').dataset.step === 'who' ? 'map' : 'home'); });
@@ -250,7 +251,7 @@ $('map').addEventListener('click', () => atlas.toggle()); $('t-map').addEventLis
 const share = makeShare($('share'), (on) => modal('share', on), (via) => count('shared', { via, role: game?.standoff?.side || (game ? 'drive' : 'none') }));
 const sharing = () => { const s = game?.standoff, won = time && s?.over ? time.ms : null; return { side: game ? s ? s.side || chosen : game.me.girl ? 'girl' : 'drive' : null, place: game?.world.place.id, ms: won, who: game?.city?.faction, corners: game?.city?.turf.filter((t) => t.owner && t.owner === game.city.faction).length, shot: game ? () => { game.render(); return $('view'); } : null }; };
 for (const i of ['s-share', 'v-share', 'p-share']) $(i).addEventListener('click', () => share.open(sharing()));
-const photos = window.photos = new PhotoView($('real'), (p) => findPhotos(api, p), (on) => { $('t-real').setAttribute('aria-pressed', String(on)); if (on) count('street_photo_opened'); });
+const photos = window.photos = new PhotoView($('real'), (p, from) => findPhotos(api, p, from), (on) => { $('t-real').setAttribute('aria-pressed', String(on)); if (on) count('street_photo_opened'); });
 $('real-x').addEventListener('click', () => { photos.toggle(false); document.activeElement?.blur(); });
 $('t-real').addEventListener('click', () => photos.toggle());
 

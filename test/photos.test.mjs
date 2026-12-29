@@ -30,6 +30,14 @@ test('photos are looked up only when the view opens, once, and again after a fai
   v.place(null); assert.ok(root.hidden && !v.list);
 });
 
+test('in the whole city the photos follow the player, but not at every step', async () => {
+  const el = () => ({ style: {}, hidden: false, textContent: '', classList: { toggle() {} } }), root = { ...el(), querySelector: el }, asked = [], v = new PhotoView(root, async (at, from) => { asked.push([at, from]); return []; }), g = { yaw: 0, me: { x: 100, z: 0 }, world: { wide: {} } }, tick = () => new Promise((r) => setTimeout(r));
+  const home = { lat: 33.9, lon: 35.5 }; v.place(home); v.toggle(); await tick(); v.update(g, 1); assert.equal(asked.length, 1);
+  g.me = { x: 0, z: 2226.4 }; v.update(g, 2); await tick(); assert.equal(asked.length, 2); assert.ok(Math.abs(asked[1][0].lat - 33.88) < 1e-6); assert.equal(asked[1][1], home);
+  g.me = { x: 0, z: 9000 }; v.update(g, 3); await tick(); assert.equal(asked.length, 2, 'waits a little'); v.update(g, 5000); await tick(); assert.equal(asked.length, 3);
+  g.world.wide = null; g.me = { x: 0, z: 0 }; v.update(g, 20000); await tick(); assert.equal(asked.length, 3);
+});
+
 test('with no photo close by, it says which way the nearest one is', () => {
   const at = (x, z) => ({ x, z });
   assert.match(nearest([at(0, -80), at(300, 0)], 0, 0), /80 m to the north\./); assert.match(nearest([at(60, 60)], 0, 0), /85 m to the south-east/); assert.match(nearest([at(-90, 1)], 0, 0), /to the west/);

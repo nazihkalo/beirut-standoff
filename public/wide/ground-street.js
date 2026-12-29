@@ -26,11 +26,11 @@ export const DECODE = /* glsl */`
   vec4 st = texture2D(tD, fuv); float bA = floor(st.a*255.0+.5), bB = floor(st.b*255.0+.5), laid = floor(bB/32.0), age = mod(bB,32.0)/31.0;
   float isFast = step(127.5,bA), isPv = step(.5,mod(floor(bA/64.0),2.0)), isStair = step(.5,mod(floor(bA/32.0),2.0)), isTurn = step(.5,mod(floor(bA/16.0),2.0)), good = mod(floor(bA/4.0),4.0), kpaint = mod(bA,4.0);
   frame(street); vec2 S = mix(P, P.yx, isTurn), fS = mix(gX, gX.yx, isTurn), fT = mix(gY, gY.yx, isTurn); frame(uRot);
-  float px = max(length(gX), length(gY)); vec4 z5 = texture2D(tZ, P/.61+.43);
+  float px = max(length(gX), length(gY)); vec2 fw = abs(fS)+abs(fT)+1e-5; vec4 z5 = px < .15 ? textureGrad(tZ, P/.61+.43, gX/.61, gY/.61) : vec4(.5); // finer than a pixel further away, so it is not read there
 `;
 /** The whole road surface outside downtown. Colours are reflectances measured against street photos: warm mid grey, dry and dull. */
 export const ROAD = /* glsl */DECODE + `
-  vec4 z4 = texture2D(tZ, P/2.3+.21); float cob = smoothstep(.4,.6,fld.b), lot = fld.a, e = -d, A = 1.0-cob; float seed = bB*.37; vec2 off = mix(vec2(-street.y,street.x), street, isTurn)*1.5; float hand = step(d, texture2D(tF, fuv+off/247.5).r); // which side of the street this is; the field picture is 247.5 m wide
+  vec4 z4 = px < .55 ? textureGrad(tZ, P/2.3+.21, gX/2.3, gY/2.3) : vec4(.5); float cob = smoothstep(.4,.6,fld.b), lot = fld.a, e = -d, A = 1.0-cob; float seed = bB*.37; vec2 off = mix(vec2(-street.y,street.x), street, isTurn)*1.5; float hand = step(d, texture2D(tF, fuv+off/247.5).r); // which side of the street this is; the field picture is 247.5 m wide
   // asphalt: two textures as grain only, the tone comes from the age of the street
   lay(0.0, 3.4, A*(1.0-.75*age), vec3(10.0), .7); lay(7.0, 5.3, A*.75*age, vec3(4.5), .8);
   float base = mix(.082, .205, smoothstep(0.0,.9,age + (z1.r-.5)*.5)); sC = mix(vec3(1.0), sC, .75)*vec3(1.012,1.0,.972)*base*(.78+.44*z2.b)*(.86+.28*z1.b)*A;
@@ -57,8 +57,10 @@ export const ROAD = /* glsl */DECODE + `
   // setts and pavers: rectangular grey blocks laid across the street, only true sett keeps the rounded stones
   if (cob > .01) {
     lay(1.0, 1.7, cob*(1.0-isPv), vec3(.52,.53,.54), 1.0);
-    if (isPv > .5) { vec2 u = vec2(S.x/.115, S.y/.23); u.y += .5*mod(floor(u.x),2.0); vec2 i2 = floor(u), f3 = fract(u); float h = h21(i2), fade = 1.0-smoothstep(.02,.07,px), j = min(min(f3.x,1.0-f3.x)*.115, min(f3.y,1.0-f3.y)*.23), jt = (1.0-smoothstep(.003,.007+px*.7,j))*fade;
-      vec3 c = vec3(.235,.228,.217)*mix(1.0,.78+.44*h,fade)*(.72+.56*z2.b)*(.84+.32*z3.g); c = mix(c, vec3(.095,.086,.074), jt*.8*min(1.0,.008/(.005+px*.7))); c *= mix(1.0,.90,fade*jt); float fix = step(.93,h21(floor(vec2(S.x/3.1+seed,S.y/2.3)))); c = mix(c, vec3(.14,.136,.13)*(.8+.4*z5.g), fix*step(.35,z4.g)); sC += cob*c*(1.0-.20*exp(-pow((mod(e-.35,3.3)-.9)/.4,2.0))); sR += cob*.86; sN.xy += cob*fade*nearby*(vec2(h21(i2+3.0),h21(i2+8.0))-.5)*.10; }
+    if (isPv > .5) { vec2 u = vec2(S.x/.115, S.y/.23); u.y += .5*mod(floor(u.x),2.0); vec2 i2 = floor(u), f3 = fract(u); vec2 fd2 = 1.0-smoothstep(vec2(.45),vec2(1.3),fw/vec2(.115,.23)), dj = (.5-abs(f3-.5))*vec2(.115,.23), cv = (1.0-smoothstep(vec2(.002),vec2(.006)+fw*.75,dj))*min(vec2(1.0),.011/(fw*.75+.006)); // each axis fades by itself: seen along the street the courses go first, the joints between neighbours much later
+      vec2 ig = floor(vec2(S.x/.69, S.y/.92)), fg = 1.0-smoothstep(vec2(.35),vec2(1.1),fw/vec2(.69,.92)); float h = h21(i2), fade = fd2.x*fd2.y, jt = max(cv.x*fd2.x, cv.y*fd2.x*fd2.y), lot2 = (h21(ig+bB)-.5)*fg.x*fg.y;
+      vec3 c = vec3(.235,.228,.217)*mix(1.0,.78+.44*h,fade)*(1.0+.20*lot2)*(.93+.14*z2.b)*(.95+.10*z3.g); c *= mix(.955, 1.0-.62*jt, max(fade,fd2.x)); // far away: the plain average of stone and joint, with a trace of the batches they were laid in
+      float fix = step(.93,h21(floor(vec2(S.x/3.1+seed,S.y/2.3)))); c = mix(c, vec3(.14,.136,.13)*(.8+.4*z5.g), fix*step(.35,z4.g)); sC += cob*c*(1.0-.20*exp(-pow((mod(e-.35,3.3)-.9)/.4,2.0))); sR += cob*.86; sN.xy += cob*fade*nearby*(vec2(h21(i2+3.0),h21(i2+8.0))-.5)*.10; }
   }
   // the edge: a cement gutter or, where walls stand right at the lane, a strip of cement up to them; dust and grit lie on both
   float strip = max(step(good,1.5)*step(.35,h21(vec2(bB,3.0)))*(1.0-smoothstep(.34-px,.34+px,e+(z4.g-.5)*.10)), 1.0-smoothstep(.42,.46+px,wallD+(z3.g-.5)*.5)); strip *= 1.0-lot*step(1.0,wallD);
@@ -83,14 +85,14 @@ export const PAVING = /* glsl */`
     else if (kind < 4.5) { sz = vec2(.6,.4); u.x += .3*mod(floor(u.y/.4),2.0); c = vec3(.40,.36,.295); vary = .20; }
     else if (kind < 5.5) { sz = vec2(.3,.6); u.y += .3*mod(floor(u.x/.3),2.0); c = vec3(.125,.125,.128); vary = .35; }
     else { sz = vec2(tone < .5 ? 1.9 : 2.6, 1.7); c = vec3(.285,.275,.255)*mix(.82,1.1,tone); vary = .22; joint = .007; }
-    vec2 q = u/sz, f = fract(q)*sz; cell = floor(q); float j = min(min(f.x,sz.x-f.x),min(f.y,sz.y-f.y)), fade = 1.0-smoothstep(.12,.45,px/min(sz.x,sz.y));
+    vec2 q = u/sz, f = fract(q)*sz; cell = floor(q); vec2 ff = 1.0-smoothstep(vec2(.35),vec2(1.0),fw/sz), jj = min(f,sz-f), jc = (1.0-smoothstep(vec2(joint*.6),vec2(joint)+fw*.7,jj))*min(vec2(1.0),joint*2.0/(joint+fw*.7))*ff; float j = min(jj.x,jj.y), fade = ff.x*ff.y;
     if (kind > 1.5 && kind < 2.5) { // blocks of 10 by 20 cm in herringbone; red or yellow with a border of the other colour, or grey
       float k = mod(cell.x-cell.y,4.0); vec2 b = cell-(k > .5 && k < 1.5 ? vec2(1.0,0.0) : k > 1.5 && k < 2.5 ? vec2(0.0,1.0) : vec2(0.0)), l = k < 1.5 ? vec2(2.0,1.0) : vec2(1.0,2.0), g = q-b; j = min(min(g.x,l.x-g.x),min(g.y,l.y-g.y))*.1; cell = b;
       vec3 rd = vec3(.235,.105,.072), yl = vec3(.40,.30,.135), gr_ = vec3(.25,.245,.235); float rim = step(d,.62)+step(1.95,d)*step(d,2.2); c = tone < .4 ? mix(rd,yl,min(rim,1.0)) : tone < .6 ? mix(yl,rd,min(rim,1.0)) : tone < .8 ? mix(gr_,rd,min(rim,1.0)) : gr_; }
     if (kind > 2.5 && kind < 3.5) c = mix(mix(vec3(.255,.115,.085),vec3(.42,.36,.28),step(.5,mod(cell.x+cell.y,2.0))), vec3(.337,.237,.182), 1.0-fade);
-    float h = h21(cell+bB), ruin = z2.g*.45+z3.r*.55, jt = (1.0-smoothstep(joint*.6,joint+px*.7,j))*fade; c *= mix(1.0, 1.0-vary*.5+vary*h, fade);
+    float h = h21(cell+bB), ruin = z2.g*.45+z3.r*.55, jt = kind > 1.5 && kind < 2.5 ? (1.0-smoothstep(joint*.6,joint+px*.7,j))*fade*min(1.0,joint*2.0/(joint+px*.7)) : max(jc.x,jc.y); c *= mix(1.0, 1.0-vary*.5+vary*h, fade);
     if (kind < .5) { vec2 s4 = abs(fract(S/.1)-.5)*.1; jt = max(jt, .6*(1.0-smoothstep(.004,.008+px*.7,.05-max(s4.x,s4.y)))*(1.0-smoothstep(.02,.05,px))); }
-    c = mix(c, c*.36, jt*min(1.0,joint*2.0/(joint+px*.7))); c *= vec3(1.15,1.18,1.11); 
+    c = mix(c, c*.36, jt); c *= vec3(1.15,1.18,1.11); 
     if (kind > 5.5) c *= 1.0-.55*(1.0-smoothstep(.004,.012+px*.06,abs(z2.a-.5)+.10*abs(z3.b-.5)))*(1.0-smoothstep(.1,.4,px)); // cement only cracks
     else { float worse = .05*(1.0-good), lost = step(.79-worse, ruin+h*.12)*hood, brk = step(.90,fract(h*17.0))*step(.50,ruin); // tiles go missing in groups, or stay and crack or sink
       c = mix(c, vec3(.225,.20,.16)*(.6+.8*z5.g)*mix(.62,1.0,smoothstep(0.0,.03,j)), lost*fade); c *= 1.0-.30*brk*fade; float slit = abs(dot(f-sz*.5,vec2(.8,.6)*(h>.5?1.0:-1.0))+(z5.b-.5)*.02); c *= 1.0-.6*brk*fade*(1.0-smoothstep(.002,.005+px*.7,slit)); sN.xy += hood*fade*(vec2(fract(h*7.0),fract(h*13.0))-.5)*(.05+.12*brk); }

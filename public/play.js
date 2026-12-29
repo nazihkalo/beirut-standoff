@@ -1,4 +1,5 @@
 // Small pure rules of play: gears, junctions, discoveries, camera clearance. No rendering, so all of it is unit tested.
+import { nodesNear } from './world.js';
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -14,11 +15,13 @@ export function gearbox(speed, last = 1) {
 
 /** Junction id for each graph node (-1 = not a junction). Crossing points closer than `join` metres act as one junction. */
 export function junctions(g, join = 13) {
-  const id = new Int32Array(g.nodes.length).fill(-1), js = g.nodes.map((n, i) => i).filter((i) => g.nodes[i].adj.length > 2), list = [];
+  const id = new Int32Array(g.nodes.length).fill(-1), js = g.nodes.map((n, i) => i).filter((i) => g.nodes[i].adj.length > 2), list = [], C = join * 1.6, cells = new Map(), cell = (v) => Math.floor(v / C);
+  for (const i of js) { const n = g.nodes[i], k = cell(n.x) + ',' + cell(n.z); if (cells.has(k)) cells.get(k).push(i); else cells.set(k, [i]); }
+  const around = (v) => { const n = g.nodes[v], out = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) out.push(...(cells.get((cell(n.x) + a) + ',' + (cell(n.z) + b)) || [])); return out.sort((a, b) => a - b); };
   for (const s of js) {
     if (id[s] >= 0) continue;
     const c = list.length, st = [s], group = []; id[s] = c;
-    while (st.length) { const v = st.pop(); group.push(v); for (const q of js) if (id[q] < 0 && Math.hypot(g.nodes[q].x - g.nodes[s].x, g.nodes[q].z - g.nodes[s].z) < join * 1.6 && Math.hypot(g.nodes[q].x - g.nodes[v].x, g.nodes[q].z - g.nodes[v].z) < join) { id[q] = c; st.push(q); } }
+    while (st.length) { const v = st.pop(); group.push(v); for (const q of around(v)) if (id[q] < 0 && Math.hypot(g.nodes[q].x - g.nodes[s].x, g.nodes[q].z - g.nodes[s].z) < join * 1.6 && Math.hypot(g.nodes[q].x - g.nodes[v].x, g.nodes[q].z - g.nodes[v].z) < join) { id[q] = c; st.push(q); } }
     list.push(group);
   }
   return { id, list };
@@ -111,7 +114,7 @@ export function field(g, to, wrong = 1) {
 /** Best way to join a route from a car at (x, z, h): short, in sight, and not behind it. `sees` answers true, false, or the extra metres a node is worth avoiding by. */
 export function join(g, f, x, z, h, sees, turn = 7) {
   let best = -1, bc = Infinity, near = -1, nd = Infinity;
-  for (const i of g.main) {
+  const close = nodesNear(g, x, z, 90); for (const i of close.length ? close : g.main) {
     const n = g.nodes[i], dx = n.x - x, dz = n.z - z, d = Math.hypot(dx, dz); if (d < nd) { nd = d; near = i; } if (d > 42 || f.dist[i] === Infinity) continue;
     const c = f.dist[i] + d * 1.15 + (h === null || d < 4 ? 0 : Math.abs(wrap(Math.atan2(dx, dz) - h)) * turn); if (c >= bc) continue; const s = sees(n); if (s === false) continue; const k = c + (s === true ? 0 : s); if (k < bc) { bc = k; best = i; }
   }
@@ -129,7 +132,7 @@ export function cornerSpeed(pts, top, brake = 6) {
 export const running = (was, push) => push > (was ? 0.8 : 0.92);
 /** Where the player's car waits: by the kerb at the spawn node, further out if that is tight, or else at the next node with room. `hit(x, z)` says whether a 1.2 m circle touches a wall. */
 export function startSpot(g, spawn, lane, hit) {
-  const s = g.nodes[spawn], order = [spawn, ...g.main.filter((i) => i !== spawn).sort((a, b) => Math.hypot(g.nodes[a].x - s.x, g.nodes[a].z - s.z) - Math.hypot(g.nodes[b].x - s.x, g.nodes[b].z - s.z)).slice(0, 60)]; let first = null;
+  const s = g.nodes[spawn], few = nodesNear(g, s.x, s.z, 260), order = [spawn, ...(few.length > 60 ? few : g.main).filter((i) => i !== spawn).sort((a, b) => Math.hypot(g.nodes[a].x - s.x, g.nodes[a].z - s.z) - Math.hypot(g.nodes[b].x - s.x, g.nodes[b].z - s.z)).slice(0, 60)]; let first = null;
   for (const i of order) for (const { to, e } of g.nodes[i].adj) {
     const a = g.nodes[i], b = g.nodes[to], h = Math.atan2(b.x - a.x, b.z - a.z), max = Math.max(0, Math.min(e.road.width / 2 - 1.2, 3));
     for (const k of [1, 0.6, 0.3, 0]) { const off = max * k * lane, p = { x: a.x - Math.cos(h) * off, z: a.z + Math.sin(h) * off, h }; first ||= p; if (![-1.4, 0, 1.4].some((d) => hit(p.x + Math.sin(h) * d, p.z + Math.cos(h) * d))) return p; }
@@ -140,9 +143,10 @@ export function startSpot(g, spawn, lane, hit) {
 /** Does a straight drive from (x, z) to (tx, tz) cross a road divider? */
 export function divided(walls, x, z, tx, tz) {
   const rx = tx - x, rz = tz - z;
-  for (const s of walls.near(Math.min(x, tx), Math.min(z, tz), Math.max(x, tx), Math.max(z, tz))) {
-    if (s.owner?.kind !== 'barrier') continue; const sx = s.bx - s.ax, sz = s.bz - s.az, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;
-    const t = ((s.ax - x) * sz - (s.az - z) * sx) / den, u = ((s.ax - x) * rz - (s.az - z) * rx) / den; if (t > 0 && t < 1 && u >= 0 && u <= 1) return true;
+  for (const s of walls.near(Math.min(x, tx) - 7, Math.min(z, tz) - 7, Math.max(x, tx) + 7, Math.max(z, tz) + 7)) {
+    const sx = s.bx - s.ax, sz = s.bz - s.az; if (s.owner?.kind !== 'barrier' && !(s.owner?.prop && s.h < 1.2 && Math.hypot(sx, sz) >= 1.9)) continue; // downtown's dividers, and the long low blocks along the roads outside it, with room for a car to turn round their ends
+    const m = s.owner.kind === 'barrier' ? 0 : 7 / Math.hypot(sx, sz), den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;
+    const t = ((s.ax - x) * sz - (s.az - z) * sx) / den, u = ((s.ax - x) * rz - (s.az - z) * rx) / den; if (t > 0 && t < 1 && u >= -m && u <= 1 + m) return true;
   }
   return false;
 }

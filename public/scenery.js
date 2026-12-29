@@ -1,4 +1,5 @@
 // Assembles the neighbourhood from its modules. Also name labels and the minimap image.
+import { remember } from './wide/core.js';
 import * as THREE from 'three';
 import { WORLD_R, onRoad } from './world.js';
 import { buildBridges } from './places/airport.js';
@@ -25,20 +26,20 @@ export function textSprite(text, { bubble = false, dot = '#ffffff' } = {}) {
 }
 
 /** Every module may load images or models before the world is built. */
-export async function preload(w) { await Promise.all([render, landmarks, facades, ground, bigroads, props, actors].map((m) => m.preload?.(w))); }
+export async function preload(w) { await Promise.all([render, landmarks, facades, ground, bigroads, props, actors].map((m) => m.preload?.(w))); await w.wide?.preload(); }
 
 /** What every place needs, fetched while the player still reads the menu. A failure here is quiet: loading a place tries again and reports it. */
 export const early = () => Promise.all([people, ground, props, bigroads].map((m) => m.preload())).catch(() => {});
 
 /** Builds the city in steps, so that the browser can breathe and tidy its memory in between. */
 export async function buildScenery(scene, w, rest = () => {}) {
-  landmarks.buildLandmarks(scene, w); await rest(); // first: it marks the buildings it draws itself as `custom`
+  landmarks.buildLandmarks(scene, w); if (w.wide) remember(scene); await rest(); // first: it marks the buildings it draws itself as `custom`
   const g = ground.buildGround(scene, w); await rest(); const big = bigroads.buildBigRoads(scene, w); await rest();
   if (w.bridges) buildBridges(scene, w, onRoad(w.roads));
   facades.buildFacades(scene, w); await rest();
   props.buildProps(scene, w, g);
   big.plant(scene.userData.props); // masts, hedges and trees share the props' level-of-detail field
-  buildHorizon(scene, w); await rest();
+  if (w.wide) { w.wide.coreHeight = g.heightAt; w.wide.start(scene); } else buildHorizon(scene, w); await rest();
 }
 
 /** Top-down map image used by the minimap. */

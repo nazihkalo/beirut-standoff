@@ -361,11 +361,23 @@ function arcadeShops(B, w) {
 
 export async function preload(w) { ({ LOOKS = {}, MIX = null, EXTRA = {} } = inBeirut(w) ? await import('./places/beirut.js').catch(() => ({})) : {}); facadeMaterials(); }
 
+/** For one square of the wide city: add(building, groundHeight) and then meshes(). */
+export function tileBuilder(w) {
+  const B = new Builder(w), [solid, iron] = facadeMaterials();
+  return {
+    add(b, y) { const T = B.tile(...b.pts[0]), all = [T.base, T.fine, T.iron], from = all.map((q) => { q.pack(); return q.packed.length; }); B.building(b); all.forEach((q, n) => { q.pack(); for (const part of q.packed.slice(from[n])) for (let i = 1; i < part[0].length; i += 3) part[0][i] += y; }); },
+    *meshes() {
+      for (const q of B.big.values()) if (!q.empty) { const m = q.mesh(solid); m.castShadow = m.receiveShadow = true; yield m; }
+      for (const t of B.tiles.values()) { if (t.fine.empty && t.iron.empty) continue; const near = new THREE.Group(); if (!t.fine.empty) { const m = t.fine.mesh(solid); m.receiveShadow = true; near.add(m); } if (!t.iron.empty) { const m = t.iron.mesh(iron); m.receiveShadow = true; near.add(m); } const lod = new THREE.LOD(); lod.position.set(t.x, 0, t.z); near.position.set(-t.x, 0, -t.z); lod.addLevel(near, 0); lod.addLevel(new THREE.Object3D(), FAR); yield lod; }
+    },
+  };
+}
+
 export function buildFacades(scene, w) {
   const B = new Builder(w), [solid, iron] = facadeMaterials();
   for (const b of [...w.buildings.filter((q) => !q.hidden), ...w.parts].filter((q) => !q.custom && !q.host?.custom)) B.building(b);
   if (inBeirut(w)) arcadeShops(B, w);
-  for (const t of EXTRA.skyline || []) { // tall towers beyond the edge of the map, seen from the streets
+  for (const t of w.wide ? [] : EXTRA.skyline || []) { // tall towers beyond the edge of the map, seen from the streets
     const [x, z] = w.toLocal(t.lat, t.lon), k = t.width / 2, id = 9e8 + Math.round(t.height); LOOKS[id] = { ...t, floors: Math.round(t.height / 3.4) };
     B.building({ id, pts: [[x - k, z - k], [x + k, z - k], [x + k, z + k], [x - k, z + k]], holes: [], area: t.width ** 2, h: t.height, minH: 0, kind: 'yes', name: '', parts: [], roof: { shape: 'flat', rise: 0 } });
   }

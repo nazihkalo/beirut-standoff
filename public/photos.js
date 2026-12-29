@@ -27,11 +27,11 @@ export function thin(raw) {
   return [...best.values()].map(({ quality, ...p }) => p);
 }
 
-/** Asks for all 16 squares around a spot. A few failed squares only leave gaps. */
-export async function findPhotos(api, p) {
+/** Asks for all 16 squares around a spot, 1.2 km across. A few failed squares only leave gaps. `from`: where the map's metres are counted from. */
+export async function findPhotos(api, p, from = p) {
   const all = await Promise.allSettled(Array.from({ length: 16 }, (_, i) => api(`/api/photos?lat=${p.lat}&lon=${p.lon}&cell=${i}`))), ok = all.filter((r) => r.status === 'fulfilled');
   if (!ok.length) throw all[0].reason;
-  return locate(thin(ok.flatMap((r) => r.value.data || [])), p.lat, p.lon);
+  return locate(thin(ok.flatMap((r) => r.value.data || [])), from.lat, from.lon);
 }
 
 /** What to say where no photo is close enough: which way to go for one. */
@@ -59,18 +59,24 @@ export function framing(kind, photoHeading, heading) {
 export class PhotoView {
   constructor(root, find, changed = () => {}) { this.root = root; this.find = find; this.changed = changed; this.frame = root.querySelector('.shot'); this.note = root.querySelector('p'); this.place(null); }
   /** A new map, or none: forget the old photos and close. */
-  place(at) { this.at = at; this.list = null; this.asked = false; this.error = ''; this.toggle(false); this.clear(); }
+  place(at) { this.at = this.from = at; this.mid = { x: 0, z: 0 }; this.list = null; this.asked = false; this.error = ''; this.toggle(false); this.clear(); }
   clear() { this.cur = null; this.kind = ''; this.wait = 0; this.frame.style.backgroundImage = ''; }
   toggle(on = !this.on) { this.on = on; this.root.hidden = !on; this.wait = 0; if (on) this.load(); this.changed(on); }
   /** Looks the photos up once per map. After a failure, opening the view again retries. */
   load() {
     if (this.asked || this.list || !this.at) return; const at = this.at; this.asked = true; this.error = '';
-    this.find(at).then((l) => { if (this.at === at) this.list = l; }, (e) => { if (this.at === at) { this.error = e.message; this.asked = false; } }).finally(() => { this.wait = 0; });
+    this.find(at, this.from).then((l) => { if (this.at === at) this.list = l; }, (e) => { if (this.at === at) { this.error = e.message; this.asked = false; } }).finally(() => { this.wait = 0; });
+  }
+  /** In the whole city the photos of one part of town are not enough: look again around the player once they get near the edge of those. */
+  follow(g, now) {
+    const { x, z } = g.me; if (!g.world.wide || !this.from || Math.hypot(x - this.mid.x, z - this.mid.z) < 420 || now < (this.pause || 0)) return; this.pause = now + 4000;
+    const { lat, lon } = this.from; this.mid = { x, z }; this.at = { lat: lat - z / 111320, lon: lon + x / (111320 * Math.cos(lat * Math.PI / 180)) }; this.list = null; this.asked = false; this.load();
   }
   say(text) { this.note.textContent = text; this.root.classList.toggle('empty', !this.cur); }
   update(g, now) {
     if (!this.on) return;
     const heading = compass(g.yaw);
+    this.follow(g, now);
     if (now > this.wait) {
       this.wait = now + 700;
       if (!this.list) return this.say(this.error || 'Looking for street photos…');

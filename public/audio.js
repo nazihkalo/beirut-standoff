@@ -1,4 +1,6 @@
 // Every sound is synthesised here, except the voices and the anthem: those are recordings in assets/sound.
+/** Moves a sound setting smoothly. Called at every step of the game: while the sound is not running such calls would queue up for ever and each one takes longer, so they are left out, and so are changes nobody hears. */
+function glide(p, v, t, k) { if (p.was !== undefined && Math.abs(v - p.was) <= Math.abs(v) * 0.002 || t === p.at0) return; p.was = v; p.at0 = t; p.setTargetAtTime(v, t, k); }
 export class Audio {
   constructor() { this.on = true; this.volume = 0.7; this.radio = false; this.nextBeat = 0; this.beat = 0; this.nextAmb = 0; this.shift = 0; this.vox = new Map(); this.clips = new Map(); }
   init() {
@@ -24,7 +26,7 @@ export class Audio {
   toggleRadio() { this.radio = !this.radio; this.nextBeat = 0; return this.radio; }
   /** Player's car. speed < 0 means on foot. */
   engine(speed, gas, siren, o = {}) {
-    if (!this.ctx) return; const t = this.ctx.currentTime, on = speed >= 0, set = (p, v, k = 0.06) => p.setTargetAtTime(v, t, k), { rpm = 0.2, gear = 1, slip = 0 } = o;
+    if (!this.ctx) return; const t = this.ctx.currentTime, on = speed >= 0, set = (p, v, k = 0.06) => glide(p, v, t, k), { rpm = 0.2, gear = 1, slip = 0 } = o;
     if (gear !== this.gear) { if (on && gear > this.gear) this.shift = t + 0.13; this.gear = gear; }
     const lift = t < this.shift ? 0.45 : 1, f = 34 + rpm * 118;
     for (const e of this.eng) set(e.o.frequency, f * e.k, 0.045);
@@ -37,14 +39,14 @@ export class Audio {
   /** Moves the listener, keeps voices on nearby cars (`near` = [{ key, x, z, speed, siren }]) and scatters city sounds. */
   world(cam, yaw, near, car) {
     if (!this.ctx) return; const c = this.ctx, t = c.currentTime, l = c.listener;
-    if (l.positionX) { l.positionX.setTargetAtTime(cam.x, t, 0.03); l.positionY.setTargetAtTime(cam.y, t, 0.03); l.positionZ.setTargetAtTime(cam.z, t, 0.03); l.forwardX.setTargetAtTime(Math.sin(yaw), t, 0.03); l.forwardZ.setTargetAtTime(Math.cos(yaw), t, 0.03); l.forwardY.value = 0; }
+    if (l.positionX) { glide(l.positionX, cam.x, t, 0.03); glide(l.positionY, cam.y, t, 0.03); glide(l.positionZ, cam.z, t, 0.03); glide(l.forwardX, Math.sin(yaw), t, 0.03); glide(l.forwardZ, Math.cos(yaw), t, 0.03); l.forwardY.value = 0; }
     const keep = new Set(near.map((n) => n.key));
-    for (const [k, v] of this.vox) if (!keep.has(k)) { v.g.gain.setTargetAtTime(0, t, 0.1); v.stop(t + 0.6); this.vox.delete(k); }
+    for (const [k, v] of this.vox) if (!keep.has(k)) { glide(v.g.gain, 0, t, 0.1); v.stop(t + 0.6); this.vox.delete(k); }
     for (const n of near) {
       let v = this.vox.get(n.key);
       if (!v) { const p = this.panner(n.x, n.z), g = c.createGain(), o = c.createOscillator(), s = c.createBufferSource(), b = this.filter('lowpass', n.siren ? 3000 : 420, 0.7, g); g.gain.value = 0; g.connect(p); o.type = n.siren ? 'triangle' : 'sawtooth'; o.connect(b); s.buffer = this.noise; s.loop = true; if (!n.siren) s.connect(b); o.start(); s.start(0, Math.random()); v = { p, g, o, stop: (at) => { o.stop(at); s.stop(at); } }; this.vox.set(n.key, v); }
-      v.p.positionX.setTargetAtTime(n.x, t, 0.05); v.p.positionZ.setTargetAtTime(n.z, t, 0.05); v.g.gain.setTargetAtTime(n.siren ? 0.16 : 0.07 + Math.min(0.2, n.speed * 0.02), t, 0.1);
-      v.o.frequency.setTargetAtTime(n.siren ? 760 + Math.sin(t * 5.2) * 230 : 38 + n.speed * 5, t, 0.04);
+      glide(v.p.positionX, n.x, t, 0.05); glide(v.p.positionZ, n.z, t, 0.05); glide(v.g.gain, n.siren ? 0.16 : 0.07 + Math.min(0.2, n.speed * 0.02), t, 0.1);
+      glide(v.o.frequency, n.siren ? 760 + Math.sin(t * 5.2) * 230 : 38 + n.speed * 5, t, 0.04);
     }
     if (t > this.nextAmb) { // someone, somewhere, is always leaning on a horn
       this.nextAmb = t + 1.2 + Math.random() * 4; const a = Math.random() * 7, r = 35 + Math.random() * 60, x = cam.x + Math.cos(a) * r, z = cam.z + Math.sin(a) * r, k = Math.random();

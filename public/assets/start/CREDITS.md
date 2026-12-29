@@ -1,3 +1,4 @@
 # Start page
 - People: rendered from this game's own models.
-- `city.webp`, `airport.webp`: the game's own maps. Map data © OpenStreetMap contributors (ODbL).
+- `beirut.webp`, `beirut-s.webp`: the game's own map, drawn by `tools/city/startmap.mjs`. Map data © OpenStreetMap contributors (ODbL).
+- The other pictures: taken in this game at each place, with a small copy (`-s`).

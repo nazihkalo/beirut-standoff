@@ -6,17 +6,19 @@
 <main id="start" data-step="home">
   <div class="art" aria-hidden="true"></div><p id="t-here" hidden></p>
   <div class="card">
-    <section id="n-home"><h1>Beirut <br>Standoff</h1><p>Take a side in a street standoff. Or just try to get home.</p>
+    <section id="n-home"><h1>Beirut <br>Standoff</h1><p>Take a side in a street standoff. Or take the whole city.</p>
       <div class="lead"><button id="n-play" class="go" type="button">Play</button><button id="s-board" type="button" hidden>Leaderboard</button></div>
       <button id="s-share" type="button"><img src="/assets/cards/mosque-s.jpg" alt="" width="96" height="50"><span><b>Invite friends</b>Pick a picture card and send it</span><i><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Share</i></button></section>
-    <section id="n-map" hidden><div class="step"><button class="back" type="button">Back</button><h2 tabindex="-1">Where in Beirut?</h2></div>
-      <div id="n-city"><img src="/assets/start/city.webp" alt="" loading="lazy"><button class="spot" data-place="serail" type="button" style="left:23%;top:47%"><b>Grand Serail</b></button><button class="spot" data-place="downtown" type="button" style="left:71.5%;top:48.5%"><b>Downtown</b></button><button class="spot far" data-place="airport" type="button"><img src="/assets/start/airport.webp" alt="" loading="lazy"><b>Airport Road</b><span>7 km south</span></button></div></section>
-    <section id="n-who" hidden><div class="step"><button class="back" type="button">Back</button><h2 tabindex="-1">Who are you?</h2></div>
+    <section id="n-who" hidden><div class="step"><button class="back" type="button">Back</button><div><h2 tabindex="-1">Who are you?</h2><p id="n-where"></p></div></div>
       <div id="n-line"><button data-who="protest" type="button"><img src="/assets/start/protest.webp" alt=""><b>Protester</b></button><button data-who="walk" type="button"><img id="n-walk" src="/assets/start/pedestrian.webp" alt=""><b>Pedestrian</b></button><button id="n-girl" data-who="girl" type="button"><img src="/assets/start/girl.webp" alt=""><b>Matcha Girl</b></button><button data-who="forces" type="button" aria-label="Security forces"><img src="/assets/start/forces.webp" alt=""><b data-short="Forces"><span>Security forces</span></b></button></div>
       <div id="n-pick"><div id="n-ways" role="group" aria-label="Your day"></div><p id="n-text" aria-live="polite"></p><span id="s-war" hidden><i id="s-flags" aria-hidden="true"></i><span id="s-lead"></span></span><button id="n-go" class="go" type="button">Start</button></div>
       <section id="today" aria-label="Today's street" hidden><b id="t-who"></b><div class="line" aria-hidden="true"><i></i><u></u></div><small id="t-from"></small><small id="t-doing"></small></section></section>
     <p id="status" role="status"></p>
   </div>
+  <section id="n-map" aria-label="Map of Beirut" hidden><div class="m-stage"><img class="m-pic" alt="" draggable="false"></div><svg aria-hidden="true"></svg><div class="m-pins"></div><div class="m-cards"></div>
+    <div class="m-head"><button class="back" type="button">Back</button><div><h2 tabindex="-1">Where in Beirut?</h2><p>Pick a mission, or start anywhere on the map.</p></div></div>
+    <p class="m-said" role="status"></p><div class="m-zoom"><button class="m-in" type="button" aria-label="Closer">+</button><button class="m-out" type="button" aria-label="Further away">−</button></div>
+    <div class="m-tip" aria-hidden="true" hidden><img alt=""><b></b><span></span></div></section>
   <div class="foot">Inspired by the protests of December 2026. The people, the street battle and its outcome are invented. If you open the real street view, your spot in the game goes to Mapillary.<span id="s-writer"> Place names in the game go to Claude to write jobs.</span> Built by <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a>. <button id="s-credits" type="button">Credits</button></div>
 </main>
 <div id="loading" hidden><div class="art" aria-hidden="true"></div><div class="body"><h2 id="l-place"></h2><p id="l-step" role="status"></p><div id="l-track"><i id="l-bar"></i></div><p id="l-tip"></p><button id="l-cancel" class="plain" type="button">Cancel</button></div></div>
@@ -91,7 +93,7 @@
   <div class="two"><section><h3>Built by</h3>
     <p><a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a> on X.</p>
     <h3>Map</h3>
-    <p>Streets, buildings and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, Open Database License.</p>
+    <p>Streets, buildings and place names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, Open Database License. Hills from <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>.</p>
     <p>Business names from <a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noopener">Overture Maps Foundation</a>.</p>
     <h3>Street photos</h3>
     <p>From <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. The real street view (V) names each photographer under the photo.</p>

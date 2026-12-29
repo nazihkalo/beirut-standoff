@@ -1,0 +1,17 @@
+// Where a bridge, ramp or cutting would run into a mapped house: writes public/wide/decks-tight.js. Run it after bake.mjs, when roads, heights or buildings have changed.
+//   node tools/city/decks-tight.mjs            prints what is left inside a footprint afterwards
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+const P = new URL('../../public/', import.meta.url), { setFetcher } = await import(new URL('wide/net.js', P));
+setFetcher(async (u) => { const b = await readFile(new URL(u, P)); return { json: () => JSON.parse(b), arrayBuffer: () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; });
+const { loadCity, tile } = await import(new URL('wide/data.js', P)), { Terrain } = await import(new URL('wide/terrain.js', P)), { WallGrid } = await import(new URL('world.js', P)), { TIGHT } = await import(new URL('wide/decks-tight.js', P)), { plan } = await import(new URL('wide/decks.js', P));
+for (const k of Object.keys(TIGHT)) delete TIGHT[k]; const city = await loadCity(), terrain = new Terrain(city), walls = new WallGrid(), LANE = 1.1, WALL = 0.4;
+for (const f of await readdir(new URL('places/city/tiles/', P))) { const t = tile(JSON.parse(await readFile(new URL('places/city/tiles/' + f, P))), city); for (const b of [...t.buildings.filter((q) => !q.hidden), ...t.parts]) if (b.minH < 3 && b.kind !== 'roof') for (const r of [b.pts, ...b.holes]) r.forEach((q, i) => walls.add(q, r[(i + 1) % r.length], b.h, b)); }
+const side = (p, g, k, w) => { const q = k ? p.b : p.a, n = k ? p.ob : p.oa, s = g ? 1 : -1; return [q[0] + n[0] * w * s, q[1] + n[1] * w * s]; };
+const clear = (p) => !p.roof && !p.foot && Math.abs(p.lift) >= 0.35, S = plan({ city, terrain }), out = {}; let n = 0;
+for (const p of S.pieces) if (clear(p)) for (const g of [0, 1]) {
+  const meets = (w) => walls.cast(...side(p, g, 0, w), ...side(p, g, 1, w)) < 1 || walls.cast(...side(p, g, 0.5, 0), ...side(p, g, 0, w)) < 1 || walls.cast(...p.b, ...side(p, g, 1, w)) < 1; const full = Math.max(...p.e[g]); let w = full; while (w > LANE && meets(w + WALL)) w -= 0.1; if (w > full - 0.05) continue; const face = +(w <= LANE && meets(LANE + WALL));
+  for (const c of [p.a, p.b]) { const l = out[p.road.id] ||= [], at = [+c[0].toFixed(1), +c[1].toFixed(1)], old = l.find((q) => q[0] === at[0] && q[1] === at[1] && q[2] === g), h = +Math.max(LANE, w).toFixed(1); if (old) { old[3] = Math.min(old[3], h); if (face) old[4] = 1; } else l.push(face ? [...at, g, h, 1] : [...at, g, h]); } n++;
+}
+await writeFile(new URL('wide/decks-tight.js', P), `// Written by tools/city/decks-tight.mjs. Where a mapped house stands at the edge of a bridge, ramp or cutting: road id -> [x, z, side (0 left, 1 right), metres from the middle of the road, 1 where even one lane touches the house: no parapet there].\nexport const TIGHT = {\n${Object.entries(out).map(([k, l]) => `  ${k}: ${JSON.stringify(l)},`).join('\n')}\n};\n`);
+Object.assign(TIGHT, out); const left = new Map(); for (const p of plan({ city, terrain }).pieces) if (clear(p)) for (const g of [0, 1]) { const a = side(p, g, 0, p.e[g][0] + 0.3), b = side(p, g, 1, p.e[g][1] + 0.3); if (walls.cast(...a, ...b) < 1) left.set(p.road.id, (left.get(p.road.id) || 0) + p.len); }
+console.log(`${n} edges moved in on ${Object.keys(out).length} roads; still in a footprint: ${left.size} roads, ${Math.round([...left.values()].reduce((a, b) => a + b, 0))} m`); for (const [k, m] of left) console.log(k, m.toFixed(0) + ' m');

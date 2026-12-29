@@ -5,7 +5,7 @@ import { LOOKS, EXTRA } from './places/beirut.js';
 
 export const WORLD_R = 560; // playable radius
 
-const ROAD = { // width in metres; drivable
+export const ROAD = { // width in metres; drivable
   motorway: [14, 1], trunk: [14, 1], primary: [13, 1], secondary: [12, 1], tertiary: [10, 1],
   motorway_link: [7, 1], trunk_link: [7, 1], primary_link: [7, 1], secondary_link: [7, 1], tertiary_link: [7, 1],
   residential: [8.5, 1], unclassified: [8, 1], living_street: [7, 1], service: [5, 1], road: [8, 1],
@@ -138,6 +138,12 @@ export class WallGrid {
     this.each(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), (k) => {
       const l = this.map.get(k); if (l) l.push(s); else this.map.set(k, [s]);
     });
+    return s;
+  }
+  /** Takes walls out again, given what add() returned. */
+  drop(list) {
+    if (!list.length) return; const gone = new Set(list); this.segs = this.segs.filter((s) => !gone.has(s)); const cells = new Set(); for (const s of list) this.each(Math.min(s.ax, s.bx), Math.min(s.az, s.bz), Math.max(s.ax, s.bx), Math.max(s.az, s.bz), (k) => cells.add(k));
+    for (const k of cells) { const l = this.map.get(k)?.filter((s) => !gone.has(s)); if (l?.length) this.map.set(k, l); else this.map.delete(k); }
   }
   each(x0, z0, x1, z1, f) {
     const c = this.cell;
@@ -182,21 +188,19 @@ export class WallGrid {
 
 /** Returns a test for whether a point lies on a drivable road surface. */
 export function onRoad(roads) {
-  const g = new WallGrid();
-  for (const r of roads) if (r.drivable) for (let i = 1; i < r.pts.length; i++) {
-    const [a, b] = [r.pts[i - 1], r.pts[i]]; g.add(a, b, r.width / 2, null);
-  }
-  return (x, z) => {
+  const g = new WallGrid(), add = (r) => { if (r.drivable) for (let i = 1; i < r.pts.length; i++) g.add(r.pts[i - 1], r.pts[i], r.width / 2, null); };
+  roads.forEach(add);
+  return Object.assign((x, z) => {
     for (const s of g.near(x - 8, z - 8, x + 8, z + 8)) {
       const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
       if (Math.hypot(x - s.ax - dx * t, z - s.az - dz * t) < s.h + 0.3) return true;
     }
     return false;
-  };
+  }, { add });
 }
 
 /** Road network. Edges that run through a building are left out, so every route is really drivable. */
-export function buildGraph(roads, walls) {
+export function buildGraph(roads, walls, reach = WORLD_R) {
   const nodes = [], byKey = new Map(), edges = [];
   const node = (key, x, z) => {
     let i = byKey.get(key);
@@ -207,7 +211,7 @@ export function buildGraph(roads, walls) {
     if (!r.drivable) continue;
     for (let i = 1; i < r.pts.length; i++) {
       const a = r.pts[i - 1], b = r.pts[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (Math.hypot(...a) > WORLD_R || Math.hypot(...b) > WORLD_R || len < 0.01) continue;
+      if (Math.hypot(...a) > reach || Math.hypot(...b) > reach || len < 0.01) continue;
       const n = Math.ceil(len / 25);
       let prev = node('n' + r.ids[i - 1], a[0], a[1]), px = a[0], pz = a[1];
       for (let k = 1; k <= n; k++) {
@@ -229,7 +233,7 @@ export function buildGraph(roads, walls) {
     while (st.length) { const v = st.pop(); size[c]++; for (const { to } of nodes[v].adj) if (comp[to] < 0) { comp[to] = c; st.push(to); } }
   }
   const main = size.indexOf(Math.max(...size));
-  return { nodes, edges: edges.filter((e) => comp[e.a] === main), main: nodes.map((_, i) => i).filter((i) => comp[i] === main) };
+  return { byKey, nodes, edges: edges.filter((e) => comp[e.a] === main), main: nodes.map((_, i) => i).filter((i) => comp[i] === main) };
 }
 
 /** Marks points of side roads that lie on the carriageway of a bigger road, so a car there is not taken to be on the side road. */
@@ -244,9 +248,20 @@ function markInner(g, roads) {
   }
 }
 
+/** Reachable points within r metres. In a whole city this looks them up instead of trying each one. */
+export function nodesNear(g, x, z, r) {
+  if (g.main.length < 6000) return g.main.filter((i) => Math.hypot(g.nodes[i].x - x, g.nodes[i].z - z) < r);
+  if (!g.grid) { g.grid = new Map(); for (const i of g.main) { const n = g.nodes[i], k = Math.floor(n.x / 60) * 4096 + Math.floor(n.z / 60); if (g.grid.has(k)) g.grid.get(k).push(i); else g.grid.set(k, [i]); } }
+  const out = [], f = (v) => Math.floor(v / 60); for (let a = f(x - r); a <= f(x + r); a++) for (let b = f(z - r); b <= f(z + r); b++) for (const i of g.grid.get(a * 4096 + b) || []) if (Math.hypot(g.nodes[i].x - x, g.nodes[i].z - z) < r) out.push(i); return out;
+}
+
 /** Closest reachable point of the network. Points marked `inner` count as 15 m further away, unless `exact`. */
 export function nearestNode(g, x, z, exact = false) {
   let best = -1, bd = Infinity;
+  if (g.main.length > 6000) for (const r of [60, 200, 700]) { // a whole city: look close by first. 15 m is what an inner point is held back by
+    for (const i of nodesNear(g, x, z, r)) { const n = g.nodes[i], d = Math.hypot(n.x - x, n.z - z) + (n.inner && !exact ? 15 : 0); if (d < bd) { bd = d; best = i; } } if (bd < r) return best;
+  }
+  bd = Infinity;
   for (const i of g.main) { const n = g.nodes[i], d = n.inner && !exact ? (Math.hypot(n.x - x, n.z - z) + 15) ** 2 : (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = i; } }
   return best;
 }

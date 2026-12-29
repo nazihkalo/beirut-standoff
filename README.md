@@ -59,6 +59,12 @@ On foot, press I for an IQOS break (`public/iqos.js`): load the stick, wait for 
 The start page also has a Matcha Girl. She plays in the open city, but with a day of her own (`public/girl-rules.js` for the words and places, `public/girl-day.js` for the scenes): hold a pose at Pilates, order a matcha, then gossip with two friends at a table in Saifi Village. Her looks are in `public/girl.js`, and her make-up and clothes are painted in the shader of `public/people.js` (suit 5). She is invented, and so are the studio and the matcha bar. Her bag carries no brand. Her visits save no money or standing, so they never touch your own game.
 `city-rules.js` has the rules and the jobs, `city.js` runs them, and `atlas.js` is the map.
 
+## All of Beirut
+
+The open city covers the whole town: from the port and the Corniche round Raouche and Ramlet el Baida to the airport, and inland past Achrafieh, Bourj Hammoud and the southern suburbs. Every road joins one network, so you can drive from the Grand Serail to the airport.
+Downtown is the hand-made map it always was. The rest is baked into squares of 240 m (`public/places/city`), and `public/wide/` builds those around you as you move and forgets them behind you. Each layer of a square has its own file: `ground.js`, `decks.js` (bridges and tunnels), `buildings.js`, `shops.js`, `props.js`, `sea.js`, `far.js` (everything further away) and `landmarks/`, with one file per part of town. The top of `wide/index.js` explains how a layer works, and `wide/landmarks/index.js` how to add a landmark. The standoff and airport missions keep their own small maps.
+To bake the map again: `node tools/city/fetch.mjs` downloads the sources into `.cache` (needs `duckdb`), then `node tools/city/bake.mjs` rebuilds `public/places/city`. After every bake, in this order: `node tools/city/decks-tight.mjs` (narrows bridges that touch houses), `node tools/city/roadsigns.mjs` (overhead signs on the big roads), `npm run pack` (joins the squares into `public/wide/city.pack`, the one file the game downloads) and `node tools/city/farland.mjs` (the land in the far distance; needs Chrome). If roads or the coast changed, `node tools/city/startmap.mjs` draws the start page's map again (needs Chrome too). Forget the pack and players keep the old map; `npm test` notices. `heights.mjs` and `patches.mjs` hold corrections by hand. `node tools/city/shot.mjs` takes pictures of any spot, `find.mjs` looks things up in the raw map, and `photos.mjs` fetches street photos to compare with.
+
 ## Sharing
 
 The start screen, the pause menu and the end of a mission can share a link with a picture of the game. After a mission the link carries your time (`/?side=protest&place=downtown&beat=95000`), and your friend sees it as the time to beat.
@@ -106,7 +112,9 @@ to a generic city point are skipped, and offices, schools and clinics get no sto
 hangs on, and the look of the storefront, are chosen by the game. Lists can be out of date.
 
 ## Known limits
-- Ground is flat: hills and the raised ring road are not modelled. The world is about 1.1 km across.
+- Downtown is flat, at sea level. Outside it the hills are real but start from there, so Achrafieh is some 10 m lower than it should be. Cliffs, beaches and embankments were shaped by hand.
+- Only about 540 of the 69,000 buildings on the map have a mapped height. The others get a height that suits their part of town, and their fronts are invented.
+- Most landmarks outside downtown were built from descriptions and map outlines, not measured. The airport, the hospital and many old houses are guesses in their details.
 - Other cities work, but look generic: only central Beirut has been matched to photos.
 - The public map servers are often busy and are not meant for a launched product.
 - Map data © OpenStreetMap contributors, ODbL.
@@ -129,7 +137,7 @@ Differences: missions are the built-in ones (the writer needs a Claude login on 
 
 ## Credits and rights
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Business names from [Overture Maps](https://docs.overturemaps.org/attribution/). The mosque's calligraphy and carved inscription are edited from a [Mapillary photo](https://www.mapillary.com/app/?pKey=4384105954957090) by kaartcam and stay under CC BY-SA 4.0, as do pictures that show them. Other sources and licences are listed in `public/assets/*/CREDITS.md`.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Business names from [Overture Maps](https://docs.overturemaps.org/attribution/). The map of the whole city comes from [Geofabrik's](https://download.geofabrik.de/asia/lebanon.html) copy of OpenStreetMap, and its hills from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) ([sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)). The mosque's calligraphy and carved inscription are edited from a [Mapillary photo](https://www.mapillary.com/app/?pKey=4384105954957090) by kaartcam and stay under CC BY-SA 4.0, as do pictures that show them. Other sources and licences are listed in `public/assets/*/CREDITS.md`.
 
 ## Voices and music
 

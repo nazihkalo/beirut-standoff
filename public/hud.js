@@ -99,6 +99,7 @@ export function makeHud(audio, pause) {
     if (g.subject) { const ok = Math.abs(sx) < 0.6 && !behind, t = ok ? words('Press F to take the photo') : `Turn to face ${g.subject.name}`, f = $('finder'); f.classList.toggle('ok', ok); if (f.firstChild.textContent !== t) f.firstChild.textContent = t; }
   }
   function minimap(g) {
+    if (g.map.frame) return; // the city map draws itself (wide/atlas.js)
     const c = mm, { canvas, R } = g.map, me = g.me, C = S / 2; zoom += ((g.car ? 0.78 - Math.min(0.3, Math.abs(g.car.f) * 0.012) : 1.05) - zoom) * 0.05;
     c.setTransform(2, 0, 0, 2, 0, 0); c.fillStyle = '#e8e4da'; c.fillRect(0, 0, S, S); c.translate(C, C); c.scale(zoom, zoom); c.rotate(g.yaw - Math.PI); c.translate(-me.x, -me.z); c.drawImage(canvas, -R, -R, 2 * R, 2 * R);
     const path = g.path && (!g.car && g.distance < 90 ? [me, g.targetNode] : trim(g)); // on foot and close, just point at it

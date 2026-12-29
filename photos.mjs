@@ -11,6 +11,7 @@ export const photoCell = (lat, lon, i) => ask(photoCellPath(lat, lon, i));
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), API = 'https://graph.mapillary.com';
 function token() {
+  if (process.env.MAPILLARY_ACCESS_TOKEN) return process.env.MAPILLARY_ACCESS_TOKEN; // node --env-file=... server.mjs
   for (const dir of [HERE, path.dirname(HERE)]) {
     try { const t = parseEnv(readFileSync(path.join(dir, '.env'), 'utf8')).MAPILLARY_ACCESS_TOKEN; if (t) return t; } catch { /* no file here */ }
   }

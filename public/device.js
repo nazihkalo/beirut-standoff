@@ -10,22 +10,29 @@ export const asset = (p) => (LITE && /\.(webp|jpg)$/.test(p) ? p.replace('assets
 /** Runs a loader one time and shares the answer. A failed try is forgotten, so that the next one starts fresh. */
 export const once = (f) => { let p = null; return () => (p ||= f().catch((e) => { p = null; throw e; })); };
 
-const waiting = [];
+const waiting = new Set();
 /** On phones, drop the working copy of a texture once the graphics chip has it. Only for textures that never change. */
 export function handOver(t) {
   if (!LITE) return t;
-  waiting.push(t); t.onUpdate = () => {
-    t.onUpdate = null; const im = t.image; if (!im) return;
+  const gone = () => { waiting.delete(t); t.removeEventListener('dispose', gone); }; // drawn or thrown away: nothing may hold on to its picture, a drive across town makes hundreds
+  waiting.add(t); t.addEventListener('dispose', gone); t.onUpdate = () => {
+    gone(); t.onUpdate = null; const im = t.image; if (!im) return;
     if (im.data) im.data = null; else if (im.getContext) im.width = im.height = 1; else { t.source.data = { width: im.width, height: im.height }; im.src = ''; }
   };
   return t;
 }
 /** Sends the waiting textures to the graphics chip now. */
-export function sendWaiting(renderer) { for (const t of waiting.splice(0)) renderer.initTexture(t); }
+export function sendWaiting(renderer) { for (const t of [...waiting]) renderer.initTexture(t); }
 
 const seen = new WeakSet();
 let plain = null; // one for all steps, or the graphics chip would prepare it again every time
 const short = (n) => { const a = new Int8Array(n.count * 4); for (let i = 0; i < n.count; i++) { a[i * 4] = Math.round(n.getX(i) * 127); a[i * 4 + 1] = Math.round(n.getY(i) * 127); a[i * 4 + 2] = Math.round(n.getZ(i) * 127); } return new THREE.BufferAttribute(a, 4, true); };
+let desk = null;
+/** Hands one mesh to the graphics chip now, by drawing it where nobody sees it. Without this a mesh keeps its numbers in memory until the player happens to look its way. */
+export function sendMesh(renderer, mesh) {
+  desk ||= { scene: new THREE.Scene(), eye: new THREE.Camera(), spot: new THREE.WebGLRenderTarget(1, 1) }; plain ||= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const m = new THREE.Mesh(mesh.geometry, plain), was = renderer.getRenderTarget(); m.frustumCulled = false; desk.scene.add(m); renderer.setRenderTarget(desk.spot); renderer.render(desk.scene, desk.eye); renderer.setRenderTarget(was); desk.scene.clear();
+}
 const half = (t) => { const c = t.image, s = document.createElement('canvas'); s.width = c.width >> 1; s.height = c.height >> 1; const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, s.width, s.height); c.width = c.height = 1; t.image = s; t.needsUpdate = true; };
 /** On phones, hands what has been built so far to the graphics chip: drawn textures at half size, short normals, and no second copy of large models. */
 export async function settle(renderer, scene, rest) {

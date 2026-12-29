@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 const E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), M = new THREE.Matrix4();
 
+/** The same shape once more without its numbers: position, colours and the rest are shared, on the graphics card too. */
+export const shell = (g) => { const o = new THREE.BufferGeometry(); o.setIndex(g.index); for (const k in g.attributes) if (!g.attributes[k].isInstancedBufferAttribute) o.setAttribute(k, g.attributes[k]); o.boundingSphere = g.boundingSphere; return o; };
+
 export class Pools {
   constructor(scene, size) {
     this.size = size; this.kinds = new Map(); this.shades = []; this.squares = []; this.group = new THREE.Group(); this.group.name = 'wide props'; scene.add(this.group);
@@ -16,7 +19,7 @@ export class Pools {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (!geo.boundingSphere) geo.computeBoundingSphere(); if (geo.boundingSphere.radius > 0.5) m.layers.enable(1); if (geo.boundingSphere.radius > 1.7) m.layers.enable(2); this.group.add(m); return m;
     };
     const lv = levels.map((l) => { const m = make(l, from, l.to), a = from; from = l.to; m.castShadow = !cast && !!l.shadow; m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(l.cap * 3).fill(1), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); let ex = null; if (extra) { ex = new THREE.InstancedBufferAttribute(new Float32Array(l.cap * 4), 4); ex.setUsage(THREE.DynamicDrawUsage); l.geo.setAttribute(extra, ex); } return { m, ex, cap: l.cap, to: l.to, lo: a && (a - 4) ** 2, hi: (l.to + 4) ** 2, n: 0 }; });
-    let shade = null; if (typeof cast === 'string') shade = this.kinds.get(cast)?.shade || null; else if (cast) { const m = make({ ...cast, geo: cast.geo.clone() }, 0, 1e4), q = shade = { m, n: 0, cap: cast.cap, hi: cast.to ** 2 }; m.castShadow = true; m.receiveShadow = false; m.onBeforeShadow = () => { m.count = q.n; }; m.onBeforeRender = () => { m.count = 0; }; this.shades.push(shade); }
+    let shade = null; if (typeof cast === 'string') shade = this.kinds.get(cast)?.shade || null; else if (cast) { const m = make({ ...cast, geo: shell(cast.geo) }, 0, 1e4), q = shade = { m, n: 0, cap: cast.cap, hi: cast.to ** 2 }; m.castShadow = true; m.receiveShadow = false; m.onBeforeShadow = () => { m.count = q.n; }; m.onBeforeRender = () => { m.count = 0; }; this.shades.push(shade); }
     this.kinds.set(name, { lv, shade, radius, y, extra, small, far: from });
   }
   /** Packs the things of one square: Map(kind -> [{ x, y, z, a, tilt, roll, s, sy, sz, c, ex, lim } or { m: sixteen numbers }]). */

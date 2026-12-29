@@ -6,7 +6,7 @@ import { LITE } from '../device.js';
 import { carModels, furniture, treeModels, palmTree, cypressTree, signMaterial, frontQuad } from '../props-models.js';
 import * as decks from './decks.js';
 import { Town, Spots, inArea, boxOf, edge, onAirfield } from './props-town.js';
-import { Pools } from './props-pools.js';
+import { Pools, shell } from './props-pools.js';
 import { bitShapes, assemble, pick, CRATE, SCOOTER, CHAIR, CLAY, TIN, FUR, GENSET } from './props-bits.js';
 import { parkedCar } from '../cars.js';
 import { climber, hardHere, foliageHere, hardShapes, umbrellaPine, pineAfar, fanPalm, adverts, wideCell, tallCell, mirrored } from './props-shapes.js';
@@ -38,7 +38,7 @@ const leaves = (scene) => { for (const k of scene.userData.props?.kinds || []) f
 
 function models(scene) {
   const hard = hardHere(), F = furniture(), N = hardShapes(), tex = leaves(scene), P = pools;
-  if (LITE) return light(P, hard, F, N, tex);
+  if (LITE) return light(P, hard, F, N, tex, scene);
   P.kind('lamp', [{ geo: F.lamp, mat: hard, to: 55, cap: 40, shadow: true }, { geo: F.lampFar, mat: hard, to: 330, cap: 420 }], { radius: 6, y: 4 });
   P.kind('lantern', [{ geo: N.lantern, mat: hard, to: 200, cap: 90, shadow: true }], { radius: 3, y: 2 });
   if (tex) {
@@ -47,7 +47,7 @@ function models(scene) {
       P.kind(TREES[i], [{ geo: m.near, mat: leaf, to: wood ? 20 : 26, cap: wood ? 16 : 30 }, { geo: m.mid, mat: leaf, to: wood ? 50 : 62, cap: wood ? 110 : 160 }, { geo: m.far, mat: leaf, to: wood ? 120 : 400, cap: wood ? 420 : 900 }, ...(wood ? [{ geo: pineAfar(), mat: leaf, to: 400, cap: 1000 }] : [])], { radius: tall ? 6 : 4, y: tall ? 6 : 4, cast: { 1: 'ficus', 2: 'ficus', 5: 'palm' }[i] || { geo: tall ? m.far : m.mid, mat: leaf, to: wood ? 65 : 80, cap: wood ? 130 : 150 } }); });
     P.kind('shrub', [{ geo: F.shrub, mat: leaf, to: 110, cap: 260 }], { radius: 1.5, y: 0.5 }); P.kind('climber', [{ geo: climber(), mat: leaf, to: 90, cap: 120 }], { radius: 2, y: 1.5 });
   }
-  small(P, hard, 1); cars = parked(); cars.forEach((m, i) => { const moto = i === 4; P.kind('car' + i, [{ geo: m.near, mat: hard, to: moto ? 15 : 21, cap: 24 }, { geo: m.far, mat: hard, to: moto ? 75 : 230, cap: 520 }], { radius: 3, y: 0.8, cast: moto ? { geo: m.far, mat: hard, to: 24, cap: 60 } : i ? 'car0' : { geo: m.far, mat: hard, to: 60, cap: 160 } }); });
+  small(P, hard, 1); cars = parked(scene); cars.forEach((m, i) => { const moto = i === 4; P.kind('car' + i, [{ geo: m.near, mat: hard, to: moto ? 15 : 21, cap: 24 }, { geo: m.far, mat: hard, to: moto ? 75 : 230, cap: 520 }], { radius: 3, y: 0.8, cast: moto ? { geo: m.far, mat: hard, to: 24, cap: 60 } : i ? 'car0' : { geo: m.far, mat: hard, to: 60, cap: 160 } }); });
   P.kind('cover', [{ geo: N.cover, mat: hard, to: 160, cap: 60 }], { radius: 3, y: 0.8, cast: 'car0' });
   const one = (name, geo, to, n, o, shadow = true) => P.kind(name, [{ geo, mat: hard, to, cap: n, shadow }], o);
   one('signal', mirrored(F.signal), 150, 60, { radius: 3, y: 3 }); one('pole', F.pole, 170, 160, { radius: 5, y: 4 }); one('line', N.line, 110, 150, { radius: 15, y: 7 }, false); one('across', N.across, 120, 380, { radius: 9, y: 0 }, false);
@@ -56,17 +56,23 @@ function models(scene) {
   P.kind('advert', [{ geo: frontQuad(), mat: signMaterial(adverts()), to: 420, cap: 130 }], { radius: 5, y: 1, extra: 'cell' });
 }
 
-const parked = () => [...carModels(), parkedCar('taxi')]; // the last one is the old saloon that half the town still drives
+const SIZE = [[4.52, 1.81], [4, 1.75], [4.6, 1.86], [4.72, 1.86], [1.75, 0.6], [4.64, 1.78]]; // length and width of each, as in ../cars.js
+/** Bodies of parked cars. Downtown built them a moment ago: its first four kinds with these ranges are the saloon, the hatchback, the SUV and the van. Their numbers are used again, under a shell of our own; only what is missing is built. The last one is the old saloon that half the town still drives. */
+const parked = (scene) => {
+  const l = (scene.userData.props?.kinds || []).filter((k) => k.lv.length === 3 && k.lv[0].to === 62 && k.lv[1].to === 120 && k.lv[2].to === 330), ours = l.length === 4 ? l.map((k, i) => ({ near: shell(k.lv[0].m.geometry), far: shell(k.lv[1].m.geometry), len: SIZE[i][0], wid: SIZE[i][1] })) : null;
+  if (ours && LITE) return [...ours, ...SIZE.slice(4).map(([len, wid]) => ({ len, wid }))]; // a phone draws only two of them
+  const moto = ours && (scene.userData.props.kinds.find((k) => k.lv.length === 2 && k.lv[0].to === 45 && k.lv[1].to === 120)); return ours && moto ? [...ours, { near: shell(moto.lv[0].m.geometry), far: shell(moto.lv[1].m.geometry), len: SIZE[4][0], wid: SIZE[4][1] }, parkedCar('taxi')] : [...carModels(), parkedCar('taxi')];
+};
 /** The parts of everything in props-bits.js. */
 const small = (P, hard, k) => { for (const [kind, geo] of bitShapes()) P.kind(kind, [{ geo, mat: hard, to: 60 + 60 * k, cap: Math.round((kind === 'bit box' ? 2600 : 900) * k), shadow: k === 1 && kind === 'bit box' }], { radius: 1.5, y: 1, small: true }); };
 /** The models of a phone: few kinds, two levels at most, and only trees and cars close by throw shadows. */
-function light(P, hard, F, N, tex) {
+function light(P, hard, F, N, tex, scene) {
   const one = (name, geo, to, n, o) => P.kind(name, [{ geo, mat: hard, to, cap: n }], o);
   if (tex) {
     const leaf = foliageHere(tex), t = treeModels(), tree = (name, m, last, tall) => P.kind(name, [{ geo: m.mid, mat: leaf, to: 36, cap: 60 }, { geo: last, mat: leaf, to: 230, cap: 420 }], { radius: tall ? 6 : 4, y: tall ? 6 : 4, cast: { geo: last, mat: leaf, to: 40, cap: 50 } });
     tree('ficus', t[0], t[0].far, false); const f = fanPalm(), p = umbrellaPine(); tree('fan', f, f.far, true); tree('pine', p, p.far, true); P.kind('shrub', [{ geo: F.shrub, mat: leaf, to: 90, cap: 110 }], { radius: 1.5, y: 0.5 }); P.kind('climber', [{ geo: climber(), mat: leaf, to: 45, cap: 30 }], { radius: 2, y: 1.5 });
   }
-  small(P, hard, 0.5); cars = parked(); for (const i of [0, 2]) P.kind('car' + i, [{ geo: cars[i].near, mat: hard, to: 13, cap: 10 }, { geo: cars[i].far, mat: hard, to: 150, cap: 190 }], { radius: 3, y: 0.8 });
+  small(P, hard, 0.5); cars = parked(scene); for (const i of [0, 2]) P.kind('car' + i, [{ geo: cars[i].near, mat: hard, to: 13, cap: 10 }, { geo: cars[i].far, mat: hard, to: 150, cap: 190 }], { radius: 3, y: 0.8 });
   one('lamp', F.lampFar, 200, 160, { radius: 6, y: 4 }); one('signal', mirrored(F.signal), 110, 24, { radius: 3, y: 3 }); one('pole', F.pole, 120, 70, { radius: 5, y: 4 }); one('line', N.line, 90, 60, { radius: 15, y: 7 }); one('container', N.container, 90, 24, { radius: 2, y: 0.6 }); one('jersey', F.jersey, 130, 160, { radius: 3, y: 0.4 }); one('guard', N.guard, 110, 80, { radius: 3, y: 0.4 }); one('garden', F.gardenWall, 130, 110, { radius: 2, y: 1 });
   one('shelter', N.shelter, 130, 10, { radius: 3, y: 1.2 }); one('board', F.billboard, 250, 24, { radius: 7, y: 6 }); P.kind('advert', [{ geo: frontQuad(), mat: signMaterial(adverts()), to: 250, cap: 50 }], { radius: 5, y: 1, extra: 'cell' });
 }

@@ -22,6 +22,7 @@ const seedOf = (t) => Math.abs(Math.round(t.x * 13.7) * 31 + Math.round(t.z * 7.
 export function atTable(t) { return !t.table ? [] : (t.seats || []).map((s, i) => { const dx = t.table[0] - s.x, dz = t.table[1] - s.z, f = dx * Math.sin(s.h) + dz * Math.cos(s.h), r = dx * Math.cos(s.h) - dz * Math.sin(s.h); return f > 0.4 && f < 1 && Math.abs(r) < 0.3 ? i : -1; }).filter((i) => i >= 0); }
 /** The people of one terrace: { seat: index or -1, stand: 'keeper'|'lean'|'bags'|null, act, look, every, off }. The same spot always has the same people. */
 export function cast(t) {
+  if (t.people) return t.people; // the shore has already said who comes
   const K = KINDS[t.kind] || KINDS.cafe, s = seedOf(t), r = (n) => hash(s + n * 101), out = [], used = new Set();
   const one = (n, seat, stand, act) => {
     let list = r(n + 1) < K.women ? WOMEN : r(n + 2) < K.old / (1 - K.women) ? OLD : MEN; if (stand === 'keeper' && list === WOMEN && r(n + 7) < 0.6) list = MEN; const i = Math.floor(r(n + 3) * list.length), look = [...list.slice(i), ...list.slice(0, i), ...MEN, ...WOMEN].find((l) => !used.has(l)) || list[i]; used.add(look);
@@ -43,13 +44,24 @@ export function remain(party, gone) { let n = 0; for (let i = party.on.length - 
 /** Whose turn it is to talk in a group of n, changing every few seconds; -1 for a silence. */
 export function speaker(t, n, s = 0) { const k = Math.floor(t / 4.6), r = hash(s + k * 17); return n < 2 || r < 0.22 ? -1 : Math.floor((r - 0.22) / 0.78 * n) % n; }
 
-/** Which parties are on: the closest first, as long as their people fit under `cap`. A party keeps its place until another is clearly closer, so nobody comes and goes while the player stands still. `list` = [{ d, n, on }], returns a Set. */
-export function choose(list, cap, reach) {
-  const out = new Set(); let sum = 0; for (const q of list.filter((q) => q.d < (q.on ? reach + 8 : reach)).sort((a, b) => a.d - (a.on ? 6 : 0) - b.d + (b.on ? 6 : 0))) if (sum + q.n <= cap) { out.add(q); sum += q.n; } return out;
+/** How many people each party gets: a Map from party to number. The closest come first. Everybody near gets one person, then a second to talk to, and what is left fills up the closest, so that no table is full while the next five are empty.
+ * `list` = [{ d, n, on, seen }]: metres, how many would like to come, how many are there, and false if out of sight. Whoever sits there already keeps the place until another party is clearly closer. */
+export function share(list, cap, reach) {
+  const out = new Map(), key = (q) => q.d - (q.on ? 6 : 0) + (q.seen === false ? 10 : 0), near = list.filter((q) => q.n > 0 && q.d < (q.on ? reach + 8 : reach)).sort((a, b) => key(a) - key(b)); let left = cap;
+  for (const want of [1, 2, Infinity]) for (const q of near) { const had = out.get(q) || 0, k = Math.min(q.n, want) - had; if (k <= 0 || left <= 0) continue; const n = Math.min(k, left); out.set(q, had + n); left -= n; } return out;
+}
+
+/** Is there a parked car within r metres of a person's middle? Those of props.js are walls 1.4 m high with the car's outline as owner; `cars` are the game's own. */
+export function byCars(walls, cars, x, z, r) {
+  for (const s of walls.near(x - r, z - r, x + r, z + r)) {
+    if (s.h !== 1.4 && s.h !== 2) continue; const p = s.owner?.prop && s.owner.pts; if (!p) continue; const dx = s.bx - s.ax, dz = s.bz - s.az, k = clamp(((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - s.ax - dx * k, z - s.az - dz * k) < r) return true;
+    let c = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; c += Math.sign((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0])); } if (Math.abs(c) === p.length) return true; // in the middle of it
+  }
+  for (const c of cars) { const dx = x - c.x, dz = z - c.z; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue; const [l, w] = c.m?.half || [2.35, 1.05], sn = Math.sin(c.h), cs = Math.cos(c.h); if (Math.abs(dx * sn + dz * cs) < l + r && Math.abs(dx * cs - dz * sn) < w + r) return true; } return false;
 }
 
 // ---------- how busy the streets are ----------
-const BUSY = [[-2216, -20, 520, 1.3], [3050, 716, 620, 1.35], [-1150, 1230, 420, 1.2], [1771, -174, 420, 1.15], [660, -90, 380, 1.1], [-31, 2454, 560, 1.25], [1373, 889, 260, 1.15], [-945, 2157, 260, 1.2], [-3150, 609, 420, 1.1], [-1890, -742, 700, 1.05], [-2153, 1061, 420, 0.95], [928, 2171, 420, 0.8], [2419, -505, 420, 0.35], [-1339, 7720, 1500, 0.3], [-2072, 5100, 500, 0.85]]; // x, z, radius, share of the usual number: Hamra, Bourj Hammoud, Mar Elias, Mar Mikhael, Gemmayzeh, Tariq el Jdideh, Sassine, Cola, Raouche, the Corniche, Verdun, Badaro, Karantina, the airport, Ouzai
+const BUSY = [[-2216, -20, 520, 1.3], [3050, 716, 620, 1.35], [-1150, 1230, 420, 1.2], [1771, -174, 420, 1.15], [660, -90, 380, 1.1], [-31, 2454, 560, 1.25], [1373, 889, 260, 1.15], [-945, 2157, 260, 1.2], [-3150, 609, 420, 1.1], [-1890, -742, 700, 1.25], [-2153, 1061, 420, 0.95], [928, 2171, 420, 0.8], [2419, -505, 420, 0.35], [-1339, 7720, 1500, 0.3], [-2072, 5100, 500, 0.85]]; // x, z, radius, share of the usual number: Hamra, Bourj Hammoud, Mar Elias, Mar Mikhael, Gemmayzeh, Tariq el Jdideh, Sassine, Cola, Raouche, the Corniche, Verdun, Badaro, Karantina, the airport, Ouzai
 /** Share of the usual number of walkers around a spot. Downtown is 1. */
 export function bustle(x, z) { if (Math.max(Math.abs(x), Math.abs(z)) < 560) return 1; let v = 0.72, best = 1; for (const q of BUSY) { const k = Math.hypot(q[0] - x, q[1] - z) / q[2]; if (k < best) { best = k; v = q[3]; } } return v; }
 const SHORE = /corniche(?! (pierre|al nah))|avenue de paris|paris avenue|general de gaulle/i, HIGH = /hamra street|armenia street|gouraud|mar elias|arax|bliss street|ouzai street/i;

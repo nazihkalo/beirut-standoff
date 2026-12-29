@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { atTable, bustle, cast, choose, footfall, guest, KINDS, lift, pace, puff, remain, speaker } from '../public/wide/life-rules.js';
+import { benchesOf, railing, stops, walkway } from '../public/wide/life-shore.js';
+import { WallGrid } from '../public/world.js';
+import { atTable, bustle, byCars, cast, footfall, guest, KINDS, lift, pace, puff, remain, share, speaker } from '../public/wide/life-rules.js';
 import { Crowd } from '../public/crowd.js';
 
 const spot = (kind, i = 0, n = 2) => ({ x: 100 + i * 7.3, z: -40 + i * 3.1, h: 0, kind, seats: Array.from({ length: n }, (_, k) => ({ x: Math.cos(k * 6.283 / n) * 0.7, z: Math.sin(k * 6.283 / n) * 0.7, h: Math.atan2(-Math.cos(k * 6.283 / n), -Math.sin(k * 6.283 / n)) })), table: [0, 0] });
@@ -27,10 +29,29 @@ test('a hand goes up to the mouth and comes down again, smoothly', () => {
   for (let t = 0; t < 20; t += 0.05) { const p = puff(t, 9); if (p.draw) assert.ok(p.up > 0.95); if (p.out) assert.equal(p.draw, 0); }
 });
 test('people take turns to talk', () => { const seen = new Set(); for (let t = 0; t < 300; t += 1) seen.add(speaker(t, 3, 5)); assert.deepEqual([...seen].sort(), [-1, 0, 1, 2]); assert.equal(speaker(10, 1), -1); });
-test('the closest parties come first, never more people than allowed, and none far away', () => {
-  const l = [{ d: 50, n: 4 }, { d: 10, n: 3 }, { d: 30, n: 4 }, { d: 90, n: 1 }], got = choose(l, 8, 62); assert.deepEqual([...got].map((q) => q.d), [10, 30]);
-  const a = { d: 40, n: 5, on: true }, b = { d: 37, n: 5 }; assert.ok(choose([a, b], 6, 62).has(a), 'whoever sits there stays for a slightly closer party'); assert.ok(choose([{ d: 66, n: 2, on: true }], 6, 62).size === 1); assert.ok(choose([{ d: 66, n: 2 }], 6, 62).size === 0);
+test('everybody near gets one person before anybody gets a full table, and never more people than allowed', () => {
+  const l = [50, 10, 30, 20, 40, 90].map((d) => ({ d, n: 4 })), of = (cap, list = l) => { const m = share(list, cap, 62); return list.map((q) => m.get(q) || 0); };
+  assert.deepEqual(of(6), [1, 2, 1, 1, 1, 0]); assert.deepEqual(of(3), [0, 1, 1, 1, 0, 0]); assert.deepEqual(of(14), [2, 4, 2, 4, 2, 0]); assert.deepEqual(of(99), [4, 4, 4, 4, 4, 0]);
+  const a = { d: 40, n: 5, on: true }, b = { d: 37, n: 5 }; assert.deepEqual(of(1, [a, b]), [1, 0], 'whoever sits there stays for a slightly closer party'); assert.deepEqual(of(6, [{ d: 66, n: 2, on: true }, { d: 66, n: 2 }]), [2, 0]);
+  assert.deepEqual(of(1, [{ d: 30, n: 2, seen: false }, { d: 35, n: 2, seen: true }]), [0, 1], 'those in view first');
 });
+test('hands stay out of parked cars, those of the street and those of the game', () => {
+  const W = new WallGrid(), pts = [[-0.9, -2.2], [0.9, -2.2], [0.9, 2.2], [-0.9, 2.2]], owner = { prop: true, pts }; pts.forEach((p, i) => W.add(p, pts[(i + 1) % 4], 1.4, owner)); W.add([5, -5], [5, 5], 12, {});
+  assert.ok(byCars(W, [], 1.4, 0, 0.7)); assert.ok(byCars(W, [], 0, 0, 0.3), 'in the middle of the car'); assert.ok(!byCars(W, [], 1.7, 0, 0.7)); assert.ok(!byCars(W, [], 4.7, 0, 0.7), 'a house is no car');
+  const c = [{ x: 20, z: 0, h: Math.PI / 2, m: { half: [2.35, 1.05] } }]; assert.ok(byCars(W, c, 22.6, 0, 0.7)); assert.ok(byCars(W, c, 20, 1.6, 0.7)); assert.ok(!byCars(W, c, 20, 2.2, 0.7));
+});
+const coast = () => { const W = new WallGrid(); for (let i = 0; i < 30; i++) W.add([i * 14, 0], [i * 14 + 14, 0], 1.05, null); W.add([0, 30], [400, 30], 12, {}); return railing(W.segs, (x, z) => z < -6); };
+test('by the sea people walk beside the railing, on the side of the land', () => {
+  const R = coast(); assert.equal(R.length, 30); assert.ok(R.every((q) => q.nz < -0.99)); const runs = walkway(R, () => true, () => true); assert.equal(runs.length, 1); assert.ok(runs[0].every((p) => Math.abs(p.z - 2.9) < 1e-6)); assert.ok(runs[0].at(-1).x - runs[0][0].x > 400);
+  assert.equal(walkway(R, (x) => Math.abs(x - 210) > 5, () => true).length, 2, 'a gap splits the walk'); assert.deepEqual(railing(coast().map(() => ({ ax: 0, az: 0, bx: 9, bz: 0, h: 1.05 })), () => false), [], 'no sea, no promenade');
+});
+test('by the sea: some at the railing, some fishing, some on chairs, a cart; nobody in the water, grown men and women smoke, not in the way of each other', () => {
+  const S = stops(coast(), [{ x: 50, z: 4, nx: 0, nz: 1 }, { x: 90, z: 4, nx: 0, nz: 1 }, { x: 130, z: 4, nx: 0, nz: 1 }], () => true), all = S.flatMap((q) => q.people); assert.deepEqual(S, stops(coast(), [{ x: 50, z: 4, nx: 0, nz: 1 }, { x: 90, z: 4, nx: 0, nz: 1 }, { x: 130, z: 4, nx: 0, nz: 1 }], () => true));
+  for (const k of ['rail', 'fish', 'cart']) assert.ok(all.some((o) => o.stand === k), k); assert.ok(S.some((q) => q.things.some((o) => o.kind === 'chair'))); const carts = S.filter((q) => q.things.some((o) => o.kind === 'cart')); assert.ok(carts.length >= 1 && carts.length < 4);
+  for (const q of S) { assert.ok(cast(q) === q.people); for (const o of q.people) { const p = o.at || q.seats[o.seat]; assert.ok(p.z > 0.2, 'on land'); if (o.stand === 'rail' || o.stand === 'fish') assert.ok(Math.cos(p.h) < -0.9, 'faces the sea'); } }
+  for (const q of S) if (q.seats.length === 2 && q.things.length) { const [a, b] = q.seats, k = Math.sign(b.x - a.x); assert.ok(Math.sin(a.h) * k > 0 && Math.sin(b.h) * k < 0, 'chairs are turned to each other'); }
+});
+test('benches are found among the walls', () => { const o = { prop: true, pts: [[0, 0], [1.8, 0], [1.8, 0.5], [0, 0.5]] }, w = o.pts.map((p, i) => ({ ax: p[0], az: p[1], bx: o.pts[(i + 1) % 4][0], bz: o.pts[(i + 1) % 4][1], h: 0.8, owner: o })); const b = benchesOf(w); assert.equal(b.length, 1); assert.ok(Math.abs(b[0].x - 0.9) < 1e-9 && Math.abs(b[0].nz) > 0.99); });
 test('busy in Hamra, Bourj Hammoud and Mar Elias, quiet by the airport, nobody strolls on a motorway', () => {
   for (const [x, z] of [[-2100, -20], [3140, 200], [-1200, 1250]]) assert.ok(bustle(x, z) > 1, `${x},${z}`); assert.equal(bustle(0, 0), 1); assert.ok(bustle(-1339, 7720) < 0.5);
   assert.ok(footfall({ kind: 'motorway' }).w < 0.05); assert.ok(footfall({ kind: 'secondary', latin: 'Hamra Street' }).w > footfall({ kind: 'residential' }).w); assert.ok(footfall({ kind: 'trunk', latin: 'Paris Avenue' }).shore); assert.ok(!footfall({ kind: 'trunk', latin: 'Corniche Pierre Gemayel' }).shore);

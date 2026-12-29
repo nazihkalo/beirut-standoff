@@ -4,7 +4,12 @@ import { SPOT } from './spots.js';
 import { DAY, KINDS, money } from './rules.js';
 const $ = (id) => document.getElementById(id), day = (ms) => new Date(ms).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }); let pass = '';
 const NAMES = { review: 'Waiting for you', live: 'Live', ended: 'Finished', refused: 'Refused', void: 'Somebody was faster', lapsed: 'Not reviewed in time', removed: 'Taken down' };
-async function load() { const { orders } = await api('queue', { headers: { 'X-Ads-Admin': pass } }); $('door').hidden = true; const rank = (o) => (o.state === 'review' ? 0 : o.state === 'live' ? 1 : 2); orders.sort((a, b) => rank(a) - rank(b) || (rank(a) ? b.paid - a.paid : a.paid - b.paid)); $('list').replaceChildren(...(orders.length ? orders.map(row) : [make('p', { textContent: 'No bookings yet.' })])); }
+async function load() { const { orders, mail, test } = await api('queue', { headers: { 'X-Ads-Admin': pass } }); $('door').hidden = true; const rank = (o) => (o.state === 'review' ? 0 : o.state === 'live' ? 1 : 2); orders.sort((a, b) => rank(a) - rank(b) || (rank(a) ? b.paid - a.paid : a.paid - b.paid)); $('list').replaceChildren(...(orders.length ? orders.map(row) : [make('p', { textContent: 'No bookings yet.' })]), ...(test ? [] : [post(mail)])); }
+/** Do emails about new bookings arrive? */
+function post(on) {
+  const say = make('span', { textContent: on ? 'You get an email for every new booking.' : 'Emails about new bookings are not set up, so look here often.' }), b = make('button', { type: 'button', textContent: 'Send me a test email' });
+  b.onclick = async () => { b.disabled = true; try { await api('hello', { body: {}, headers: { 'X-Ads-Admin': pass } }); say.textContent = 'Sent. Look in your inbox, and in spam.'; } catch (e) { say.textContent = e.message; } b.disabled = false; }; return make('p', { className: 'dim', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, say, ...(on ? [b] : []));
+}
 function row(o) {
   const spots = o.spots.map((s) => SPOT.get(s)).filter(Boolean), err = make('p', { className: 'err' }), areas = [...new Set(spots.map((s) => s.area))], big = spots.filter((s) => s.kind === 'big').length;
   const act = (text, what, cls, ask) => { const b = make('button', { type: 'button', textContent: text, className: cls }); b.onclick = async () => { const note = ask ? prompt(ask, '') : null; if (ask && note === null) return; b.disabled = true; err.textContent = ''; try { await api('decide', { body: { order: o.id, do: what, note }, headers: { 'X-Ads-Admin': pass } }); await load(); } catch (e) { err.textContent = e.message; b.disabled = false; } }; return b; };

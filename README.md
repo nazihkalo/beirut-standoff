@@ -144,7 +144,7 @@ Players see rented ads on the big billboards and the street panels, and can open
 
 - `/ads/`: the shop. Pick boards on the map or take a whole area, upload a picture, pay.
 - `/ads/my`: what an advertiser sees: where the ad hangs, views, time in view, page openings. It opens with a private link, there are no accounts. A lost link cannot be sent again.
-- `/ads/review`: yours. Approve, refuse or take down ads. Nothing is sent to you when a booking comes in, so look here: one that waits six days lapses, and nobody is charged.
+- `/ads/review`: yours. Approve, refuse or take down ads. You get an email for every new booking, and a reminder two days before it lapses: one that waits six days is dropped, and nobody is charged.
 
 Prices, discounts, the contact address and what counts as a view are in `public/ads/rules.js`. The anchor is $100 a week for a whole neighborhood of the dearest kind (`TIERS`); single boards and deals follow from it. The server is `cloudflare/ads.mjs` (a Durable Object), the boards in the game are `public/ads/boards.js`.
 
@@ -155,6 +155,8 @@ Prices, discounts, the contact address and what counts as a view are in `public/
 - `STRIPE_SECRET_KEY`: from Stripe.
 - `STRIPE_WEBHOOK_SECRET`: from a webhook in Stripe that sends `checkout.session.completed` to `https://beirutstandoff.app/api/ads/stripe`.
 - `ADS_ADMIN_KEY`: a long password you choose for `/ads/review`.
+
+For the emails about new bookings, also set `ADS_NOTIFY` to your own address. It must be a confirmed destination address in Cloudflare's Email Routing. `/ads/review` has a button that sends a test.
 
 The shop shows the address in `CONTACT`, `ads@beirutstandoff.app`. Turn on Email Routing for the domain in Cloudflare and forward it to your own inbox first, or mail to it is lost.
 

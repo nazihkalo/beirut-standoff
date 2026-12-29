@@ -85,3 +85,11 @@ test('online, Stripe may knock from outside, everybody else only from the game',
   const got = [], env = { ADS: { idFromName: (n) => n, get: () => ({ fetch: async (r) => { got.push(new URL(r.url).pathname); return new Response('{}'); } }) } }, go = (p, method, h = {}) => worker.fetch(new Request('https://game.test/api/ads/' + p, { method, headers: h }), env, {});
   assert.equal((await go('stripe', 'POST')).status, 200); assert.equal((await go('live', 'GET')).status, 403); assert.equal((await go('live', 'GET', { 'Sec-Fetch-Site': 'same-origin' })).status, 200); assert.deepEqual(got, ['/api/ads/stripe', '/api/ads/live']);
 });
+test('the owner gets one email per booking and one reminder, and a broken post never breaks a booking', async () => {
+  const sent = [], alarms = []; let broken = true; const s = setup({ mail: async (m) => { if (broken) throw new Error('down'); sent.push(m); }, wake: (t) => alarms.push(t) }), o = await s.book(BIG.slice(0, 2), { name: 'Shop\r\nBcc: x@y.z' }); assert.equal(alarms.length, 0, 'nothing for a draft');
+  assert.equal((await s.authorise(1)).status, 200); assert.equal((await s.mine(o)).state, 'review'); assert.equal(alarms.at(-1), s.clock.t, 'at once'); await s.desk.post(); assert.equal(sent.length, 0); assert.equal(alarms.at(-1), s.clock.t + 6e5, 'again later');
+  broken = false; s.clock.t += 6e5; await s.desk.post(); await s.desk.post(); assert.equal(sent.length, 1); assert.match(sent[0].subject, /^New ad booking: Shop Bcc: x@y\.z, \$6$/); assert.match(sent[0].text, /ads\/review/); assert.ok(!sent[0].text.includes(o.key)); assert.equal(alarms.at(-1), s.clock.t - 6e5 + 4 * 864e5);
+  s.clock.t = alarms.at(-1); await s.desk.post(); await s.desk.post(); assert.equal(sent.length, 2); assert.match(sent[1].subject, /^2 days left/);
+  await s.book(BIG.slice(2, 3)); await s.authorise(2); await s.desk.post(); assert.equal(sent.length, 3); const p = await s.book(BIG.slice(3, 4)); await s.authorise(3); await s.decide(p.order, 'refuse'); await s.desk.post(); assert.equal(sent.length, 3, 'already decided');
+  assert.equal((await s.call('hello', {})).status, 403); assert.equal((await s.call('hello', {}, { 'X-Ads-Admin': 'pw' })).status, 200); assert.equal(sent.length, 4);
+});

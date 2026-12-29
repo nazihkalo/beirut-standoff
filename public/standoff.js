@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { animatePerson } from './actors.js';
 import { clamp, damp, wrap } from './play.js';
-import { END, LENGTH, GAP, MATCH, frontSpeed, moveFront, winner, slot, harm, GOALS, nextGoal, LINES, ANTHEM, anthem, voice, shouter, loudness } from './standoff-rules.js';
+import { END, LENGTH, GAP, MATCH, frontSpeed, moveFront, winner, slot, harm, GOALS, nextGoal, ANTHEM, anthem } from './standoff-rules.js';
 import { streetFor } from './places/index.js';
 import { Jam } from './jam.js';
 import { Trip } from './traveller.js';
@@ -36,7 +36,6 @@ export class Standoff {
     this.jam = new Jam(this); this.looks.driver = this.jam.look; if (!this.looks.driver) delete this.looks.driver;
     this.extra = g.world.place?.id === 'airport' ? new AirportRoad(this) : null;
     this.trip = this.extra && this.looks.driver ? new Trip(this) : null; if (this.trip) this.looks.landed = this.looks.flight = this.looks.driver;
-    g.audio.load(Object.values(LINES).flat().map(voice));
     this.reset(); const a = this.world(this.front - 9, 2); Object.assign(g.me, { x: a.x, z: a.z, h, gx: undefined }); g.yaw = h; for (let i = 0; i < 90; i++) this.step(1 / 30); this.reset(true); // smoke and people are in place when the curtain rises
   }
   /** Along and across the street to map position, and back. */
@@ -46,7 +45,7 @@ export class Standoff {
 
   reset(keep) {
     const g = this.g; this.front = END / 2; this.left = MATCH; this.drift = 0; this.over = null; this.free = false; this.push = 0; this.nerve = 1; this.mask = false; this.filter = 1; this.busy = null; this.rescue = null; this.tally = {}; this.goal = null; this.barrage = 0; this.g.me.down = null; for (const s of this.shots) if (s.m) s.m.visible = false; for (const c of this.clouds) if (c.m) c.m.visible = false;
-    this.stock = { protest: { throw: 3, build: 3, rocket: 4 }, forces: { throw: 4, build: 1 }, driver: { throw: 0, build: 0, rocket: 0 } }; this.stock.landed = this.stock.flight = this.stock.driver; this.jam?.reset(); this.trip?.reset(); this.wait = { crowd: 3, forces: 5, shout: { t: 0, me: 1.2, protest: 6, forces: 8 }, armour: this.side === 'forces' ? 60 : 22 }; for (const r of this.rows) for (const b of r.items) g.scene.remove(b.m);
+    this.stock = { protest: { throw: 3, build: 3, rocket: 4 }, forces: { throw: 4, build: 1 }, driver: { throw: 0, build: 0, rocket: 0 } }; this.stock.landed = this.stock.flight = this.stock.driver; this.jam?.reset(); this.trip?.reset(); this.wait = { crowd: 3, forces: 5, tune: 0, armour: this.side === 'forces' ? 60 : 22 }; for (const r of this.rows) for (const b of r.items) g.scene.remove(b.m);
     this.rows = []; this.shots = []; this.clouds = []; if (!keep) this.fires = []; this.fires = [];
     this.buildRow(this.front - 1.5, ['tyres', 'barrel', 'tyres', 'mound', 'barrel', 'tyres', 'tyres']); this.buildRow(this.front - 27, ['barrel', 'tyres', 'mound', 'tyres', 'barrel']); if (keep) return;
     for (const a of this.agents) { const t = this.post(a), q = this.world(t.s, t.u); a.p.root.rotation.x = 0; if (a.flag) a.flag.visible = true; Object.assign(a, { down: null, throwing: null, x: q.x, z: q.z, h: a.side === 'protest' ? this.h : this.h + Math.PI, nerve: 1, out: 0, act: 0, speed: 0 }); }
@@ -197,7 +196,7 @@ export class Standoff {
     a.moved = damp(a.moved, Math.min(a.speed + 0.4, Math.hypot(a.x - x0, a.z - z0) / dt), 12, dt); const r = a.p.root; r.position.set(a.x, g.footY(a, dt), a.z); r.rotation.y = a.h;
     const eye = g.camera.position, ex = g.me.x - eye.x, ez = g.me.z - eye.z, el = Math.hypot(ex, ez) || 1, ax = a.x - eye.x, az = a.z - eye.z, al = (ax * ex + az * ez) / el, off = Math.abs(ax * ez - az * ex) / el; // nobody and no flag may fill the view of the player
     if (this.live) { r.visible = Math.hypot(ax, az) > 1.1 && !(al > 0 && al < el - 0.4 && off < 0.45); if (a.flag) a.flag.visible = Math.hypot(ax, az) > 4.5 && !(al > 0 && al < el + 1 && off < 1.9); }
-    const pump = own && !a.out && (a.wander % 9 < 2.6 || a.shout > g.t) ? 1.75 + Math.sin(g.t * 9 + a.wander) * 0.12 : 0, hold = a.throwing ? { r: [-0.3, 1.72, -0.12] } : a.act > 0 ? { r: [-0.2, 1.45, 0.5] } : a.flag ? { r: [-0.23, 1.02, 0.29], l: [-0.16, 1.3, 0.33] } : a.shield ? { l: [0.13, 1.05, 0.44] } : pump ? { r: [-0.27, pump, 0.12] } : !own ? { r: [-0.08, 1.02, 0.28], l: [0.12, 1.06, 0.3] } : null;
+    const pump = own && !a.out && a.wander % 9 < 2.6 ? 1.75 + Math.sin(g.t * 9 + a.wander) * 0.12 : 0, hold = a.throwing ? { r: [-0.3, 1.72, -0.12] } : a.act > 0 ? { r: [-0.2, 1.45, 0.5] } : a.flag ? { r: [-0.23, 1.02, 0.29], l: [-0.16, 1.3, 0.33] } : a.shield ? { l: [0.13, 1.05, 0.44] } : pump ? { r: [-0.27, pump, 0.12] } : !own ? { r: [-0.08, 1.02, 0.28], l: [0.12, 1.06, 0.3] } : null;
     animatePerson(a.p, dt, { speed: a.moved, hold });
   }
   /** Everyone not steered by the player acts now and then, so the street is alive on both sides. */
@@ -206,12 +205,8 @@ export class Standoff {
     if ((w.crowd -= dt) < 0) { w.crowd = 3.4 + Math.random() * 3.4; const a = pick(able('protest')); if (a) { const kind = Math.random() < 0.5 ? 'spark' : 'molotov', t = this.world(this.front + GAP - 4 + Math.random() * 7, a.at.u * 0.6 + R(9)); a.act = 0.8; a.throwing = () => (kind === 'spark' ? this.shootRocket(a, Math.atan2(t.x - a.x, t.z - a.z) + R(0.15), Math.random() < 0.45 ? 0.6 + Math.random() * 0.6 : 0.03, false) : this.launch(kind, a, t)); } }
     if ((w.forces -= dt) < 0) { w.forces = 10 + Math.random() * 5; const a = pick(able('forces')); if (a) { const t = this.world(this.front - 3 - Math.random() * 9, R(this.half * 1.7)); a.act = 0.8; a.throwing = () => this.launch('gas', a, t); } }
   }
-  /** Voices: the player opens the mission with a shout, then someone nearby shouts every so often, each in a slightly different voice. */
-  stepVoices(dt) {
-    const g = this.g, w = this.wait.shout; if (LINES[this.side]?.length && w.me > 0 && (w.me -= dt) <= 0) g.audio.say(voice(pick(LINES[this.side])), null, 1, 0.8);
-    w.t += dt; if (this.side === 'forces') g.audio.band(ANTHEM, anthem(w.t, Math.min(...this.armour.map((c) => Math.hypot(c.x - g.me.x, c.z - g.me.z)))));
-    for (const side of ['protest', 'forces']) if (LINES[side].length && (w[side] -= dt) < 0) { const a = shouter(this.agents, side, g.me); w[side] = a ? 8 + Math.random() * 7 : 0.5; const t = a && g.audio.say(voice(pick(LINES[side])), a, a.voice ||= 0.9 + Math.random() * 0.2, 1.5 * loudness(Math.hypot(a.x - g.me.x, a.z - g.me.z))); if (t) a.shout = g.t + t; }
-  }
+  /** The army's anthem behind the security forces. */
+  stepMusic(dt) { const g = this.g; this.wait.tune += dt; if (this.side === 'forces') g.audio.band(ANTHEM, anthem(this.wait.tune, Math.min(...this.armour.map((c) => Math.hypot(c.x - g.me.x, c.z - g.me.z))))); }
   stepArmour(dt) {
     const g = this.g; if ((this.wait.armour -= dt) < 0) { this.wait.armour = this.side === 'forces' ? 80 : 38; const c = pick(this.armour); if (c !== g.car) c.charge = 12; }
     for (const c of this.armour) {
@@ -229,7 +224,7 @@ export class Standoff {
   }
   step(dt) {
     if (!this.at || (this.over && !this.live)) return; const g = this.g; if (this.live) this.extra?.step(dt); blow(g.t); const eye = g.camera.position;
-    if (this.live && (!this.over || this.free)) { if (!this.over) this.left -= dt; this.stepBots(dt); this.stepVoices(dt); this.stepFront(dt); }
+    if (this.live && (!this.over || this.free)) { if (!this.over) this.left -= dt; this.stepBots(dt); this.stepMusic(dt); this.stepFront(dt); }
     if (this.live && g.car && this.side === 'forces') this.mark('drive');
     const aim = this.live && !this.over ? this.target() : null; this.pointer.visible = !!aim; if (aim) { this.pointer.position.set(aim.x, g.y(aim.x, aim.z) + aim.y + Math.sin(g.t * 3) * 0.15, aim.z); this.pointer.rotation.y = g.t * 1.5; this.pointer.scale.setScalar(clamp(Math.hypot(aim.x - eye.x, aim.z - eye.z) / 14, 0.8, 2.6)); }
     if (this.live) this.stepMe(dt); else this.ring.visible = this.bottle.visible = false; this.stepShots(dt); this.stepArmour(dt); this.jam.step(dt); this.trip?.step(dt); for (const a of this.agents) this.stepAgent(a, dt);

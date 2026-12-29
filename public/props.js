@@ -8,10 +8,11 @@ import { hardMaterial, foliageMaterial, signMaterial, carModels, furniture, tree
 import { mirrored } from './wide/props-shapes.js'; // the arm of a signal must reach over the road, on its left
 import { asset, handOver, once } from './device.js';
 import { stand, clear as unstand } from './ads/standing.js';
+import { texture } from './grab.js';
 
 let tex = null;
 export const preload = once(async () => {
-  const l = new THREE.TextureLoader(), get = (n) => l.loadAsync(new URL(asset('./assets/props/' + n), import.meta.url).href);
+  const l = new THREE.TextureLoader(), get = (n) => texture(l, new URL(asset('./assets/props/' + n), import.meta.url).href);
   const [map, alpha] = await Promise.all([get('foliage.webp'), get('foliage-alpha.webp')]);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = alpha.anisotropy = 4; tex = { map: handOver(map), alpha: handOver(alpha) };
 });

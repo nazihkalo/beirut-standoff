@@ -8,12 +8,12 @@
   "preview_urls": false,
   "assets": { "directory": "cloudflare/dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "kv_namespaces": [{ "binding": "MAPS", "id": "7a8de176af4f4a69829ab1f8abab3e09" }],
-  // The live player count and the shared daily score, see cloudflare/street.mjs
-  "durable_objects": { "bindings": [{ "name": "STREET", "class_name": "Street" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Street"] }],
+  // STREET: the live player count and the shared daily score, see cloudflare/street.mjs. ROAM: players seeing each other in the open city, see cloudflare/roam.mjs
+  "durable_objects": { "bindings": [{ "name": "STREET", "class_name": "Street" }, { "name": "ROAM", "class_name": "Roam" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Street"] }, { "tag": "v2", "new_sqlite_classes": ["Roam"] }],
   "ratelimits": [
     { "name": "MAP_LIMIT", "namespace_id": "4101", "simple": { "limit": 30, "period": 60 } },
     { "name": "PHOTO_LIMIT", "namespace_id": "4102", "simple": { "limit": 150, "period": 60 } },
-    { "name": "LIVE_LIMIT", "namespace_id": "4103", "simple": { "limit": 30, "period": 60 } }
+    { "name": "LIVE_LIMIT", "namespace_id": "4103", "simple": { "limit": 60, "period": 60 } }
   ]
 }

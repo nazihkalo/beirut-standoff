@@ -86,7 +86,7 @@ The address goes to OpenStreetMap's Nominatim search, and its coordinates to pub
 Business names are read from Overture's public files, which only sees which part of the file was read.
 Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordinates in the file names; delete that folder to clear them.
 
-The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, which share button was used, and the usual browser, device, country and referrer details.
+The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, which share button was used, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
 It runs without cookies or anything stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.

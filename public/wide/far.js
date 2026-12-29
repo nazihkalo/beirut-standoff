@@ -1,6 +1,7 @@
 // The view into the distance: the land with its roads, every building of the city as a plain block with windows, and Mount Lebanon behind it all.
 // Squares that are built in full take over from their blocks: a small picture says which squares stand (red: ground, green: buildings), and the shaders read it.
 // There the land sinks out of sight instead of vanishing, so that no crack ever shows the sky.
+import { texture } from '../grab.js';
 import * as THREE from 'three';
 import { hash } from '../world.js';
 import { LITE, handOver, sendMesh } from '../device.js';
@@ -121,7 +122,7 @@ function* blocks(wide, scene, mat, whole, out, from) {
 
 export const layer = {
   name: 'far', casts: false,
-  async preload() { picture ||= await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('The picture of the land did not load.')); i.src = LAND; }); },
+  async preload() { picture ||= await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('The picture of the land did not load.')); i.src = LAND; }).catch(() => texture({ loadAsync: async (u) => { const i = new Image(); i.src = u; await i.decode(); return i; } }, LAND)); },
   start(wide, scene) {
     const c = wide.city, nx = c.i1 - c.i0 + 1, nz = c.j1 - c.j0 + 1, done = new THREE.DataTexture(new Uint8Array(nx * (nz + 1) * 4), nx, nz + 1); done.needsUpdate = true; this.done = done; this.stood = new Set();
     const shared = { uDone: { value: done }, uTiles: { value: new THREE.Vector2(nx, nz + 1) }, uMap: { value: new THREE.Vector4(c.x0, c.z0, c.sw * c.sea, c.sd * c.sea) }, uCols: { value: COLS.map((q) => new THREE.Color(q)) } };

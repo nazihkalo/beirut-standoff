@@ -1,3 +1,4 @@
+import { reached, renew, outdated, describe } from './fresh.js';
 import { parseWorld } from './world.js';
 import { early, preload } from './scenery.js';
 import { mergeShops, placeShops, sameName } from './shops.js';
@@ -58,7 +59,7 @@ function hintSound(secs) { const b = $('sound'); b.classList.remove('gone'); sho
 const show = (id, on) => { $(id).hidden = !on; };
 const status = (text, bad = false) => { $('status').textContent = text; $('status').classList.toggle('bad', bad); };
 async function api(url, opts) {
-  let r; try { r = await fetch(url, opts); } catch { throw new Error('The game server cannot be reached. Check that you are online and try again.'); }
+  let r; for (let i = 0; ; i++) try { r = await fetch(url, opts); break; } catch { if (!opts && i < 2) { await new Promise((ok) => setTimeout(ok, 700 + i * 1800)); continue; } throw new Error('The game server cannot be reached. Check that you are online and try again.'); }
   const data = await r.json(); if (!r.ok) throw new Error(data.error); return data;
 }
 const busy = (on) => { for (const b of document.querySelectorAll('#start button, #start input')) b.disabled = on; };
@@ -80,7 +81,7 @@ let spot = new URLSearchParams(location.search).get('place') || keep.get('place'
 async function load(standoff = null, picked = null, as = null) { // the side to play, or nothing for the open city. `picked`: the spot chosen on the start page's map. `as`: the side the player walks around as, or null for nobody's
   const girl = standoff === 'girl'; if (girl) standoff = null; // her day happens in the open city
   const p = PLACES[(standoff && spot) || 'downtown'] || PLACES.downtown, TIPS = AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : girl ? GIRL_TIPS : ROAM_TIPS;
-  const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: p.id, light: LITE }; count('game_chosen', what);
+  const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: p.id, light: LITE }; count('game_chosen', what); let got = 0; reached('loading', { role: what.role });
   $('l-place').textContent = standoff ? p.id === 'airport' ? 'Airport Road' : 'Beirut Standoff' : 'Beirut'; let tip = Math.floor(Math.random() * TIPS.length); $('l-tip').textContent = words(TIPS[tip]); clearInterval(tipT); tipT = setInterval(() => { $('l-tip').textContent = words(TIPS[++tip % TIPS.length]); }, 4500);
   loading(0.12, 'Unfolding the map'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
   try {
@@ -90,7 +91,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     const lift = p.id === 'airport' ? liftBridges(osm) : { osm }, world = parseWorld(lift.osm, p.lat, p.lon); world.place = p; world.clear = p.clear; world.bridges = lift.bridges?.map((l) => l.map((q) => world.toLocal(q.lat, q.lon)));
     world.fronts = placeShops(world, mergeShops(world.osmShops, listed, p.lat, p.lon));
     for (const q of world.places) q.front = world.fronts.some((f) => Math.hypot(f.x - q.x, f.z - q.z) < 60 && sameName(f.name, q.name)); // no floating label where a real board hangs
-    wide?.adopt(world); loading(0.6, 'Fetching stone, glass and sky'); await preload(world); if (id !== loadNo) return;
+    wide?.adopt(world); loading(0.6, 'Fetching stone, glass and sky'); await preload(world); if (id !== loadNo) return; got = performance.now() - from; count('game_downloaded', { ...what, seconds: Math.round(got / 100) / 10 }); // gone after this without game_loaded: too much for the device, not for the connection
     loading(0.82, 'Raising the buildings'); show('l-cancel', false); await paint(); if (id !== loadNo) return;
     game?.dispose(); game = window.game = null; photos.place(p); show('sides', false); show('brief', false);
     // Each world gets a fresh canvas, because a disposed renderer cannot reuse the old one.
@@ -104,12 +105,12 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     else { loading(0.88, 'Filling the streets'); await paint(); if (girl) becomeGirl(g); g.city = new City(g, girl ? null : keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, raised: (c, f) => crowd?.flag(c, f), war: warNow, changed: () => g.persist() }); if (picked && !girl) g.city.become(as); if (war) g.city.sync(war); }
     loading(0.92, 'Polishing the light'); await paint(); try { await g.view.warm?.(); } catch (e) { console.warn('warm-up skipped:', e.message); }
     show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; if (!standoff && (girl || picked)) g.city.arrive(!picked || picked.usual ? null : !picked.place && g.city.town?.start(picked.id) || { x: picked.x, z: picked.z, node: atlas.nearest(g, picked.x, picked.z) }); if (wide && (girl || picked)) await wide.settle(g.me.x, g.me.z); if (g !== game) return; const chosenSpot = standoff || picked || girl ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
-    status(''); count('game_loaded', { ...what, seconds: Math.round((performance.now() - from) / 100) / 10 });
+    status(''); reached('playing'); count('game_loaded', { ...what, download: Math.round(got / 100) / 10, seconds: Math.round((performance.now() - from) / 100) / 10 });
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
     crowd?.enter(girl ? 'girl' : 'drive'); if (crowd && $('n-others').checked) { const asked = $('n-name').value.trim(); g.others = new Together(g, asked, (n) => { if (asked && n.startsWith('Guest ') && n !== asked) ui.toast(`That name cannot be used here. The others see you as ${n}`); g.others.hinted = performance.now() + 6e3; }); } window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
     if (!girl) ui.toast((home === first ? 'Your ride is the orange one' : 'Your car is parked nearby') + '. Press N for the map' + (shopNote ? `. ${shopNote}` : ''));
     hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction; if (!side) ui.moment('begin', 'Beirut is open', 'Go anywhere, take anything', 'Three sides want you. The coloured dots on the map show where', 6500); else if (as) ui.moment('begin', 'Beirut is open', `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
-  } catch (err) { if (id === loadNo) { loadingDone(true); status(err.message, true); count('load_failed', { ...what, reason: String(err.message).slice(0, 160) }); } }
+  } catch (err) { if (id === loadNo) { loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); count('load_failed', { ...what, ...describe(err), reason: String(err?.message || err?.type || err).slice(0, 160) }); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
   if (id === loadNo) busy(false);
 }
 
@@ -272,6 +273,8 @@ const ui = makeHud(audio, pause); const hudFrame = ui.frame; ui.frame = (g) => {
 function advance(seconds, until) { let t = 0; for (; t < seconds; t += 1 / 60) { game.step(1 / 60); if (until?.(game)) break; } ui.frame(game); game.render(); return t; }
 addEventListener('pagehide', () => { quit(true); window.game?.persist?.(); });
 if (document.readyState === 'complete') startStats(); else addEventListener('load', () => startStats(), { once: true });
+
+reached('menu');
 
 // Start on the big downloads while the menu is being read, unless the visitor asked their browser to save data.
 if (!navigator.connection?.saveData) { const go = () => setTimeout(early, 200); if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true }); }

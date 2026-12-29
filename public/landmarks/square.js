@@ -3,13 +3,14 @@
 // moved 7 m east of that estimate, onto the traffic island, to keep the mapped service road clear. The flag flies in the 2020 panoramas. Statue: general shape from panoramas 375930333790108 and 1467063247019468, details from general knowledge.
 import * as THREE from 'three';
 import { unpack } from '../pack.js';
+import { grab } from '../grab.js';
 
 let parts = null;
 const BRONZE = [0.115, 0.082, 0.05], PATINA = [0.17, 0.235, 0.185];
 
 export const square = {
   async preload() {
-    const b = await (await fetch('assets/downtown/statue-s.bin')).arrayBuffer(), dv = new DataView(b); let o = 0; parts = []; // packed by tools/downtown/statue-pack.mjs
+    const b = await grab('assets/downtown/statue-s.bin', 'arrayBuffer'), dv = new DataView(b); let o = 0; parts = []; // packed by tools/downtown/statue-pack.mjs
     while (o < b.byteLength) {
       const nv = dv.getUint32(o, true), nt = dv.getUint32(o + 4, true), next = (n, wide, bytes) => { const a = unpack(new Uint8Array(b, o, n * wide * bytes), wide, bytes); o += n * wide * bytes; return a; }; o += 8;
       const P = new Int16Array(next(nv, 3, 2).buffer), N = new Int8Array(next(nv, 4, 1).buffer), I = next(nt, 3, 2); parts.push({ nv, P, N, I }); o += -o & 3;

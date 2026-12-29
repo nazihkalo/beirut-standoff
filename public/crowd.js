@@ -6,7 +6,7 @@ import { wrap } from './play.js';
 import { LITE } from './device.js';
 import { bustle, footfall, pace } from './wide/life-rules.js';
 
-const NEAR = 35, FAR = 90, WALKERS = LITE ? 24 : 36, SEATED = LITE ? 12 : 26, KEEP = 95, POP = 44; // beyond POP metres a person is small enough to appear in plain sight
+const NEAR = 35, FAR = 90, WALKERS = LITE ? 24 : 36, SEATED = LITE ? 12 : 26, KEEP = 95, POP = 44, CELL = 100; // beyond POP metres a person is small enough to appear in plain sight
 const FOOD = /cafe|restaurant|fast_food|bar|pub|bakery|ice_cream|coffee|food/i;
 /** Poses the character model offers beyond walking. Anything it lacks falls back to a quiet standing idle. */
 const POSES = new Set(people.POSES);
@@ -36,18 +36,20 @@ export class Crowd {
   constructor(g) {
     this.g = g; const W = g.world.walls; this.next = 0;
     this.spots = spots(g.world, g.road, (x, z, r) => !W.resolve(x, z, r).hit && !g.world.buildings.some((b) => Math.abs(b.pts[0][0] - x) < 90 && Math.abs(b.pts[0][1] - z) < 90 && inside(x, z, b.pts)), g.scene.userData.planters);
-    this.edges = g.pg.edges.filter((e) => e.road.kind !== 'service' && e.len > 4).map((e) => { const a = g.pg.nodes[e.a], b = g.pg.nodes[e.b]; return { e, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, w: /pedestrian|living/.test(e.road.kind) ? 2 : /trunk|motorway/.test(e.road.kind) ? 0.4 : 1 }; });
+    this.near = new Map(); this.lay(g.pg.edges.filter((e) => e.road.kind !== 'service' && e.len > 4).map((e) => { const a = g.pg.nodes[e.a], b = g.pg.nodes[e.b]; return { e, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, w: /pedestrian|living/.test(e.road.kind) ? 2 : /trunk|motorway/.test(e.road.kind) ? 0.4 : 1 }; }));
   }
+  /** Streets sorted by squares of CELL metres: the list only ever grows, so nobody may search all of it. */
+  lay(edges) { for (const q of edges) { const k = Math.floor(q.x / CELL) + '_' + Math.floor(q.z / CELL); if (!this.near.has(k)) this.near.set(k, []); this.near.get(k).push(q); } }
   /** More of the city arrived: its streets, and the spots where people linger. */
   widen(edges, t) {
     const g = this.g, W = g.world.walls, from = (e) => ({ e, x: (g.pg.nodes[e.a].x + g.pg.nodes[e.b].x) / 2, z: (g.pg.nodes[e.a].z + g.pg.nodes[e.b].z) / 2, ...footfall(e.road) });
-    this.edges.push(...edges.filter((e) => e.road.kind !== 'service' && e.len > 4).map(from)); t.spots = spots({ seats: t.seats, fronts: t.fronts, roads: t.newRoads.filter((r) => r.kind === 'pedestrian'), places: [] }, g.road, (x, z, r) => !W.resolve(x, z, r).hit).filter((s) => s.x >= t.x && s.x < t.x + t.size && s.z >= t.z && s.z < t.z + t.size); this.spots.push(...t.spots);
+    this.lay(edges.filter((e) => e.road.kind !== 'service' && e.len > 4).map(from)); t.spots = spots({ seats: t.seats, fronts: t.fronts, roads: t.newRoads.filter((r) => r.kind === 'pedestrian'), places: [] }, g.road, (x, z, r) => !W.resolve(x, z, r).hit).filter((s) => s.x >= t.x && s.x < t.x + t.size && s.z >= t.z && s.z < t.z + t.size); this.spots.push(...t.spots);
   }
   narrow(t) { if (!t.spots) return; for (const s of t.spots) if (s.on) this.clear(s); const gone = new Set(t.spots); this.spots = this.spots.filter((s) => !gone.has(s)); }
   fill() { for (let i = 0; i < WALKERS; i++) this.g.spawnPed(); for (let i = 0; i < 16; i++) this.gather(true); }
   /** A free piece of pavement around the player. `quiet` = not where they can see it appear. */
   street(quiet, ped) {
-    const g = this.g, m = g.me, near = this.edges.filter((q) => { const d = Math.hypot(q.x - m.x, q.z - m.z); return d < FAR && d > (quiet ? NEAR : 6); }); if (!near.length) return null;
+    const g = this.g, m = g.me, near = [], I = Math.floor(m.x / CELL), J = Math.floor(m.z / CELL); for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) for (const q of this.near.get(i + '_' + j) || []) { const d = Math.hypot(q.x - m.x, q.z - m.z); if (d < FAR && d > (quiet ? NEAR : 6)) near.push(q); } if (!near.length) return null;
     for (let k = 0; k < 24; k++) {
       const q = near[Math.floor(Math.random() * near.length)], e = q.e; if (Math.random() * 1.6 > q.w && k < 20) continue; const side = Math.random() < 0.5 ? 1 : -1, ab = Math.random() < 0.5, from = ab ? e.a : e.b, to = ab ? e.b : e.a;
       const p = g.pavement(from, to, e, side), o = g.pavement(to, from, e, -side), u = Math.random(), x = p.x + (o.x - p.x) * u, z = p.z + (o.z - p.z) * u;

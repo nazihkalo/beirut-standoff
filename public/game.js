@@ -439,7 +439,7 @@ export class Game {
   }
   /** Where to walk at the end of a street: off the carriageway on the chosen side, stopping short of a junction. Remembered per street. */
   pavement(from, to, e, side) {
-    const key = `${from},${to},${side}`, m = this.paves ||= new Map(); let out = m.get(key); if (out) return out;
+    const key = `${from},${to},${side}`, m = this.paves ||= new Map(); let out = m.get(key); if (out) return out; if (m.size > 1500) m.clear();
     const a = this.pg.nodes[from], b = this.pg.nodes[to], L = e.len || 1, dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, wide = b.adj.length > 2 ? Math.max(...b.adj.map((q) => q.e.road.width)) / 2 + 1.2 : 0, back = Math.min(wide, L * 0.6), base = e.road.width / 2 + 1.5;
     const lane = /^(pedestrian|footway|path|steps|cycleway)$/.test(e.road.kind), w = e.road.width; // nobody hugs the edge of a street that has no cars
     const at = (off, k) => ({ x: a.x + dx * k - dz * off, z: a.z + dz * k + dx * off }), clear = (q) => !this.road(q.x, q.z) && this.world.walls.cast(b.x, b.z, q.x, q.z, LOW) === 1 && !this.world.walls.resolve(q.x, q.z, 0.5).hit;

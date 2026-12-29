@@ -24,7 +24,7 @@ const WIRED = [[3140, 260, 900], [1500, -90, 380], [2150, -200, 420], [1016, 226
 const LINKED = /^(motorway|trunk)(_link)?$/, toAirport = (r) => r.oneway && r.width >= 9.5 && /^(primary|secondary|tertiary)$/.test(r.kind) && r.pts[0][0] > -1500 && r.pts[0][0] < -500 && r.pts[0][1] > 3400 && r.pts[0][1] < 7600, swift = (r) => LINKED.test(r.kind) || toAirport(r);
 // Quarters with parking meters, planters and tidier pavements: Hamra, Verdun, Sassine, Mar Elias, the hotels by the sea.
 const NEAT = [[-2080, -20, 620], [-1990, 1150, 420], [1290, 920, 380], [-1200, 1260, 260], [-1100, -480, 420]], neat = (x, z) => NEAT.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2]);
-const IVY = [0.85, 1, 0.75], JASMINE = [1.7, 1.75, 1.5], BOUGAIN = [4.6, 0.5, 4.2], BINS = [0x2f4a3c, 0x2f4a3c, 0x4b5052, 0x2b5f93];
+const IVY = [0.85, 1, 0.75], JASMINE = [1.05, 1.35, 0.85], BOUGAIN = [4.6, 0.5, 4.2], BINS = [0x2f4a3c, 0x2f4a3c, 0x4b5052, 0x2b5f93];
 const dust = (c, k) => { const a = new THREE.Color(c), b = new THREE.Color(0xb3a386); return a.lerp(b, k).getHex(); };
 const near = (p, x, z, r) => Math.hypot(p[0] - x, p[1] - z) < r;
 // A phone gets fewer models, as every model costs a draw call: these stand in for the others, [name, width, height]; null leaves the thing out.
@@ -302,7 +302,6 @@ export const layer = {
       const at = (s, out) => [d.x + tx * s + d.nx * out, d.z + tz * s + d.nz * out], ok = (p, r) => mine(...p) && paved(...p) && T.road(...p) > 1.5 && used.free(...p, r) && !T.house(...p, 0.12), v = hash(id + 1);
       if (v < 0.3) for (const s of v < 0.12 ? [-1, 1] : [v < 0.2 ? 1 : -1]) { const p = at(s * (w + 0.3), 0.34); if (!ok(p, 0.25)) continue; const old = tangled(...p) && hash(id + 2) < 0.6, y = gy(...p); put(old ? 'tin' : 'pot', ...p, a, pick(old ? TIN : CLAY, hash(id + 3)), 45); used.take(...p, 0.25); add('shrub', { x: p[0], z: p[1], y: y + 0.34, a: hash(id + s) * 6.28, s: 0.34 + hash(id + 4) * 0.16, sy: 0.4 + hash(id + 5) * 0.55, rgb: hash(id + 6) < 0.14 ? BOUGAIN : IVY, lim: 50 }); }
       else if (v < 0.5) { const p = at((v < 0.4 ? 1 : -1) * (w + 0.4), 0.4); if (ok(p, 0.4)) { put(v < 0.36 ? 'carton' : v < 0.42 ? 'flat' : 'crates', ...p, a + (hash(id + 2) - 0.5) * 0.4, pick(CRATE, hash(id + 3)), 50); used.take(...p, 0.4); } }
-      if (hash(id + 7) < (tangled(d.x, d.z) ? 0.07 : 0.045) && hash(id + 8) < 0.9) { const s = hash(id + 9) < 0.5 ? 1 : -1, p = at(s * (w + 0.7), 0.06); if (mine(...p) && T.house(p[0] - d.nx * 0.5, p[1] - d.nz * 0.5, 0.05) && !doors.some((q) => q !== d && Math.hypot(q.x - p[0], q.z - p[1]) < (q.w || 3) / 2 + 0.8)) climb(p[0], p[1], a, id, 0.55, 1.5 + hash(id + 10) * 0.35); }
     }
 
     // ---------- trees in parks, woods, yards and cemeteries ----------

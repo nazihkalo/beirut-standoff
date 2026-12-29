@@ -2,6 +2,7 @@
 // Everything below is in metres around the centre of the main dome: x east, y up, z south.
 import * as THREE from 'three';
 import { asset, handOver } from '../device.js';
+import { texture } from '../grab.js';
 
 const ID = 201251194, CENTRE = [33.8952123, 35.506054], DIR = 'assets/mosque/';
 // Corners of the ground-level outline, anticlockwise seen from above: north-west first, then south, east, north.
@@ -15,7 +16,7 @@ const tex = {};
 export async function preload(w) {
   if (!w.buildings.some((b) => b.id === ID)) return;
   const L = new THREE.TextureLoader(), load = async (k, colour, wrap = true) => {
-    const t = tex[k] = handOver(await L.loadAsync(asset(DIR + k + '.jpg'))); if (colour) t.colorSpace = THREE.SRGBColorSpace;
+    const t = tex[k] = handOver(await texture(L, asset(DIR + k + '.jpg'))); if (colour) t.colorSpace = THREE.SRGBColorSpace;
     if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   };
   await Promise.all([load('stone', 1), load('stone_n'), load('stone_r'), load('frieze', 1), load('frieze_n'), load('atlas', 1, false), load('script', 1, false), load('atlas_r', 0, false), load('dome', 1), load('dome_n')]);

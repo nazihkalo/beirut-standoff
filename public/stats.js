@@ -18,8 +18,9 @@ export function country(trace) {
   return { $geoip_country_code: code, $geoip_country_name: name };
 }
 /** Loads PostHog once the page has settled, so it never slows the start. */
+let begun = false;
 export async function startStats() {
-  if (off) return;
+  if (off || begun) return; begun = true;
   try {
     const [{ default: posthog }, from] = await Promise.all([import('/vendor/posthog.js'), fetch('/cdn-cgi/trace', { signal: AbortSignal.timeout?.(3000) }).then((r) => r.text()).then(country).catch(() => ({}))]);
     posthog.init(KEY, {

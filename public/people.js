@@ -1,6 +1,7 @@
 // People: skinned bodies in 13 outfits (baked from CC0 parts, see assets/actors/CREDITS.md), posed by blending recorded motion.
 import * as THREE from 'three';
 import { asset, handOver, LITE, once } from './device.js';
+import { grab } from './grab.js';
 import { unpack } from './pack.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), clamp = THREE.MathUtils.clamp;
@@ -26,14 +27,14 @@ function clothMap() {
 
 /** Cut an image of square tiles (4 across) into the layers of an array texture. */
 async function layers(url, count, colour) {
-  const im = await createImageBitmap(await (await fetch(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), n = im.width / 4, c = new OffscreenCanvas(n, n), q = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(n * n * 4 * count);
+  const im = await createImageBitmap(await grab(url, 'blob'), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), n = im.width / 4, c = new OffscreenCanvas(n, n), q = c.getContext('2d', { willReadFrequently: true }), out = new Uint8Array(n * n * 4 * count);
   for (let i = 0; i < count; i++) { q.clearRect(0, 0, n, n); q.drawImage(im, -(i % 4) * n, -Math.floor(i / 4) * n); out.set(q.getImageData(0, 0, n, n).data, i * n * n * 4); }
   const t = new THREE.DataArrayTexture(out, n, n, count); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; im.close(); return handOver(t);
 }
 
 export const preload = once(async () => {
-  const at = (f) => new URL(asset('./assets/actors/' + f), import.meta.url), got = async (f) => { const r = await fetch(at(f)).catch(() => null); if (!r?.ok) throw new Error('The people could not be loaded. Check that you are online and try again.'); return r; }, file = LITE ? 'people-s' : 'people'; // phones get lighter bodies, see tools/people/phone.mjs
-  const [J, bin, colour, bump] = await Promise.all([got(file + '.json').then((r) => r.json()), got(file + '.bin').then((r) => r.arrayBuffer()), layers(at('people_c.webp'), J_LAYERS, true), layers(at('people_n.webp'), J_NLAYERS, false)]);
+  const at = (f) => new URL(asset('./assets/actors/' + f), import.meta.url), file = LITE ? 'people-s' : 'people'; // phones get lighter bodies, see tools/people/phone.mjs
+  const [J, bin, colour, bump] = await Promise.all([grab(at(file + '.json'), 'json'), grab(at(file + '.bin'), 'arrayBuffer'), layers(at('people_c.webp'), J_LAYERS, true), layers(at('people_n.webp'), J_NLAYERS, false)]);
   const arr = ([o, n, t, wide, bytes, kind, span]) => {
     if (t !== 'p') return raw(o, n, t); const a = unpack(new Uint8Array(bin, o, n * bytes), wide, bytes);
     return kind === 's' ? new Int8Array(a.buffer) : kind === 'uv' ? a.map((v) => v / 4095 * 65535 + 0.5) : kind ? Float32Array.from(a, (v, i) => kind[i % 3] + v * span) : a;

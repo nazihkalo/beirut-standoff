@@ -1,5 +1,6 @@
 // Fetching, in one place so that tests can read the same files from disk.
-let get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`The map of Beirut could not be loaded (${r.status}).`); return r; };
+import { grab } from '../grab.js';
+let get = null; // the tests put their own here
 export const setFetcher = (f) => { get = f; };
-export const asJson = async (url) => (await get(url)).json();
-export const asBytes = async (url) => (await get(url)).arrayBuffer();
+export const asJson = async (url) => (get ? (await get(url)).json() : grab(url, 'json'));
+export const asBytes = async (url) => (get ? (await get(url)).arrayBuffer() : grab(url, 'arrayBuffer'));

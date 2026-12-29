@@ -6,6 +6,7 @@ import { hash, inRing, WallGrid, WORLD_R } from './world.js';
 import { Mesher } from './kit.js';
 import { furniture, treeModels, foliageMaterial } from './props-models.js';
 import { asset, handOver, once } from './device.js';
+import { texture } from './grab.js';
 
 const MAJOR = /^(motorway|trunk|primary|secondary)$/, FAST = /^(motorway|trunk)(_link)?$/, STEP = 2;
 const lin = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -13,7 +14,7 @@ const CONCRETE = lin('#a3a29e'), PALE = lin('#b8b6b0'), DARK = lin('#6f6c66'), S
 
 let leaves = null;
 export const preload = once(async () => {
-  const l = new THREE.TextureLoader(), get = (n) => l.loadAsync(new URL(asset('./assets/props/' + n), import.meta.url).href);
+  const l = new THREE.TextureLoader(), get = (n) => texture(l, new URL(asset('./assets/props/' + n), import.meta.url).href);
   const [map, alpha] = await Promise.all([get('foliage.webp'), get('foliage-alpha.webp')]);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = alpha.anisotropy = 4; leaves = { map: handOver(map), alpha: handOver(alpha) };
 });

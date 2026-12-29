@@ -1,5 +1,6 @@
 // Collects everything Cloudflare serves into cloudflare/dist.
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CARDS, cardFile } from '../public/share.js';
@@ -21,6 +22,10 @@ swap('<span id="s-writer"> Place names in the game go to Claude to write jobs.</
 if (site) swap('content="/assets/ui/share.jpg"', `content="${site}/assets/ui/share.jpg"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`);
 swap('Some missions are written by Claude.', '');
 swap('<section id="today"', '<section id="today" data-live');
+// The page and the code carry the same version, see public/fresh.js.
+const sum = createHash('sha256').update(page); for (const f of (await readdir(out, { recursive: true })).filter((f) => /\.(js|css|json)$/.test(f)).sort()) sum.update(f).update(await readFile(path.join(out, f)));
+const build = sum.digest('hex').slice(0, 12), fresh = await readFile(path.join(out, 'fresh.js'), 'utf8'); if (!fresh.includes("BUILD = 'dev'")) throw new Error('fresh.js no longer has its version');
+swap('<html lang="en"', `<html lang="en" data-build="${build}"`); await writeFile(path.join(out, 'fresh.js'), fresh.replace("BUILD = 'dev'", `BUILD = '${build}'`)); await writeFile(path.join(out, 'version.txt'), build);
 await writeFile(path.join(out, 'index.html'), page);
 // One small page per share picture: chat apps read the picture from it, people are sent on to the game.
 await mkdir(path.join(out, 'c')); const about = page.match(/<meta name="description" content="[^"]*">/)[0], esc = (t) => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;');

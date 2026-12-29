@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { tileBuilder } from '../facades.js';
 import { facadeMaterials, L } from '../facadekit.js';
 import { dress, undress } from './far-style.js';
-import { restyle, strips, furnish, lists as added } from './buildings-life.js';
+import { restyle, strips, furnish, railing, lists as added } from './buildings-life.js';
 import { LITE } from '../device.js';
 import { inRing, hash } from '../world.js';
 
-const NEAR = LITE ? 65 : 115, FINE = LITE ? 36 : 70, SLACK = 12; // metres: full buildings, small clutter, room before switching back
+const NEAR = LITE ? 48 : 95, FINE = LITE ? 30 : 60, SLACK = 12, HIGH = LITE ? 13 : 23; // metres: full buildings, small clutter, room before switching back, and how high up a house small clutter goes
 const Half = globalThis.Float16Array || Float32Array, ORDER = [0, 1, 3, 2]; // quarters in a ring, so that neighbours can be drawn in one go
 
 /** Height of the ground floor for an outline on this ground. On a slope it lies near the top of the ground around it, so that no front is buried; downhill a lower storey or a base wall fills the gap (see footing). */
@@ -19,6 +19,12 @@ export function middle(pts, terrain) {
 /** Height of a building's ground floor, for everything that is fixed to its walls. Parts stand on the floor of their whole building. */
 export function baseOf(b, wide) { const h = b.host || b; return h.base ??= middle(h.pts, wide.terrain); }
 
+/** The corners of quad after quad: 0 1 2, 0 2 3, 4 5 6 ... The same for every mesh, so all share one list, two bytes a corner where that is enough. A bigger one replaces it when a mesh needs more. */
+const orders = {}; function order(quads) {
+  const T = quads * 4 > 65535 ? Uint32Array : Uint16Array, had = orders[T.name]; if (had && had.count >= quads * 6) return had; const n = T === Uint16Array ? 16383 : Math.ceil(quads * 1.3), a = new T(n * 6); for (let q = 0, i = 0; q < n * 4; q += 4) { a[i++] = q; a[i++] = q + 1; a[i++] = q + 2; a[i++] = q; a[i++] = q + 2; a[i++] = q + 3; }
+  return (orders[T.name] = new THREE.BufferAttribute(a, 1));
+}
+const FULL = 32767 / 64; // steps a metre where 16 bits have to do
 /** Quads in 32 aligned bytes a corner instead of 39, without a second copy once they are drawn. (Positions stay floats: rounded ones open hairline cracks.) */
 class Pack {
   constructor(ox, oy, oz) { this.o = [ox, oy, oz]; this.n = 0; this.room(256); }
@@ -30,12 +36,14 @@ class Pack {
     for (let i = 0; i < 4; i++) { const a = q * 4 + i, b = this.n * 4 + i; this.p[b * 3] = s.p[a * 3] - ox; this.p[b * 3 + 1] = s.p[a * 3 + 1] - oy; this.p[b * 3 + 2] = s.p[a * 3 + 2] - oz; for (let k = 0; k < 3; k++) { this.m[b * 4 + k] = s.n[a * 3 + k]; this.k[b * 4 + k] = s.k[a * 3 + k]; } this.u[b * 2] = s.u[a * 2] - u0; this.u[b * 2 + 1] = s.u[a * 2 + 1] - v0; for (let k = 0; k < 4; k++) this.c[b * 4 + k] = s.c[a * 4 + k]; }
     this.n++;
   }
-  mesh(mat) {
-    const g = new THREE.BufferGeometry(), v = this.n * 4, idx = new (v > 65535 ? Uint32Array : Uint16Array)(this.n * 6); for (let q = 0, i = 0; q < v; q += 4) { idx[i++] = q; idx[i++] = q + 1; idx[i++] = q + 2; idx[i++] = q; idx[i++] = q + 2; idx[i++] = q + 3; }
-    const put = (name, a, k, norm) => g.setAttribute(name, new THREE.BufferAttribute(a.slice(0, v * k), k, norm)); g.setIndex(new THREE.BufferAttribute(idx, 1)); put('position', this.p, 3, false); put('normal', this.m, 4, true); put('fuv', this.u, 2, false); put('cell', this.k, 4, false); put('tint', this.c, 4, true);
+  /** `small`: positions in 16 bits, steps of 2 mm. For loose things only, walls would show cracks. Not where something reaches further than 64 m from the middle. */
+  mesh(mat, small = false) {
+    const g = new THREE.BufferGeometry(), v = this.n * 4; let mid = [0, 0, 0], at = null;
+    if (small) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < v * 3; i++) { const e = i % 3, x = this.p[i]; if (x < lo[e]) lo[e] = x; if (x > hi[e]) hi[e] = x; } mid = lo.map((a, e) => (a + hi[e]) / 2); if (lo.every((a, e) => hi[e] - a < 127)) { at = new Int16Array(v * 4); for (let i = 0; i < v; i++) for (let e = 0; e < 3; e++) at[i * 4 + e] = Math.round((this.p[i * 3 + e] - mid[e]) * FULL); } }
+    const put = (name, a, k, norm) => g.setAttribute(name, new THREE.BufferAttribute(a.slice(0, v * k), k, norm)); g.setIndex(order(this.n)); g.setDrawRange(0, this.n * 6); if (at) g.setAttribute('position', new THREE.BufferAttribute(at, 4)); else put('position', this.p, 3, false); put('normal', this.m, 4, true); put('fuv', this.u, 2, false); put('cell', this.k, 4, false); put('tint', this.c, 4, true);
     g.computeBoundingBox(); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
-    for (const a of [g.index, ...Object.values(g.attributes)]) a.onUpload(function () { this.array = new this.array.constructor(0); });
-    this.p = this.m = this.u = this.k = this.c = null; const o = new THREE.Mesh(g, mat); o.position.set(...this.o); o.receiveShadow = true; o.updateMatrix(); o.matrixAutoUpdate = false; return o;
+    for (const a of Object.values(g.attributes)) a.onUpload(function () { this.array = new this.array.constructor(0); });
+    this.p = this.m = this.u = this.k = this.c = null; const o = new THREE.Mesh(g, mat); o.position.set(...this.o); if (at) { o.position.add(new THREE.Vector3(...mid)); o.scale.setScalar(1 / FULL); } o.userData.all = this.n * 6; o.receiveShadow = true; o.updateMatrix(); o.matrixAutoUpdate = false; return o;
   }
 }
 
@@ -45,10 +53,20 @@ const lists = (o) => { const a = o.geometry.attributes, s = { p: a.position.arra
 /** Ledges, slab edges and copings: under two pixels a hundred metres away, and their shadows are lost anyway. Narrow upright pieces are wall and stay. */
 function thin(s, q) { const P = s.p, i = q * 12, flat = Math.abs(s.n[i + 1]) > 60; if (!flat) return Math.abs(P[i + 10] - P[i + 1]) < 0.32; return Math.min(Math.hypot(P[i + 3] - P[i], P[i + 5] - P[i + 2]), Math.hypot(P[i + 9] - P[i], P[i + 11] - P[i + 2])) < 0.32 && P[i + 9] !== P[i]; }
 
+/** What nobody sees from the street a house away: ledges, crumbs, and the inner side of balcony walls. */
+function small(s, q, b) { if (thin(s, q)) return true; const P = s.p, i = q * 12; if (Math.abs(s.n[i + 1]) > 20) return false; const w = Math.hypot(P[i + 3] - P[i], P[i + 5] - P[i + 2]), h = P[i + 10] - P[i + 1]; if (h > 1.3) return false; return w * h < 0.12 || inRing((P[i] + P[i + 3]) / 2 + s.n[i] / 90, (P[i + 2] + P[i + 5]) / 2 + s.n[i + 2] / 90, b.pts); }
+
+/** Ironwork that takes paint and rust: the grammar's is black. `tint` is the paint, its last number the rust; plain white leaves it as it was. */
+let rusty = null; function railings(iron) {
+  if (rusty) return rusty; rusty = iron.clone(); rusty.customProgramCacheKey = () => 'facadeRail'; rusty.onBeforeCompile = (s, r) => { iron.onBeforeCompile(s, r);
+    s.fragmentShader = s.fragmentShader.replace('float roughnessFactor =', `if (vTint.r < .99) { float eaten = smoothstep(1. - vTint.w * .85, 1.15 - vTint.w * .85, texture2D(tN, vec2(dot(vWP, fT), vWP.y) * .9).g * .6 + texture2D(tN, vec2(dot(vWP, fT), vWP.y) * .23).r * .55); diffuseColor.rgb = mix(pow(vTint.rgb, vec3(2.2)), mix(vec3(.21, .075, .03), vec3(.09, .035, .02), fine), eaten) * (.75 + .5 * mid); }
+      float roughnessFactor =`); }; return rusty;
+}
+
 /** Sides without a street before them are often bare: a thin stand-in neighbour before the middle of such a wall makes the grammar leave it blank. */
 function* partyWalls(t) {
   const out = [], segs = []; for (const r of t.roads) if (!r.tunnel && r.kind !== 'service') for (let i = 1; i < r.pts.length; i++) segs.push([r.pts[i - 1], r.pts[i], r.width / 2]);
-  for (const b of t.buildings) { if (b.custom || b.hidden || b.stone || b.h < 9 || b.holes.length || b.pts.length > 14) continue; let turn = 0; b.pts.forEach((p, i) => { const q = b.pts[(i + 1) % b.pts.length]; turn += p[0] * q[1] - q[0] * p[1]; }); const k = turn > 0 ? 1 : -1, sides = [];
+  for (const b of t.buildings) { if (b.custom || b.hidden || b.stone || b.h < 9 || b.h > 30 /* towers have windows all round */ || b.holes.length || b.pts.length > 14) continue; let turn = 0; b.pts.forEach((p, i) => { const q = b.pts[(i + 1) % b.pts.length]; turn += p[0] * q[1] - q[0] * p[1]; }); const k = turn > 0 ? 1 : -1, sides = [];
     b.pts.forEach((p, i) => { const q = b.pts[(i + 1) % b.pts.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 5) return; const u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], n = [u[1] * k, -u[0] * k], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], x = m[0] + n[0] * 5, z = m[1] + n[1] * 5; let d = 99;
       for (const [A, B, w] of segs) { const dx = B[0] - A[0], dz = B[1] - A[1], s = Math.max(0, Math.min(1, ((x - A[0]) * dx + (z - A[1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - A[0] - dx * s, z - A[1] - dz * s) - w); } sides.push({ d, u, n, m, i }); });
     sides.sort((p, q) => p.d - q.d); sides.slice(1).forEach((s) => { if (s.d < 7 || hash(b.id % 1e6 + s.i * 71) > 0.6) return; const P = (a, c) => [s.m[0] + s.u[0] * a + s.n[0] * c, s.m[1] + s.u[1] * a + s.n[1] * c]; out.push({ id: 1, pts: [P(-0.9, 0.35), P(0.9, 0.35), P(0.9, 0.9), P(-0.9, 0.9)], h: b.h + 9, minH: 0, kind: 'yes' }); }); yield; }
@@ -98,8 +116,20 @@ function footing(b, y, wide, col) {
 /** Are the balconies of this house walled (true) or railed? A walled one has a parapet just above the edge of its slab. */
 function isSolid(s, look) { const o = look.slabs[0]; if (!o) return false; for (let q = 0; q < s.q; q++) { const i = q * 12; if (s.k[i] === L.plaster && Math.abs(s.p[i + 1] - o.y - 0.2) < 0.02 && Math.abs(s.p[i + 10] - s.p[i + 1] - 0.95) < 0.02) return true; } return false; }
 
+/** Seen by the two wider shadow maps only (layers 1 and 2, see sortCasters in render.js), never drawn: plain boxes a hand inside the walls. The lean copy as a caster took ten times the triangles. */
+const SHADE = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+function* shade(list, x, y, z) {
+  const p = [], idx = []; let k = 0; for (const { b, base } of list) { if (++k % 12 === 0) yield;
+    const ring = [...b.pts], n = ring.length; let turn = 0; ring.forEach((a, i) => { const q = ring[(i + 1) % n]; turn += a[0] * q[1] - q[0] * a[1]; }); if (turn < 0) ring.reverse(); // now every inside lies to the left of its walls
+    const at = p.length / 3, top = base + b.h - (b.roof?.rise || 0), low = base + b.minH - (b.minH < 1 ? 3 : 0), pts = ring.map((a, i) => { const o = ring[(i + n - 1) % n], q = ring[(i + 1) % n], dx = q[0] - o[0], dz = q[1] - o[1], l = Math.hypot(dx, dz) || 1; return new THREE.Vector2(a[0] - dz / l * 0.2, a[1] + dx / l * 0.2); });
+    for (const h of [low, top]) for (const a of pts) p.push(a.x - x, h - y, a.y - z); for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(at + i, at + j, at + n + j, at + i, at + n + j, at + n + i); } for (const f of THREE.ShapeUtils.triangulateShape(pts, [])) idx.push(at + n + f[0], at + n + f[1], at + n + f[2]); }
+  yield; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(idx); g.computeBoundingSphere(); const m = new THREE.Mesh(g, SHADE); m.position.set(x, y, z); m.updateMatrix(); m.matrixAutoUpdate = false; m.castShadow = true; m.layers.set(1); m.layers.enable(2); return m;
+}
+/** Houses in full detail stay out of the widest shadow map, where their boxes do. */
+const notFar = function (k) { if (k !== 2) this.mask |= 1 << k; };
+
 /** Shows or hides a mesh. One that the graphics chip does not have yet is drawn with nothing in it, which sends it there, so that its copy in memory can go (see onUpload above). */
-function show(m, want) { m.userData.want = want; const sent = !m.geometry.index.array.length; m.visible = want || !sent; m.frustumCulled = sent; m.geometry.setDrawRange(0, want ? Infinity : 0); }
+function show(m, want) { m.userData.want = want; const sent = !m.geometry.attributes.position.array.length; m.visible = want || !sent; m.frustumCulled = sent; m.geometry.setDrawRange(0, want ? m.userData.all : 0); }
 
 const nothing = () => {}, sentNow = function () { this.onAfterRender = nothing; show(this, this.userData.want); };
 
@@ -107,29 +137,29 @@ export const layer = {
   name: 'buildings', near: new Set(),
   *build(t, wide) {
     for (const b of t.buildings) { b.doors = b.shops = null; dress(b); } for (const f of t.fronts) if (f.at.host) (f.at.host.shops ||= []).push(f); yield; const blind = yield* partyWalls(t), make = tileBuilder({ ...wide.world, buildings: [...t.buildings, ...blind], parts: t.parts, roads: t.roads }), [solid, iron] = facadeMaterials(), g = new THREE.Group(), half_ = t.size / 2, cx = t.x + half_, cz = t.z + half_, oy = wide.terrain.at(cx, cz), pack = () => new Pack(cx, oy, cz);
-    const parts = Array.from({ length: 4 }, () => ({ base: pack(), fine: pack(), iron: pack(), far: [] })), all = pack(), copy = function* (s, to, trim) { for (let q = 0; q < s.q; q++) { (trim && thin(s, q) ? trim : to).add(s, q); if (q % 700 === 699) yield; } };
+    const parts = Array.from({ length: 4 }, () => ({ base: pack(), fine: pack(), iron: pack(), far: [] })), all = pack(), boxes = [], copy = function* (s, to, trim, b, top = Infinity) { for (let q = 0; q < s.q; q++) { if (q % 250 === 249) yield; const into = trim && small(s, q, b) ? trim : to; if ((into === trim || !trim) && s.p[q * 12 + 1] > top) continue; into.add(s, q); } };
     for (const b of [...t.buildings.filter((q) => !q.hidden), ...t.parts]) {
       if (b.custom || b.host?.custom) continue; const y = baseOf(b, wide), [x, z] = b.pts[0], part = parts[(x > cx ? 1 : 0) + (z > cz ? 2 : 0)];
-      make.add(b, y); yield; const made = [...make.meshes()]; let look = null; // emptied after every building, so we know which walls are whose
+      if (b.kind !== 'roof') boxes.push({ b, base: y }); const top = y + HIGH, paint = railing(b); make.add(b, y); yield; const made = [...make.meshes()]; let look = null; // emptied after every building, so we know which walls are whose
       for (const o of made) {
-        if (o.isMesh) { let s = lists(o); look = restyle(s, b, wide, t.kerb); if (look) look.solid = isSolid(s, look); yield; s = strips(s); yield; s = weather(s, b); yield; yield* copy(s, part.base, part.fine); part.far.push(lean(s, b)); yield; }
-        else for (const m of o.levels[0].object.children) yield* copy(lists(m), m.material === iron ? part.iron : part.fine);
+        if (o.isMesh) { let s = lists(o); look = restyle(s, b, wide, t.kerb); if (look) look.solid = isSolid(s, look); yield; s = strips(s); yield; s = weather(s, b); yield; yield* copy(s, part.base, part.fine, b, top); part.far.push(lean(s, b)); yield; }
+        else for (const m of o.levels[0].object.children) { const s = lists(m); if (m.material !== iron) { yield* copy(s, part.fine, null, b, top); continue; } if (paint) for (let i = 0; i < s.c.length; i++) s.c[i] = paint[i % 4]; yield* copy(s, part.iron); }
       }
-      if (look) { const more = yield* furnish(b, look, wide, y); yield; if (!more.big.empty) { const s = weather(added(more.big), b); yield* copy(s, part.base); part.far.push(lean(s, b)); } yield; if (!more.fine.empty) yield* copy(added(more.fine), part.fine); if (!more.iron.empty) yield* copy(added(more.iron), part.iron); yield; }
+      if (look) { const more = yield* furnish(b, look, wide, y); yield; if (!more.big.empty) { const s = weather(added(more.big), b); yield* copy(s, part.base); part.far.push(lean(s, b)); } yield; if (!more.fine.empty) yield* copy(added(more.fine), part.fine, null, b, top); if (!more.iron.empty) yield* copy(added(more.iron), part.iron); yield; }
       if (b.minH < 1 && b.kind !== 'roof') { const s = footing(b, y, wide, look?.col || [170, 163, 150]); yield* copy(s, part.base); part.far.push(s); } yield;
     }
     const quarters = []; for (const n of ORDER) {
       const { base, fine, iron: rails, far } = parts[n], from = all.n; for (const s of far) yield* copy(s, all);
       const q = { x: t.x + (n & 1) * half_, z: t.z + (n >> 1) * half_, start: from * 6, count: (all.n - from) * 6, close: [], tiny: [], isClose: false, isTiny: false }, keep = (list, m) => { list.push(m); g.add(m); m.onAfterRender = sentNow; show(m, false); };
-      if (base.n) { const m = base.mesh(solid); m.castShadow = true; keep(q.close, m); yield; if (rails.n) keep(q.close, rails.mesh(iron)); } if (fine.n) { yield; keep(q.tiny, fine.mesh(solid)); } quarters.push(q); yield;
+      if (base.n) { const m = base.mesh(solid); m.castShadow = true; m.layers.enable = notFar; keep(q.close, m); yield; if (rails.n) keep(q.close, rails.mesh(railings(iron), true)); } if (fine.n) { yield; keep(q.tiny, fine.mesh(solid, true)); } quarters.push(q); yield;
     }
-    if (!all.n) return g; const o = all.mesh([solid]); o.castShadow = true; g.add(o); o.onAfterRender = sentNow; show(o, true); o.geometry.addGroup(0, all.n * 6, 0); g.userData = { quarters, lean: o, size: half_ }; this.near.add(g); this.next = 0; return g;
+    if (!all.n) return g; const o = all.mesh([solid]); g.add(o); yield; const box = yield* shade(boxes, cx, oy, cz); o.onAfterRender = sentNow; show(o, true); o.geometry.addGroup(0, all.n * 6, 0); g.userData = { quarters, lean: o, size: half_ }; g.add(box); this.near.add(g); this.next = 0; return g;
   },
   drop(t) { for (const b of t.buildings) undress(b); const g = t.objects.get('buildings'); if (g) this.near.delete(g); },
   step(dt, wide, game) {
     if ((this.next = (this.next || 0) - dt) > 0) return; this.next = 0.15; const e = game.camera.position;
     for (const g of this.near) {
-      const { quarters, lean: o, size } = g.userData; let changed = false; for (const m of g.children) show(m, m.userData.want); // the loading screen (View.warm) puts back flags from before the first drawing
+      const { quarters, lean: o, size } = g.userData; let changed = false; for (const m of g.children) if (m.userData.all) show(m, m.userData.want); // the loading screen (View.warm) puts back flags from before the first drawing
       for (const q of quarters) {
         const d = Math.hypot(Math.max(q.x - e.x, 0, e.x - q.x - size), Math.max(q.z - e.z, 0, e.z - q.z - size), Math.max(0, e.y - o.position.y - 40)), close = q.close.length > 0 && d < NEAR + (q.isClose ? SLACK : 0), tiny = d < FINE + (q.isTiny ? SLACK : 0);
         if (close !== q.isClose) { q.isClose = close; for (const m of q.close) show(m, close); changed = true; } if (tiny !== q.isTiny) { q.isTiny = tiny; for (const m of q.tiny) show(m, tiny); }

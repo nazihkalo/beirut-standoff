@@ -8,20 +8,26 @@ import { LITE } from '../device.js';
 const DOORS = new Set([L.slide, L.slideBlind, L.slideCurt]), FLAT = new Set([L.flatWin, L.flatBlind]), OTTO = new Set([L.ottoWin, L.ottoClosed]), WALLS = new Set([L.plaster, L.panel, L.ashlar, L.concrete]);
 const UPPER = new Set([...DOORS, ...FLAT, ...OTTO, L.ottoTriple, L.modBig, L.modSlot, L.modWin, L.stoneWin, L.stoneShut, L.stonePair, L.stoneArch, L.stoneClosed]), ENTRY = new Set([L.flatEntry, L.ottoDoor, L.stoneEntry]);
 const CLOTH = ['#e8e4d8', '#d8d2c2', '#4e6f5a', '#a8623c', '#5b7488', '#b09a5e', '#8c4438', '#c9b48a', '#6d7f8a'].map(hex), WASH = ['#f0eee8', '#dfe6ec', '#f0eee8', '#33415c', '#8c2f2c', '#c98f9c', '#6f93ad', '#26282c', '#d8c06a', '#5d7a5a'].map(hex), SHUT = ['#5f7d74', '#6b8f8a', '#587a9a', '#7a93a5', '#6f7f5e', '#8a6248', '#a08a6c', '#4f6b5c'].map(hex), IRON = [52, 50, 50];
+const GATES = new Set([L.gate, L.modGate, L.stoneGate]), STREET = new Set([...GATES, L.flatPaper, L.flatDoorShop, L.flatShop, L.modDoorShop, L.modShop, L.whitewash]);
+const POTS = ['#a66246', '#7a5644', '#cdc8bc', '#5f6266', '#46605a'].map(hex), LEAF = ['#46622f', '#5b7040', '#3c5636', '#74783f'].map(hex), RAILS = ['#dcd9cd', '#7d4f38', '#566a5c', '#8f8f8a', '#8a8069'].map(hex);
+
+/** Paint of a house's balcony rails, and how far the rust has come (0 to 255). Null: black, as the grammar makes them. */
+export function railing(b) { const life = (b.host || b).life; if (!life || life.plain) return null; const id = b.id % 1e6, r = hash(id + 91), old = hash(id + 97) < (life.d.rust ?? 0.35); if (!old && r < 0.5) return null; const c = r < 0.45 ? [58, 54, 52] : RAILS[Math.floor(hash(id + 93) * RAILS.length)]; return [...c, old ? 110 + 145 * hash(id + 99) : 20]; }
 
 /** Lists that grow: quads added to a building after the grammar is done with it. */
 export function lists(q) { q.pack(); const parts = q.packed, join = (i, T) => { const a = new T(parts.reduce((t, p) => t + p[i].length, 0)); let at = 0; for (const p of parts) { a.set(p[i], at); at += p[i].length; } return a; }; const s = { p: join(0, Float32Array), n: join(1, Int8Array), u: join(2, Float32Array), k: join(3, Float32Array), c: join(4, Uint8Array) }; s.q = s.p.length / 12; q.packed = []; return s; }
 
 /** Bays and balconies of a building, read from its quads. */
 function survey(s, b) {
-  const bays = [], slabs = [], blank = []; let col = null, plain = 0;
+  const bays = [], slabs = [], blank = [], rows = new Map(); let col = null, plain = 0;
   for (let q = 0; q < s.q; q++) {
     const i = q * 12, P = s.p, lay = s.k[i]; if (Math.abs(s.n[i + 1]) > 9) continue; const dx = P[i + 3] - P[i], dz = P[i + 5] - P[i + 2], w = Math.hypot(dx, dz), h = P[i + 10] - P[i + 1]; if (w < 0.5 || h < 0.1) continue;
     const o = { q, lay, w, h, x: P[i], y: P[i + 1], z: P[i + 2], t: [dx / w, dz / w], n: [s.n[i] / 127, s.n[i + 2] / 127] };
     if (UPPER.has(lay) || ENTRY.has(lay)) { bays.push(o); if (!col && UPPER.has(lay)) col = [s.c[q * 16], s.c[q * 16 + 1], s.c[q * 16 + 2]]; continue; }
     if (lay === L.concrete && Math.abs(h - 0.2) < 0.02 && w > 1 && !inRing(P[i] + dx / 2, P[i + 2] + dz / 2, b.pts)) { slabs.push(o); continue; }
-    if (WALLS.has(lay)) { if (w * h > plain) { plain = w * h; if (!bays.length) col = [s.c[q * 16], s.c[q * 16 + 1], s.c[q * 16 + 2]]; } if (w > 4 && h > 6 && inRing(P[i] + dx / 2 - o.n[0] * 0.3, P[i + 2] + dz / 2 - o.n[1] * 0.3, b.pts)) blank.push(o); }
+    if (WALLS.has(lay)) { if (w * h > plain) { plain = w * h; if (!bays.length) col = [s.c[q * 16], s.c[q * 16 + 1], s.c[q * 16 + 2]]; } if (w > 4 && h > 2.4 && inRing(P[i] + dx / 2 - o.n[0] * 0.3, P[i + 2] + dz / 2 - o.n[1] * 0.3, b.pts)) { if (h > 6) blank.push({ ...o, all: [q] }); else { const k = Math.round(o.x * 4) + ',' + Math.round(o.z * 4) + ',' + Math.round(w * 4), v = rows.get(k); if (v) { const top = Math.max(v.y + v.h, o.y + h); v.y = Math.min(v.y, o.y); v.h = top - v.y; v.all.push(q); } else rows.set(k, { ...o, all: [q] }); } } }
   }
+  for (const v of rows.values()) if (v.h > 6 && v.h < v.all.length * 5) blank.push(v); // a bare wall drawn floor by floor
   return { bays, slabs, blank, col: col || [200, 192, 176] };
 }
 
@@ -34,12 +40,14 @@ function stairs(o, wide, kerb) {
 
 /** Things that count from afar too: new colours and faces on the quads that are there. Changes `s`. */
 export function restyle(s, b, wide, kerb) {
-  const life = (b.host || b).life; if (!life || life.plain) return null; const { d } = life, id = b.id % 1e6, { bays, slabs, blank, col } = survey(s, b), band = hash(id + 11) < 0.62 && /concrete/.test(life.style) ? hex(d.band[Math.floor(hash(id + 13) * d.band.length)]) : null;
+  const life = (b.host || b).life; if (!life || life.plain) return null; const { d } = life, id = b.id % 1e6, { bays, slabs, blank, col } = survey(s, b), band = hash(id + 11) < (d.banded ?? 0.62) && /concrete/.test(life.style) ? hex(d.band[Math.floor(hash(id + 13) * d.band.length)]) : null;
   const paint = (q, c) => { for (let e = 0; e < 4; e++) for (let k = 0; k < 3; k++) s.c[(q * 4 + e) * 4 + k] = c[k]; };
   if (band && slabs.length) for (let q = 0; q < s.q; q++) { const i = q * 12, lay = s.k[i]; if ((lay !== L.plaster && lay !== L.concrete) || Math.abs(s.n[i + 1]) > 60) continue; const x = (s.p[i] + s.p[i + 6]) / 2 - s.n[i] / 1800, z = (s.p[i + 2] + s.p[i + 8]) / 2 - s.n[i + 2] / 1800; if (!inRing(x, z, b.pts)) paint(q, band); } // balcony fronts in the second colour
-  if (life.face === 'ribbon') { const lay = hash(id + 5) < 0.6 ? L.ribbon : L.finWin; for (const o of bays) if (UPPER.has(o.lay)) for (let e = 0; e < 4; e++) s.k[o.q * 12 + e * 3] = lay; }
+  // Shop windows and garages belong at the pavement. Where the ground floor lies a good step above it, the flats begin there.
+  for (let q = 0; q < s.q; q++) { const i = q * 12; if (!STREET.has(s.k[i])) continue; const y = wide.y((s.p[i] + s.p[i + 3]) / 2 + s.n[i] / 254, (s.p[i + 2] + s.p[i + 5]) / 2 + s.n[i + 2] / 254); if (s.p[i + 1] - y > (GATES.has(s.k[i]) ? 0.6 : 1.3)) for (let e = 0; e < 4; e++) { s.k[i + e * 3] = life.style === 'modern-white' ? L.modBig : hash(id + q) < 0.65 ? L.flatWin : L.flatBlind; s.c[(q * 4 + e) * 4 + 3] = 20 + 230 * hash(id + q * 3); } }
+  if (/ribbon|punch|louvre/.test(life.face)) { const lay = life.face === 'punch' ? L.modWin : life.face === 'louvre' ? L.finWin : hash(id + 5) < 0.6 ? L.ribbon : L.finWin; for (const o of bays) if (UPPER.has(o.lay)) for (let e = 0; e < 4; e++) s.k[o.q * 12 + e * 3] = lay; }
   else if (/concrete|town/.test(life.style)) for (const o of bays) { const f = Math.round(o.y / o.h), flat = Math.round((o.x + o.z) / 9), r = hash(id + f * 31 + flat * 7); if (UPPER.has(o.lay) && r < 0.09 * d.wear) paint(o.q, mul(r < 0.045 ? CLOTH[1] : hex(d.band[f % d.band.length]), 0.96)); } // this owner painted, the others did not
-  for (const o of blank) if (hash(Math.abs(Math.round(o.x * 3 + o.z * 5)) + id) < 0.34 * d.wear) { for (let e = 0; e < 4; e++) s.k[o.q * 12 + e * 3] = L.concrete; const g = 0.86 + 0.2 * hash(id + o.q); paint(o.q, [178 * g, 172 * g, 160 * g]); } // never rendered: bare cement towards the neighbour
+  for (const o of blank) if (hash(Math.abs(Math.round(o.x * 3 + o.z * 5)) + id) < 0.34 * d.wear) { const g = 0.86 + 0.2 * hash(id + o.q); for (const q of o.all) { for (let e = 0; e < 4; e++) s.k[q * 12 + e * 3] = L.concrete; paint(q, [178 * g, 172 * g, 160 * g]); } } // never rendered: bare cement towards the neighbour
   // Where a known shop stands before a door, the wall is closed too: the shop wins.
   const wall = (o) => { for (let e = 0; e < 4; e++) { s.k[o.q * 12 + e * 3] = L.plaster; s.k[o.q * 12 + e * 3 + 1] = s.k[o.q * 12 + e * 3 + 2] = 3.5; } };
   // Too far above the pavement for steps, or in a lane without one, a door is no use: the wall is closed there and the door goes down to the street (see entrance).
@@ -73,9 +81,9 @@ export function* furnish(b, look, wide, floorY) {
     const deep = /stone|ottoman/.test(style) ? 0.75 : 1.35, flats = Math.max(1, Math.round(o.w / 7)), fw = o.w / flats, y = o.y + 0.17, top = y + fh - 0.2, rail = solid ? 0.98 : 1.08; if (deep < 1) continue; const roofed = all.has(slabAt(o.x, o.y + fh, o.z)); // curtains and glass need something to hang from
    
     for (let f = 0; f < flats; f++) {
-      const r = key(o, f), s0 = f * fw + 0.08, s1 = (f + 1) * fw - 0.08, r2 = key(o, f + 50), shut = roofed ? 0.06 + d.wear * 0.11 : 0, cloth = roofed ? d.cloth : 0; if (s1 - s0 < 1.6) continue;
+      const r = key(o, f), s0 = f * fw + 0.08, s1 = (f + 1) * fw - 0.08, r2 = key(o, f + 50), shut = roofed ? d.closed ?? 0.06 + d.wear * 0.11 : 0, cloth = roofed ? d.cloth : 0; if (s1 - s0 < 1.6) continue;
       if (r < shut) { // closed in with sliding windows, on the parapet or on panels behind the rail
-        const m = Math.max(1, Math.round((s1 - s0) / 2.7)), y0 = y + (solid ? 0.95 : 0.9), tint = [...(r2 < 0.5 ? [216, 214, 206] : [150, 120, 92]), 40 + r2 * 200]; card(big, o, s0, s1, y0, top, -0.1, L.slide, tint, [0, 0.03, m, 0.97], (s1 - s0) / m, top - y0); if (!solid) card(big, o, s0, s1, y + 0.03, y0, -0.1, L.panel, r2 < 0.5 ? [196, 194, 186] : mul(col, 0.95), [0, 0, (s1 - s0) / 3.5, 0.26], 3.5, 3.5);
+        const m = Math.max(1, Math.round((s1 - s0) / 2.7)), y0 = y + (solid ? 0.95 : 0.9), tint = [...(r2 < 0.5 ? [216, 214, 206] : [150, 120, 92]), 40 + r2 * 200]; if (d.closed && r2 < 0.75) card(big, o, s0, s1, y0, top, -0.1, L.glassA, [140, 176, 186, 60 + r2 * 200], [0, 0, m, 1], (s1 - s0) / m, top - y0); else card(big, o, s0, s1, y0, top, -0.1, L.slide, tint, [0, 0.03, m, 0.97], (s1 - s0) / m, top - y0); if (!solid) card(big, o, s0, s1, y + 0.03, y0, -0.1, L.panel, r2 < 0.5 ? [196, 194, 186] : mul(col, 0.95), [0, 0, (s1 - s0) / 3.5, 0.26], 3.5, 3.5);
         big.flat(at(o, s0, y, -deep), at(o, s0, y, -0.1), at(o, s0, top, -0.1), at(o, s0, top, -deep), L.panel, tint, 3.5); big.flat(at(o, s1, y, -0.1), at(o, s1, y, -deep), at(o, s1, top, -deep), at(o, s1, top, -0.1), L.panel, tint, 3.5);
       } else if (r < shut + cloth * 0.7) { // sun curtains on a wire, half drawn, in stripes or one colour
         const c = CLOTH[Math.floor(r2 * CLOTH.length)], half = r2 * 7 % 1, a = s0 + (half < 0.4 ? 0 : (s1 - s0) * 0.35 * half), z = Math.min(s1, a + (s1 - s0) * (0.45 + 0.5 * half)), y0 = y + (half < 0.5 ? rail + 0.02 : 0.55), folds = LITE ? 1 : Math.min(3, Math.max(2, Math.round((z - a) / 1.1))), lay = r2 * 13 % 1 < 0.45 ? L.fabric : L.plaster;
@@ -84,7 +92,7 @@ export function* furnish(b, look, wide, floorY) {
         const c = CLOTH[2 + Math.floor(r2 * 5)], y1 = top - 0.02, y0 = y1 - 0.55, e = 0.85; fine.flat(at(o, s0, y0, e), at(o, s1, y0, e), at(o, s1, y1, 0), at(o, s0, y1, 0), L.fabric, c, 2.4); fine.flat(at(o, s1, y0, e), at(o, s0, y0, e), at(o, s0, y1, 0), at(o, s1, y1, 0), L.fabric, mul(c, 0.65), 2.4); fine.flat(at(o, s0, y0 - 0.22, e), at(o, s1, y0 - 0.22, e), at(o, s1, y0, e), at(o, s0, y0, e), L.fabric, c, 2.4);
       } else if (r < shut + cloth + d.cloth * 0.75) { // laundry on the outside of the rail
         const n = 2 + Math.floor(r2 * (LITE ? 3 : 5)); let s = s0 + 0.2; for (let k = 0; k < n && s < s1 - 0.6; k++) { const v = key(o, f * 9 + k + 80), w = 0.35 + v * 0.75, len = 0.45 + (v * 17 % 1) * 0.55, c = WASH[Math.floor((v * 31 % 1) * WASH.length)], yt = y + rail + 0.05; card(fine, o, s, Math.min(s1, s + w), yt - len, yt, 0.05 + k % 2 * 0.02, L.plaster, c); fine.flat(at(o, s + w, yt - len, 0.04), at(o, s, yt - len, 0.04), at(o, s, yt, 0.04), at(o, s + w, yt, 0.04), L.plaster, mul(c, 0.75)); s += w + 0.07; }
-      } else if (r > 0.95) dish(fine, at(o, s1 - 0.5, y + rail + 0.15, 0.1)); else if (r > 0.88) { const m = Math.min(s1, s0 + 2.2); fine.box(origin(o), o.t, o.n, s0 + 0.2, m, y + 0.62, y + 0.84, 0.02, 0.24, L.plaster, [166, 98, 70]); fine.box(origin(o), o.t, o.n, s0 + 0.25, m - 0.05, y + 0.84, y + 1.08 + r2 * 0.2, 0.0, 0.28, L.roof, [70, 98, 48], { back: true }); }
+      } else if (r > 0.95) dish(fine, at(o, s1 - 0.5, y + rail + 0.15, 0.1)); else if (r > 0.915) { const m = Math.min(s1, s0 + 0.8 + r2 * 2.2), pot = POTS[Math.floor(r2 * 37 % 1 * POTS.length)], leaf = LEAF[Math.floor(r2 * 53 % 1 * LEAF.length)], tall = 0.1 + (r2 * 71 % 1) * 0.4; fine.box(origin(o), o.t, o.n, s0 + 0.2, m, y + 0.62, y + 0.84, 0.02, 0.24, L.plaster, pot); fine.box(origin(o), o.t, o.n, s0 + 0.25, m - 0.05, y + 0.84, y + 0.84 + tall, 0.0, 0.28, L.roof, leaf, { back: true }); }
       if (solid) for (let k = 0; k < (LITE ? 1 : 3); k++) { const v = key(o, f * 5 + k + 200); if (v < 0.75 * d.wear) streak(o, s0 + (s1 - s0) * (v * 11 % 1), y + 0.94, 0.07 + v * 0.22, 0.5 + v * 0.55, 0.012, band || col, 0.62 + v * 0.2); }
       if (++count % 6 === 0) yield;
     }
@@ -93,7 +101,7 @@ export function* furnish(b, look, wide, floorY) {
   // --- windows: shutters, bars, air conditioners ---
   const shutter = SHUT[Math.floor(hash(id + 21) * SHUT.length)], shuts = hash(id + 23) < (old ? 1 : d.shut), base = floors.reduce((a, o) => Math.min(a, o.y), Infinity);
   for (const [n, o] of bays.entries()) {
-    if (n % 24 === 23) yield; if (o.lay < 0) continue; if (ENTRY.has(o.lay)) { entrance(o); continue; } if (face === 'ribbon') continue; const r = key(o, 3), y = (v) => o.y + o.h * v, u = (v) => o.w * v;
+    if (n % 24 === 23) yield; if (o.lay < 0) continue; if (ENTRY.has(o.lay)) { entrance(o); continue; } if (/ribbon|louvre/.test(face)) continue; const r = key(o, 3), y = (v) => o.y + o.h * v, u = (v) => o.w * v;
     if (shuts && FLAT.has(o.lay) && r < 0.9) for (const [a, z] of r < 0.2 ? [[0.268, 0.5], [0.5, 0.732]] : [[0.05, 0.255], [0.745, 0.95]]) card(fine, o, u(a), u(z), y(0.29), y(0.69), 0.045, L.panel, shutter, [0.02, 0, 0.31, 2.5], 1.2, 0.7);
     if (OTTO.has(o.lay) && !LITE) for (const [a, z] of o.lay === L.ottoClosed ? [[0.36, 0.497], [0.503, 0.64]] : [[0.195, 0.334], [0.666, 0.805]]) card(fine, o, u(a), u(z), y(0.222), y(0.764), 0.04, L.panel, shutter, [0.02, 0, 0.31, 3.5], 1.2, 0.7);
     if (FLAT.has(o.lay) && o.y < base + 1 && hash(id + 29) < 0.4 * d.wear) card(iron, o, u(0.25), u(0.75), y(0.28), y(0.7), 0.06, L.ironPlain, [255, 255, 255], [0, 0, 1, 1], 1.7, 1.05);
@@ -103,6 +111,8 @@ export function* furnish(b, look, wide, floorY) {
   // --- bare side walls: patches of new cement, and pipes ---
   for (const o of blank) { const m = Math.min(LITE ? 1 : 4, Math.round(o.w * o.h / 90 * d.wear)); for (let k = 0; k < m; k++) { const v = key(o, k + 300), w = 0.8 + v * 2.2, h = 0.7 + (v * 13 % 1) * 2.4, s = (o.w - w) * (v * 29 % 1), y = o.y + 1 + (o.h - h - 2) * (v * 47 % 1); if (s < 0 || y < o.y) continue; const c = mul([184, 178, 166], 0.88 + v * 0.2), j = w * 0.16 * v; fine.flat(at(o, s, y, 0.012), at(o, s + w - j, y + j, 0.012), at(o, s + w, y + h, 0.012), at(o, s + j, y + h - j, 0.012), L.concrete, c); }
     if (o.w > 5) for (let k = 0; k < (LITE ? 1 : 2); k++) { const v = key(o, k + 400), s = 0.6 + (o.w - 1.2) * v; if (v < 0.7) fine.box(origin(o), o.t, o.n, s, s + 0.11, o.y, o.y + o.h - 0.5, 0.01, 0.13, L.metal, v < 0.35 ? [150, 146, 138] : [204, 200, 190], { bottom: false }); } }
+  // Two sides out of three have the small windows of bathrooms and stairs, with an air conditioner here and there. The rest stay bare, as many do.
+  for (const o of blank) if ((key(o, 700) < 0.7 || o.w > 24) && o.w > 5) { const cols = o.w > 24 ? Math.min(8, Math.round(o.w / (LITE ? 14 : 9))) : o.w > 13 && key(o, 701) < 0.6 ? 2 : 1, up = Math.min(12, Math.floor((o.h - 1.5) / fh)); for (let c = 0; c < cols; c++) { const s = o.w * ((c + 0.3 + 0.4 * key(o, 702 + c)) / cols), w = 0.6 + 0.5 * key(o, 704 + c), shut = key(o, 706 + c); for (let f = 0; f < up; f++) { const y = o.y + f * fh + 1.35, v = key(o, 710 + c * 20 + f); if (v < 0.12) continue; card(big, o, s - w / 2, s + w / 2, y, y + 0.85, 0.02, v < 0.3 ? L.flatBlind : L.flatWin, [...mul(col, 0.95), 20 + 230 * v], [0.27, 0.3, 0.73, 0.69], w / 0.46, 0.85 / 0.39); if (v > 0.72 && shut < 0.7 && s + 1.6 < o.w) fine.box(origin(o), o.t, o.n, s + 0.75, s + 1.5, y - 0.1, y + 0.42, 0.04, 0.34, L.metal, [208, 205, 196], { front: L.ac }); } } }
   // --- cables along the front at the first floor, and drops to the street ---
   if (hash(id + 31) < d.cable && !/glass/.test(style)) { const row = floors.filter((o) => o.y < base + 0.5); for (const o of row) for (let k = 0; k < (LITE ? 1 : 2); k++) { const e = 0.05 + k * 0.03, y0 = o.y - 0.28 - k * 0.07 - 0.1 * hash(Math.round(o.x) & 1023), y1 = y0 + 0.02, sag = 0.05 + 0.12 * key(o, k + 60); for (const [a, z, p, q] of [[0, o.w / 2, y0, y0 - sag], [o.w / 2, o.w, y0 - sag, y0]]) fine.quad(at(o, a, p, e), at(o, z, q, e), at(o, z, q + 0.035, e), at(o, a, p + 0.035, e), N(o), [0, 0, 1, 1], L.metal, 1, 1, IRON); if (!k && key(o, 66) < 0.16) { fine.box(origin(o), o.t, o.n, 0.1, 0.38, y1 - 1.1, y1 - 0.7, 0.02, 0.14, L.metal, [176, 174, 166], { bottom: false }); card(fine, o, 0.2, 0.24, y1 - 0.7, y1, 0.05, L.metal, IRON); } } }
   // --- a few very old houses still show the marks of the war: small pits, never more ---

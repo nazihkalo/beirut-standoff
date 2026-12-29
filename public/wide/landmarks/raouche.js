@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { LITE } from '../../device.js';
 import { Arch } from '../../landmarks/arch.js';
-import { preloadRocks, rocks } from './raouche-rocks.js';
+import { shapeRocks, rocks } from './raouche-rocks.js';
 import { rnd, sides, flat, prism, beam, banded, parasol, lump, sign } from './raouche-kit.js';
 
 const lo = (T, pts) => Math.min(...pts.map((p) => T.at(p[0], p[1]))), hi = (T, pts) => Math.max(...pts.map((p) => T.at(p[0], p[1])));
@@ -11,7 +11,7 @@ const inRing = (r, x, z) => { let c = false; for (let i = 0, j = r.length - 1; i
 const LIMESTONE = ['#d6c9ae', '#c9b48c', '#bdb4a0', '#ddd2ba'];
 
 // ---------- Raouche ----------
-const pigeon = { id: 'pigeon-rocks', name: 'Pigeon Rocks', at: [33.889739, 35.470276], r: 60, preload: preloadRocks, build(A, ctx) { ctx.scene.add(rocks(ctx.mats.concrete)); } };
+const pigeon = { id: 'pigeon-rocks', name: 'Pigeon Rocks', at: [33.889739, 35.470276], r: 60, *build(A, ctx) { yield* shapeRocks(); ctx.scene.add(rocks(ctx.mats.concrete)); } };
 
 const BAY = [[-3174.5, 557.7], [-3170, 553.4], [-3174.9, 535.8], [-3176.1, 525.7], [-3176, 509.7], [-3181.2, 511.3], [-3180.5, 519.3], [-3179.1, 534.5], [-3179.3, 538.2], [-3177.4, 549.1]];
 const PETIT = [[-3200.5, 428], [-3208.3, 431.9], [-3206, 441.3], [-3208, 447.5], [-3210, 456.5], [-3205.6, 459.6], [-3198, 462.3], [-3187.9, 456.3], [-3183.2, 452.8], [-3188.2, 452.1], [-3185.6, 443.3], [-3192.3, 429.7]];

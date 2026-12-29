@@ -19,11 +19,14 @@ let tex = null;
 const SITES = [[cathedral, cemetery, terraces], [square, egg, mural, legray, armenian], [nejmeh, churches, corner], [serail]]; // one set of meshes per group, to keep draw calls down
 const near = (w) => { const p = w.toLocal(33.8955, 35.5052); return Math.hypot(p[0], p[1]) < 1500; };
 
-export async function preload(w) {
+const asked = new WeakMap(); // world -> promise; weak, or the last world would never be freed
+/** The landmarks of the rest of the city use the same stone and ask again for the same world: they get the answer that is already on its way. */
+export function preload(w) { if (!asked.has(w)) asked.set(w, load(w).catch((e) => { asked.delete(w); throw e; })); return asked.get(w); }
+async function load(w) {
   if (!near(w)) return;
-  const L = new THREE.TextureLoader(), load = async (n, srgb) => { const t = await L.loadAsync(asset(BASE + n + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return handOver(t); };
-  const sites = Promise.all(SITES.flat().map((s) => s.preload?.(w))), wall = load('wall', true); // everything at once
-  const names = ['ashlar', 'smooth', 'tiles', 'egg'], got = await Promise.all(names.flatMap((n) => [load(n, true), load(n + '_n', false)]));
+  const L = new THREE.TextureLoader(), get = async (n, srgb) => { const t = await L.loadAsync(asset(BASE + n + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return handOver(t); };
+  const sites = Promise.all(SITES.flat().map((s) => s.preload?.(w))), wall = get('wall', true); // everything at once
+  const names = ['ashlar', 'smooth', 'tiles', 'egg'], got = await Promise.all(names.flatMap((n) => [get(n, true), get(n + '_n', false)]));
   tex = Object.fromEntries(names.flatMap((n, i) => [[n, got[i * 2]], [n + '_n', got[i * 2 + 1]]]));
   tex.mural = await wall; tex.mural.wrapT = THREE.ClampToEdgeWrapping;
   await sites;

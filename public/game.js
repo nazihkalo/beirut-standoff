@@ -186,11 +186,12 @@ export class Game {
 
   /** Weighty arcade handling: tyres can only pull back so much sideways slip, and the handbrake or full throttle in a bend loosens the rear. */
   drive(c, { gas = 0, steer = 0, hand = 0, top = 33, sure = false }, dt) {
+    if (Number.isFinite(c.x + c.z + c.h + c.vx + c.vz + (c.steer || 0))) { const q = c.good ||= []; q[0] = c.x; q[1] = c.z; q[2] = c.h; } else { console.warn('a car lost its numbers'); [c.x, c.z, c.h] = c.good?.length ? c.good : [this.g.nodes[this.world.spawn].x, this.g.nodes[this.world.spawn].z, 0]; c.vx = c.vz = c.f = c.steer = 0; } // one bad sum would otherwise turn the whole picture black for good
     const fx = Math.sin(c.h), fz = Math.cos(c.h);
     if (c.tuned && c === this.car) { top *= 1.22; gas *= gas > 0 ? 1.3 : 1; }
     let f = c.vx * fx + c.vz * fz, s = c.vx * fz - c.vz * fx; const f0 = f;
     const braking = gas * f < -0.5;
-    f += gas * (braking ? 26 : gas > 0 ? (sure ? 13 : 11.5) * (1 - clamp(f / top, 0, 1) ** 1.7) : 7) * dt;
+    f += gas * (braking ? 26 : gas > 0 ? (sure ? 13 : 11.5) * (1 - clamp(f / Math.max(top, 0.1), 0, 1) ** 1.7) : 7) * dt;
     if (!gas) f -= Math.sign(f) * Math.min(Math.abs(f), 3.2 * dt);
     if (hand) f -= Math.sign(f) * Math.min(Math.abs(f), 7 * dt);
     f = clamp(f, -9, top + 2);

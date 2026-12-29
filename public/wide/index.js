@@ -42,7 +42,7 @@ export class Wide {
     for (const r of this.city.roads) if (!own.has(r.id) && !r.tunnel && r.pts.some((p) => Math.abs(p[0]) < C && Math.abs(p[1]) < C)) world.roads.push(r);
     growGraph(world.graph, this.city.roads, own, (x, z) => this.terrain.inside(x, z, 60)); this.near = []; return this;
   }
-  async preload() { if (this.packed) { try { adopt(readDecks(this.packed, this)); } catch (e) { console.warn('bridges from the pack:', e.message); } this.packed = null; } await Promise.all(LAYERS.map((l) => l.preload?.(this))); }
+  async preload() { if (this.packed) { try { this.bridges = adopt(readDecks(this.packed, this)); } catch (e) { console.warn('bridges from the pack:', e.message); } this.packed = null; } await Promise.all(LAYERS.map((l) => l.preload?.(this))); }
   /** After downtown's scenery exists. */
   start(scene) { this.scene = scene; const g = this.world.graph; if (g.byKey) { g.byKey = null; for (const n of g.nodes) if (n.adj.length) n.adj = n.adj.slice(); } /* the network is finished: its lists are cut to their length and the names of its points are not needed again, 10 MB */ this.root = new THREE.Group(); this.root.name = 'wide'; scene.add(this.root); for (const l of LAYERS) l.start?.(this, scene); }
   /** Works off `later`: city-wide things that may appear while the player already looks at the map or drives. Also while the game is paused. */
@@ -84,7 +84,7 @@ export class Wide {
   close(k, t) {
     this.tiles.delete(k); this.jobs = this.jobs.filter((q) => q.tile !== t); if (t.state === 'loading') return; for (const l of LAYERS) if (t.done.has(l.name) || t.begun === l.name) l.drop?.(t, this);
     this.world.walls.drop(t.walls); const gone = new Set(t.buildings); this.world.buildings = this.world.buildings.filter((b) => !gone.has(b)); this.game?.tileOut?.(t);
-    this.root.remove(t.group); if (t.held) { for (const o of t.held) t.group.add(o); t.held.clear(); } t.group.traverse((o) => { if (!o.userData.shared) o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); // materials are shared by all squares
+    this.root.remove(t.group); if (t.held) { for (const o of t.held) t.group.add(o); t.held.clear(); } t.group.traverse((o) => { if (o.userData.all) o.geometry.index = null; /* all buildings share it */ if (!o.userData.shared) o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); // materials are shared by all squares
   }
   /** Puts a finished part of a square into the world. A material the graphics chip has not met yet is prepared beside the game first: met on the road it would stop the picture for a tenth of a second. */
   async show(t, o, casts) {

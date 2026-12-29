@@ -69,10 +69,14 @@ function groundMaterial(shared, map) {
 function painted() { const t = new THREE.Texture(picture); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.premultiplyAlpha = true; t.anisotropy = 8; t.needsUpdate = true; return handOver(t); }
 
 function ground(wide, scene, mat) {
-  const c = wide.city, S = c.tile, nx = c.i1 - c.i0 + 1, nz = c.j1 - c.j0 + 1, n = S / CELL, W = nx * n + 1, H = nz * n + 1, T = wide.terrain, y = new Float32Array(W * H), low = new Float32Array(W * H), step = CELL / c.grid;
+  const c = wide.city, S = c.tile, nx = c.i1 - c.i0 + 1, nz = c.j1 - c.j0 + 1, n = S / CELL, W = nx * n + 1, H = nz * n + 1, T = wide.terrain, y = new Float32Array(W * H), low = new Float32Array(W * H), step = CELL / c.grid, D = 12, dug = new Float32Array(W * H).fill(Infinity);
+  for (const p of wide.bridges?.pieces || []) if (p.lift < 0) { // the same answer as decks.deep(X, Z, CELL) for every point, but asked the other way round: few bridges, many points
+    const m = p.hw + 1.5, at = (v) => Math.floor(v / D), i0 = at(Math.min(p.a[0], p.b[0]) - m), i1 = at(Math.max(p.a[0], p.b[0]) + m), j0 = at(Math.min(p.a[1], p.b[1]) - m), j1 = at(Math.max(p.a[1], p.b[1]) + m), y = Math.min(p.ya, p.yb);
+    for (let i = Math.max(0, Math.floor((i0 * D - CELL - c.x0) / CELL)); i < W && at(c.x0 + i * CELL - CELL) <= i1; i++) if (at(c.x0 + i * CELL + CELL) >= i0) for (let j = Math.max(0, Math.floor((j0 * D - CELL - c.z0) / CELL)); j < H && at(c.z0 + j * CELL - CELL) <= j1; j++) if (at(c.z0 + j * CELL + CELL) >= j0) dug[j * W + i] = Math.min(dug[j * W + i], y);
+  }
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { // the sunk copy lies under the lowest point around, so it can never poke through the real ground
     let m = 1e4; const gi = i * step, gj = j * step; for (let b = Math.max(0, gj - step); b <= Math.min(c.gd - 1, gj + step); b++) for (let a = Math.max(0, gi - step); a <= Math.min(c.gw - 1, gi + step); a++) m = Math.min(m, c.heights[b * c.gw + a]);
-    const X = c.x0 + i * CELL, Z = c.z0 + j * CELL; y[j * W + i] = T.inCore(X, Z, -1) ? T.at(X, Z) : Math.max(1.4, T.at(X, Z)); low[j * W + i] = Math.min(m / 10 - 7, decks.deep(X, Z, CELL) - 1.5); }
+    const X = c.x0 + i * CELL, Z = c.z0 + j * CELL; y[j * W + i] = T.inCore(X, Z, -1) ? T.at(X, Z) : Math.max(1.4, T.at(X, Z)); low[j * W + i] = Math.min(m / 10 - 7, (wide.bridges ? dug[j * W + i] : decks.deep(X, Z, CELL)) - 1.5); }
   const P = 6; for (let I = 0; I < nx; I += P) for (let J = 0; J < nz; J += P) {
     const v = [], idx = [], ox = c.x0 + (I + P / 2) * S, oz = c.z0 + (J + P / 2) * S;
     for (let ti = I; ti < Math.min(nx, I + P); ti++) for (let tj = J; tj < Math.min(nz, J + P); tj++) {
@@ -105,7 +109,7 @@ function* blocks(wide, scene, mat, whole, out, from) {
     list.sort((p, q) => q[2] - p[2]); const [ox, oz] = middleOf(key), v = [], idx = [], share = [0];
     for (let nth = 0; nth < list.length; nth++) { const [o, tile] = list[nth]; if (performance.now() - clock > 1.5) { yield false; clock = performance.now(); }
       const id = a[o], y0 = a[o + 1] / 2, h = a[o + 2] / 2, e = a[o + 3], r = []; for (let q = 0; q < e; q++) r.push([a[o + 4 + q * 2] / 2, a[o + 5 + q * 2] / 2]);
-      const y = middle(r, wide.terrain), low = Math.min(...r.map((p) => wide.terrain.at(p[0], p[1]))), rnd = (id * 0.6180339887) % 1, area = Math.abs(THREE.ShapeUtils.area(r.map((p) => ({ x: p[0], y: p[1] })))), shed = h < 14 && area > 1400, style = styleOf(id, r[0][0], r[0][1], h, area), look = shed ? SHED : style === 'modern-glass' ? GLASS : style === 'ottoman-old' ? TILED : style === 'solidere-stone' ? STONE + id % 2 : style === 'modern-white' ? id % 3 : paintOf(hash(id + 57)), base = y0 ? y + y0 : low - 5, from = v.length / 8; let u = 0;
+      const y = middle(r, wide.terrain), low = Math.min(...r.map((p) => wide.terrain.at(p[0], p[1]))), rnd = (id * 0.6180339887) % 1, area = Math.abs(THREE.ShapeUtils.area(r.map((p) => ({ x: p[0], y: p[1] })))), shed = h < 14 && area > 1400, style = styleOf(id, r[0][0], r[0][1], h, area), look = shed ? SHED : style === 'modern-glass' ? GLASS : style === 'ottoman-old' ? TILED : style === 'solidere-stone' ? STONE + id % 2 : style === 'modern-white' ? id % 3 : paintOf(hash(id + 57), r[0][0], r[0][1]), base = y0 ? y + y0 : low - 5, from = v.length / 8; let u = 0;
       for (let q = 0; q <= e; q++) { const p = r[q % e], w = r[(q + 1) % e]; for (const h2 of [base, y + h]) v.push((p[0] - ox) * U, h2 * U, (p[1] - oz) * U, u * U, (y + y0) * U, tile, look, rnd * 1000); u += Math.hypot(w[0] - p[0], w[1] - p[1]); }
       for (let q = 0; q < e; q++) { const b = from + q * 2; idx.push(b, b + 1, b + 3, b, b + 3, b + 2); } for (const f of THREE.ShapeUtils.triangulateShape(r.map((p) => new THREE.Vector2(p[0], p[1])), [])) idx.push(from + f[0] * 2 + 1, from + f[2] * 2 + 1, from + f[1] * 2 + 1);
       while (share.length <= 16 && (nth + 1) / list.length >= share.length / 16) share.push(idx.length);

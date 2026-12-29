@@ -1,5 +1,5 @@
 // Pigeon Rocks (Sakhret el Raouche), grown from their mapped outlines: a solid is described by a distance function (outline, ledges of the
-// limestone beds, the undercut the waves made, the arch) and skinned with a grid. That costs some 30 ms, so it is done once while the game loads.
+// limestone beds, the undercut the waves made, the arch) and skinned with a grid. That costs some 30 ms, so it is done once, a slice at a time, when the square with the rocks is built.
 import * as THREE from 'three';
 import { LITE } from '../../device.js';
 
@@ -45,15 +45,15 @@ function archGap(x, y, z) {
 }
 
 /** Skins one rock: { p, n, c, u, i } typed arrays, in world metres. */
-function skin(S, cell) {
+function* skin(S, cell) {
   const xs = S.ring.map((q) => q[0]), zs = S.ring.map((q) => q[1]), pad = 4, x0 = Math.min(...xs) - pad, z0 = Math.min(...zs) - pad, y0 = -4, nx = Math.ceil((Math.max(...xs) + pad - x0) / cell) + 1, nz = Math.ceil((Math.max(...zs) + pad - z0) / cell) + 1, ny = Math.ceil((S.top + 5 - y0) / cell) + 1;
   const F = (x, y, z, d = edge(S.ring, x, z)) => {
     let f = d + S.ledge(y) + beds(x, y, z) * step(-1, 5, y) + crags(x, y, z); f = smax(f, (y - S.crown(x, z, d)) * 0.8, 3); if (S.arch) f = Math.max(f, -archGap(x, y, z)); return f;
   };
   const D = new Float32Array(nx * ny * nz), at = (i, j, k) => (k * nx + i) * ny + j;
-  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) { const x = x0 + i * cell, z = z0 + k * cell, d = edge(S.ring, x, z); for (let j = 0; j < ny; j++) D[at(i, j, k)] = d > 4.5 || d < -9 && !S.arch && y0 + j * cell < S.top * 0.5 ? d : F(x, y0 + j * cell, z, d); }
+  for (let k = 0; k < nz; k++) { yield; for (let i = 0; i < nx; i++) { const x = x0 + i * cell, z = z0 + k * cell, d = edge(S.ring, x, z); for (let j = 0; j < ny; j++) D[at(i, j, k)] = d > 4.5 || d < -9 && !S.arch && y0 + j * cell < S.top * 0.5 ? d : F(x, y0 + j * cell, z, d); } }
   const P = [], N = [], C = [], U = [], I = [], id = new Int32Array(nx * ny * nz).fill(-1), col = new THREE.Color(), tint = (h) => col.set(h).clone(), pale = tint('#eee6d2'), warm = tint('#cfae7c'), grey = tint('#97907f'), wet = tint('#5d574a'), green = tint('#6d7a43'), dry = tint('#9a9258');
-  for (let k = 0; k + 1 < nz; k++) for (let i = 0; i + 1 < nx; i++) for (let j = 0; j + 1 < ny; j++) {
+  for (let k = 0; k + 1 < nz; k++) for (let i = 0; i + 1 < nx; i++) for (let j = 0; j + 1 < ny; j++) { if (!j && i % 8 === 0) yield;
     let sx = 0, sy = 0, sz = 0, n = 0; const v = (a, b, c) => D[at(i + a, j + b, k + c)], s0 = v(0, 0, 0) < 0;
     if (s0 === v(1, 0, 0) < 0 && s0 === v(0, 1, 0) < 0 && s0 === v(0, 0, 1) < 0 && s0 === v(1, 1, 0) < 0 && s0 === v(1, 0, 1) < 0 && s0 === v(0, 1, 1) < 0 && s0 === v(1, 1, 1) < 0) continue;
     for (let e = 0; e < 12; e++) { const ax = e >> 2, b = e & 1, c = e >> 1 & 1, p = ax === 0 ? [0, b, c] : ax === 1 ? [b, 0, c] : [b, c, 0], q = p.slice(); q[ax] = 1; const g = v(...p), h = v(...q); if (g < 0 === h < 0) continue; const t = g / (g - h); sx += p[0] + (q[0] - p[0]) * t; sy += p[1] + (q[1] - p[1]) * t; sz += p[2] + (q[2] - p[2]) * t; n++; }
@@ -81,7 +81,7 @@ function scrub(S, P, N, C, U, I) {
 }
 
 let made = null;
-export async function preloadRocks() { if (made) return; const out = []; for (const k of Object.keys(SHAPES)) { out.push(skin(SHAPES[k], LITE ? 2.1 : 1.3)); await new Promise((r) => setTimeout(r)); } made = out; }
+export function* shapeRocks() { if (made) return; const out = []; for (const k of Object.keys(SHAPES)) out.push(yield* skin(SHAPES[k], LITE ? 2.1 : 1.3)); made = out; }
 /** One mesh for all three rocks. */
 export function rocks(material) {
   const n = made.reduce((a, r) => a + r.p.length, 0), g = new THREE.BufferGeometry(), join = (k, s) => { const o = new Float32Array(n / 3 * s); let at = 0; for (const r of made) { o.set(r[k], at); at += r[k].length; } return new THREE.BufferAttribute(o, s); };

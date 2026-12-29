@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { LITE } from '../device.js';
 import { facadeMaterials } from '../facadekit.js';
 import { clearAir } from './far-ridge.js';
-const AWAY = LITE ? 130 : 240, SLACK = 40, SMALL = 0.12, CELL = LITE ? 1.1 : 0.7; // metres beyond the edge of the square; square metres of the smallest triangle that is kept; metres
+const AWAY = LITE ? 130 : 180, SLACK = 40, SMALL = 0.12, CELL = LITE ? 1.1 : 0.7; // metres beyond the edge of the square; square metres of the smallest triangle that is kept; metres
 const GROUND = /^(pavement|markings|road|bigroads)$/, OTHERS = /^(wide|props|sea|water|ships|tyre marks|far.*)$/;
 
 /** Colour of a material as a whole: its own colour times the middle of its picture. Where the picture is only on the graphics chip: glazed blue for a dome, else stone. */

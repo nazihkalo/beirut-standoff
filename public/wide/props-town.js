@@ -76,9 +76,10 @@ const FENCE = [-1820, 7465, -1879, 6331, -1897, 6321, -1849, 6286, -1783, 6269, 
 /** On the airfield, or within `pad` metres of its fence? */
 export const onAirfield = (x, z, pad = 6) => x > -2690 && x < 60 && z > 5810 && z < 11300 && (inRing(x, z, FENCE) || edge(x, z, FENCE) < pad);
 /** Metres to the outline of a shape. */
-export const edge = (x, z, l) => { let best = 1e9; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const a = l[j], b = l[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)); } return best; };
+export const edge = (x, z, l) => { let best = 1e18; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const a = l[j], b = l[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); const u = x - a[0] - dx * t, v = z - a[1] - dz * t, d = u * u + v * v; if (d < best) best = d; } return Math.sqrt(best); };
 
-export const inArea = (x, z, a) => { a.box ||= [Math.min(...a.pts.map((p) => p[0])), Math.min(...a.pts.map((p) => p[1])), Math.max(...a.pts.map((p) => p[0])), Math.max(...a.pts.map((p) => p[1]))]; const b = a.box; return x >= b[0] && z >= b[1] && x <= b[2] && z <= b[3] && inRing(x, z, a.pts) && !a.holes.some((h) => inRing(x, z, h)); };
+export const boxOf = (a) => (a.box ||= [Math.min(...a.pts.map((p) => p[0])), Math.min(...a.pts.map((p) => p[1])), Math.max(...a.pts.map((p) => p[0])), Math.max(...a.pts.map((p) => p[1]))]);
+export const inArea = (x, z, a) => { const b = boxOf(a); return x >= b[0] && z >= b[1] && x <= b[2] && z <= b[3] && inRing(x, z, a.pts) && !a.holes.some((h) => inRing(x, z, h)); };
 
 /** Keeps things of one square from standing inside each other. */
 export class Spots {

@@ -185,7 +185,7 @@ export class WideAtlas extends Atlas {
   }
   tip(p) { if (!super.tip) return; if (!p?.pin || !this.view) return super.tip(p); const [a, b] = this.view.toScreen(p.x, p.z), R = this.R, W = this.view.size; super.tip({ pin: p.pin, name: p.name, note: p.note, x: a / W * 2 * R - R, z: b / W * 2 * R - R }); }
   /** At most one drawing per frame of the screen, however often the view changes. While tiles are missing it goes on by itself. */
-  redraw(now) { if (now) { this.k = this.canvas.width / (this.canvas.clientWidth || this.canvas.width); return this.compose(400); } this.due ||= requestAnimationFrame(() => { this.due = 0; if (!this.el.hidden && this.view && this.game()?.map === this.map && this.map) this.compose(10); }); }
+  redraw(now) { if (now) { this.k = this.canvas.width / (this.canvas.clientWidth || this.canvas.width); return this.compose(LITE ? 60 : 400); } this.due ||= requestAnimationFrame(() => { this.due = 0; if (!this.el.hidden && this.view && this.game()?.map === this.map && this.map) this.compose(10); }); }
   compose(ms) {
     const v = this.view, c = this.canvas.getContext('2d'), W = v.size, s = v.s, map = this.map, level = levelFor(s); if (!map?.cover) return; c.setTransform(s, 0, 0, s, W / 2 - v.x * s, W / 2 - v.z * s); c.fillStyle = LAND; c.fillRect(...[v.rect[0], v.rect[1]], W / s, W / s);
     if (map.tiles.size < 1 || !map.tiles.has('0/-1/-1')) for (const [i, j] of tilesIn(0, ...map.box)) if (!map.tiles.has(`0/${i}/${j}`)) map.tiles.set(`0/${i}/${j}`, map.paint(0, i, j)); // the whole city in rough, once

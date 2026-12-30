@@ -17,8 +17,14 @@ import { becomeGirl } from './girl-day.js';
 import { City } from './city.js';
 import { Wide } from './wide/index.js';
 import { WideAtlas as Atlas } from './wide/atlas.js';
-import { around } from './wide/places.js';
+import { around, offLimits } from './wide/places.js';
 import { StartMap, MISSIONS, SPOTS } from './startmap.js';
+import { CITIES, cityId } from './cities/index.js';
+import { enter, here } from './cities/here.js';
+import { TIPS as CITY_TIPS } from './cities/plain.js';
+import { emptyWorld, settleIn, preload as preloadBare } from './wide/bare.js';
+import { CityChoice } from './start-city.js';
+import { setLight } from './sky.js';
 import { Together } from './together.js';
 import { makeShare, readDare } from './share.js';
 import { live, clock, crowdText, scoreText, warText, BOARDS, TOP } from './today.js';
@@ -78,28 +84,29 @@ function loadingDone(now) { clearInterval(tipT); if (now) return show('loading',
 const paint = () => new Promise((r) => setTimeout(r, 30));
 
 let spot = new URLSearchParams(location.search).get('place') || keep.get('place', 'downtown'); if (!Object.hasOwn(PLACES, spot)) spot = 'downtown';
+const TAB_WAS = document.title, tabName = (id) => { document.title = id === 'beirut' ? TAB_WAS : CITIES[id].name; }; // the browser tab carries the name of the city
 async function load(standoff = null, picked = null, as = null) { // the side to play, or nothing for the open city. `picked`: the spot chosen on the start page's map. `as`: the side the player walks around as, or null for nobody's
   const girl = standoff === 'girl'; if (girl) standoff = null; // her day happens in the open city
-  const p = PLACES[(standoff && spot) || 'downtown'] || PLACES.downtown, TIPS = AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : girl ? GIRL_TIPS : ROAM_TIPS;
-  const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: p.id, light: LITE }; count('game_chosen', what); let got = 0; reached('loading', { role: what.role });
-  $('l-place').textContent = standoff ? p.id === 'airport' ? 'Airport Road' : 'Beirut Standoff' : 'Beirut'; let tip = Math.floor(Math.random() * TIPS.length); $('l-tip').textContent = words(TIPS[tip]); clearInterval(tipT); tipT = setInterval(() => { $('l-tip').textContent = words(TIPS[++tip % TIPS.length]); }, 4500);
+  const p = PLACES[(standoff && spot) || 'downtown'] || PLACES.downtown, town = standoff || girl ? CITIES.beirut : CITIES[choice.id], bare = !town.core; let TIPS = bare ? CITY_TIPS : AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : girl ? GIRL_TIPS : ROAM_TIPS;
+  tabName(town.id); const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: bare ? town.id : p.id, light: LITE }; count('game_chosen', what); let got = 0; reached('loading', { role: what.role });
+  $('l-place').textContent = standoff ? p.id === 'airport' ? 'Airport Road' : 'Beirut Standoff' : town.name; let tip = Math.floor(Math.random() * TIPS.length); $('l-tip').textContent = words(TIPS[tip]); clearInterval(tipT); tipT = setInterval(() => { $('l-tip').textContent = words(TIPS[++tip % TIPS.length]); }, 4500);
   loading(0.12, 'Unfolding the map'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
   try {
     let shopNote = ''; // missing store names should never stop the game
-    const [osm, listed, wide] = await Promise.all([api(p.map + 'world.json'), api(p.map + 'shops.json').catch((e) => { shopNote = e.message; return []; }), standoff ? null : Wide.load()]); if (id !== loadNo) return;
+    const [osm, listed, wide] = await Promise.all([bare ? null : api(p.map + 'world.json'), bare ? [] : api(p.map + 'shops.json').catch((e) => { shopNote = e.message; return []; }), standoff ? enter(town.id).then(() => null) : Wide.load(town.id)]); if (id !== loadNo) return; if (bare) TIPS = here.place.map.tips;
     loading(0.45, 'Drawing the map'); await paint();
-    const lift = p.id === 'airport' ? liftBridges(osm) : { osm }, world = parseWorld(lift.osm, p.lat, p.lon); world.place = p; world.clear = p.clear; world.bridges = lift.bridges?.map((l) => l.map((q) => world.toLocal(q.lat, q.lon)));
+    let world; if (bare) world = emptyWorld(here.place); else { const lift = p.id === 'airport' ? liftBridges(osm) : { osm }; world = parseWorld(lift.osm, p.lat, p.lon); world.place = p; world.clear = p.clear; world.bridges = lift.bridges?.map((l) => l.map((q) => world.toLocal(q.lat, q.lon)));
     world.fronts = placeShops(world, mergeShops(world.osmShops, listed, p.lat, p.lon));
     for (const q of world.places) q.front = world.fronts.some((f) => Math.hypot(f.x - q.x, f.z - q.z) < 60 && sameName(f.name, q.name)); // no floating label where a real board hangs
-    wide?.adopt(world); loading(0.6, 'Fetching stone, glass and sky'); await preload(world); if (id !== loadNo) return; got = performance.now() - from; count('game_downloaded', { ...what, seconds: Math.round(got / 100) / 10 }); // gone after this without game_loaded: too much for the device, not for the connection
+    } wide?.adopt(world); if (bare) settleIn(world); loading(0.6, 'Fetching stone, glass and sky'); await (bare ? preloadBare : preload)(world); if (id !== loadNo) return; got = performance.now() - from; count('game_downloaded', { ...what, seconds: Math.round(got / 100) / 10 }); // gone after this without game_loaded: too much for the device, not for the connection
     loading(0.82, 'Raising the buildings'); show('l-cancel', false); await paint(); if (id !== loadNo) return;
-    game?.dispose(); game = window.game = null; photos.place(p); show('sides', false); show('brief', false);
+    game?.dispose(); atlas.forget(); game = window.game = null; setLight(standoff ? null : here.place.map.light); photos.place(world.place); show('sides', false); show('brief', false);
     // Each world gets a fresh canvas, because a disposed renderer cannot reuse the old one.
     const old = $('view'), canvas = old.cloneNode(); old.replaceWith(canvas); ui.reset();
     const stage = await Game.stage(canvas, world, paint); if (id !== loadNo) return stage.view.dispose();
-    const g = new Game(canvas, stage, world, p.country, ui, audio, settings), place = `found:${(+p.lat).toFixed(3)},${(+p.lon).toFixed(3)}`; game = window.game = g; window.advance = advance;
+    const g = new Game(canvas, stage, world, world.place.country, ui, audio, settings), place = `found:${(+world.lat).toFixed(3)},${(+world.lon).toFixed(3)}`; game = window.game = g; window.advance = advance;
     canvas.addEventListener('webglcontextlost', () => { if (canvas === $('view') && game) { count('graphics_lost', what, true); quit(true); restart('Your device ran low on graphics memory, so the game had to stop. Close other tabs, then pick a side to go again.'); } }, { signal: g.abort.signal }); // goes with its game: a listener left behind kept the whole old city in memory
-    if (wide) { loading(0.85, 'Building the rest of Beirut'); wide.join(g); await wide.settle(g.me.x, g.me.z); if (id !== loadNo) return; } if (settings.quality !== 'auto') g.setQuality(settings.quality);
+    if (wide) { loading(0.85, here.place.map.words.load); wide.join(g); await wide.settle(g.me.x, g.me.z); if (id !== loadNo) return; if (bare) g.crowd.fill(); } if (settings.quality !== 'auto') g.setQuality(settings.quality);
     g.found = new Set(keep.get(place, [])); g.onFound = () => keep.set(place, [...g.found]); const first = g.cars[0].color; g.restore(standoff || girl ? null : keep.get(place + ':money', null)); let saved = ''; g.persist = () => { if (standoff || girl) return; const now = JSON.stringify(g.save()); if (now !== saved) { saved = now; keep.set(place + ':money', g.save()); } if (g.city) keep.set(place + ':city', g.city.save()); }; const t = setInterval(() => (g.dead ? clearInterval(t) : g.persist()), 1500);
     if (standoff) { loading(0.88, 'Filling the street'); await paint(); g.standoff = new Standoff(g); if (!g.standoff.at) throw new Error('No street here is wide enough for the standoff.'); g.standoff.done = (won) => { const sc = score(g), ms = Math.round(sc.seconds * 1000); match.finish(sc, won); time = won && g.standoff.left > 0 ? { r: g.standoff.side, ms } : null; crowd?.finish(won, time?.ms); setTimeout(() => { if (g === game) { const s = g.standoff, list = GOALS[s.side], n = list.filter((q) => (s.tally[q.id] || 0) >= q.need).length; const again = `You finished ${n} of ${list.length} goals. Stay as long as you like.`; if (s.side === 'landed') return sides(won ? 'Welcome home' : 'Still at the airport', `${won ? 'You are out, and so is your suitcase. Lunch is getting cold.' : 'Five minutes, and your cousin had to move the car.'} ${again}`); if (s.side === 'flight') return sides(won ? 'You made it' : 'You missed your flight', `${won ? 'You are at the airport on time. The flight is delayed, of course.' : 'The gate has closed. There is another flight tomorrow, inshallah.'} ${again}`); if (s.side === 'driver') return sides(won ? 'You made it' : 'Still stuck', `${won ? p.id === 'airport' ? 'You are through, and only a little late. The plane is even later.' : 'You are through. The bakery closed ten minutes ago.' : 'Five minutes, and you can still see where you started.'} ${again}`); sides(won ? 'Mission complete' : 'Mission failed', `${s.over === 'protest' ? 'The protesters hold the street.' : 'The security forces have reopened the road.'} ${again}`); } }, 1800); }; }
     else { loading(0.88, 'Filling the streets'); await paint(); if (girl) becomeGirl(g); g.city = new City(g, girl ? null : keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, raised: (c, f) => crowd?.flag(c, f), war: warNow, changed: () => g.persist() }); if (picked && !girl) g.city.become(as); if (war) g.city.sync(war); }
@@ -107,9 +114,9 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; if (!standoff && (girl || picked)) g.city.arrive(!picked || picked.usual ? null : !picked.place && g.city.town?.start(picked.id) || { x: picked.x, z: picked.z, node: atlas.nearest(g, picked.x, picked.z) }); if (wide && (girl || picked)) await wide.settle(g.me.x, g.me.z); if (g !== game) return; const chosenSpot = standoff || picked || girl ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
     status(''); reached('playing'); count('game_loaded', { ...what, download: Math.round(got / 100) / 10, seconds: Math.round((performance.now() - from) / 100) / 10 });
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
-    crowd?.enter(girl ? 'girl' : 'drive'); if (crowd && $('n-others').checked) { const asked = $('n-name').value.trim(); g.others = new Together(g, asked, (n) => { if (asked && n.startsWith('Guest ') && n !== asked) ui.toast(`That name cannot be used here. The others see you as ${n}`); g.others.hinted = performance.now() + 6e3; }); } window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
+    if (!bare) crowd?.enter(girl ? 'girl' : 'drive'); if (crowd && $('n-others').checked) { const asked = $('n-name').value.trim(); g.others = new Together(g, asked, (n) => { if (asked && n.startsWith('Guest ') && n !== asked) ui.toast(`That name cannot be used here. The others see you as ${n}`); g.others.hinted = performance.now() + 6e3; }); } window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
     if (!girl) ui.toast((home === first ? 'Your ride is the orange one' : 'Your car is parked nearby') + '. Press N for the map' + (shopNote ? `. ${shopNote}` : ''));
-    hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction; if (!side) ui.moment('begin', 'Beirut is open', 'Go anywhere, take anything', 'Three sides want you. The coloured dots on the map show where', 6500); else if (as) ui.moment('begin', 'Beirut is open', `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
+    hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction; if (!side) ui.moment('begin', here.place.map.words.open, here.place.map.words.opened, here.place.map.words.welcome, 6500); else if (as) ui.moment('begin', here.place.map.words.open, `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
   } catch (err) { if (id === loadNo) { loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); count('load_failed', { ...what, ...describe(err), reason: String(err?.message || err?.type || err).slice(0, 160) }); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
   if (id === loadNo) busy(false);
 }
@@ -180,22 +187,24 @@ function lineup() {
   $('n-ways').replaceChildren(...(ways.length > 1 ? ways : []).map((w) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: DAYS[w][0], onclick: () => { day = w; lineup(); $('n-ways').querySelector('[aria-pressed=true]').focus(); } }); b.setAttribute('aria-pressed', w === day); return b; }));
   const far = Math.hypot(place.x, place.z) > 900; $('n-text').textContent = day === 'girl' && far ? `${DAYS.girl[1]} All of it is downtown, so find a ride first.` : day === 'driver' && fly ? 'You have a flight to catch. Honk, yell, and squeeze through.' : day === 'drive' && ROAM[who] || DAYS[day][1]; show('s-war', !!crowd && day === 'drive'); show('n-together', !!crowd && ['drive', 'girl'].includes(day));
 }
-$('n-play').addEventListener('click', () => step('map')); for (const b of document.querySelectorAll('#start .back')) b.addEventListener('click', () => step(b.closest('#n-who') ? 'map' : 'home'));
+$('n-play').addEventListener('click', () => (choice.other ? load() : step('map'))); for (const b of document.querySelectorAll('#start .back')) b.addEventListener('click', () => step(b.closest('#n-who') ? 'map' : 'home'));
 for (const b of $('n-line').children) b.addEventListener('click', () => { who = b.dataset.who; day = ''; lineup(); });
 $('n-go').addEventListener('click', () => load(day === 'drive' ? null : day, place, who === 'walk' ? null : who));
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('start').hidden && $('loading').hidden && ['credits', 'board', 'share'].every((i) => $(i).hidden) && $('start').dataset.step !== 'home') step($('start').dataset.step === 'who' ? 'map' : 'home'); });
 /** Playing with others in the open city. Only the online version has them. */
 $('n-others').checked = keep.get('others', true); $('n-name').value = keep.get('name', ''); const named = () => show('n-named', $('n-others').checked); named();
 $('n-others').addEventListener('change', (e) => { keep.set('others', e.target.checked); named(); }); $('n-name').addEventListener('change', (e) => { const n = e.target.value.trim(); keep.set('name', n); $('v-name').value = n; });
-$('n-together').addEventListener('submit', (e) => { e.preventDefault(); $('n-name').blur(); $('n-go').click(); });
+$('n-together').addEventListener('submit', (e) => { e.preventDefault(); $('n-name').blur(); $(choice.other ? 'n-play' : 'n-go').click(); });
 lineup();
+/** Which city. In one without sides there is nobody to be but yourself, so the steps with the map of the missions and the characters are left out. */
+const direct = new URLSearchParams(location.search).get('side'), choice = new CityChoice([...ALL, 'girl'].includes(direct) ? 'beirut' : cityId(), (id) => { status(''); tabName(id); if (id === 'beirut') lineup(); else show('n-together', !!crowd); });
 
 /** A job that is still being written, or waiting for a yes, is off the table once the player starts another. */
 function noOffer() { ++missionNo; talk = null; show('phone', false); show('job', false); }
 async function newMission(side = 'delivery') { // what the people on the street hand out; the three sides have their own jobs, see city.js
   const all = around(game.world.places, game.me).filter((p) => p.mission), far = all.filter((p) => Math.hypot(p.x - game.me.x, p.z - game.me.z) >= 130), places = far.length >= 5 ? far : all, g = game; noOffer(); const no = missionNo; show('done', false);
   if (places.length < 3) return ui.toast('Too few named places here for a mission. Free roam only');
-  if (side !== 'delivery') { const m = sideJob(side, around(game.world.places, game.me, side), game.finds, no, game.me); if (!m) return ui.toast('Nothing for you right now. Try again in a while'); audio.click(); return game.startMission(m); }
+  if (side !== 'delivery') { const m = sideJob(side, around(game.world.places, game.me, side), here.place.core ? game.finds : game.finds.filter((f) => !offLimits(f.type, f.name)), no, game.me); if (!m) return ui.toast('Nothing for you right now. Try again in a while'); if (!g.sides) m.giver = here.place.map.contacts.find((c) => c.id === side)?.name || m.giver; audio.click(); return game.startMission(m); }
   $('phone').textContent = 'Someone is writing you a job…'; show('phone', true);
   let m = null, why = ''; const usable = () => m?.off || validMission(m, places); // the online version has no writer
   for (let go = 0; go < 2 && !why && !usable(); go++) {
@@ -204,7 +213,7 @@ async function newMission(side = 'delivery') { // what the people on the street 
   }
   if (m?.off) { why = null; m = backupMission(places, no + places.length, game.me); }
   else if (!validMission(m, places)) { if (!why) why = 'The written job did not fit this map.'; m = backupMission(places, no + places.length, game.me); }
-  show('phone', false); offer(m, why);
+  if (why !== '' && !g.sides) m.giver = here.place.map.contacts.find((c) => c.id === 'delivery')?.name || m.giver; show('phone', false); offer(m, why);
 }
 function offer(m, why) {
   $('m-title').textContent = m.title; $('m-giver').textContent = m.giver; $('m-text').textContent = m.intro;
@@ -212,7 +221,7 @@ function offer(m, why) {
   talk = () => { talk = null; show('job', false); audio.click(); game.startMission(m); }; show('job', true);
 }
 $('m-go').addEventListener('click', () => talk?.());
-const direct = new URLSearchParams(location.search).get('side'); if ([...ALL, 'drive', 'girl'].includes(direct)) setTimeout(() => { if (AWAY.includes(direct)) spot = 'airport'; load(direct === 'drive' ? null : direct); }); // a link such as /?side=forces goes straight in
+if ([...ALL, 'drive', 'girl'].includes(direct)) setTimeout(() => { if (AWAY.includes(direct)) spot = 'airport'; load(direct === 'drive' ? null : direct); }); // a link such as /?side=forces goes straight in
 $('again').addEventListener('click', () => show('done', false));
 $('resume').addEventListener('click', () => pause(false));
 $('retry').addEventListener('click', () => { pause(false); game.heat = 0; game.beginStep(true); });
@@ -220,7 +229,7 @@ $('drop').addEventListener('click', () => { pause(false); if (game.city) game.ci
 /** A fresh page gives back all memory, which phones need between two games. */
 function restart(note = '') { game?.persist?.(); try { sessionStorage.setItem('turf:note', note); } catch {} location.reload(); }
 try { const note = sessionStorage.getItem('turf:note'); if (note) status(note, true); sessionStorage.removeItem('turf:note'); } catch {}
-$('leave').addEventListener('click', () => { quit(LITE); crowd?.leave(); if (LITE) return restart(); ++missionNo; ++loadNo; talk = null; game.persist?.(); game.dispose(); game = window.game = null; window.gameReady = false; modal('pause', false); ui.reset(); photos.place(null); for (const i of ['pause', 'hud', 'job', 'phone', 'done']) show(i, false); show('start', true); step('home'); });
+$('leave').addEventListener('click', () => { quit(LITE); crowd?.leave(); if (LITE) return restart(); ++missionNo; ++loadNo; talk = null; game.persist?.(); game.dispose(); atlas.forget(); game = window.game = null; window.gameReady = false; modal('pause', false); ui.reset(); photos.place(null); tabName(choice.id); for (const i of ['pause', 'hud', 'job', 'phone', 'done']) show(i, false); show('start', true); step('home'); });
 /** While a dialog is open the rest of the page cannot be focused or clicked. */
 function modal(id, on) { show(id, on); const open = ['share', 'credits', 'board', 'atlas', 'pause', 'sides', 'brief'].find((i) => !$(i).hidden); for (const i of ['start', 'hud', 'pause', 'credits', 'board', 'sides', 'brief', 'atlas', 'share']) $(i).inert = !!open && i !== open; document.querySelector('footer').inert = !!open; }
 audio.changed(audio.on); $('sound').addEventListener('click', (e) => { audio.toggle(); if (e.detail) $('sound').blur(); }); // after a mouse click, Space belongs to the game again

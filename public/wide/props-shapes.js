@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { hash } from '../world.js';
 import { hardMaterial, foliageMaterial } from '../props-models.js';
 import { LITE, handOver } from '../device.js';
+import { streets } from '../cities/gulf.js';
 
 // Downtown is flat, so its shaders measure heights from 0. Out here they must measure from the foot of each thing.
 const hilly = (m, name) => { const f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { f(s, r); s.vertexShader = s.vertexShader.replace('cameraPosition.y * .7071', '(cameraPosition.y - instanceMatrix[3].y) * .7071'); s.fragmentShader = s.fragmentShader.replace('smoothstep(.55, .0, vAt.y)', 'smoothstep(.55, .0, vLp.y)'); }; m.customProgramCacheKey = () => 'wide ' + name; return m; };
@@ -84,13 +85,53 @@ export const fanPalm = () => levels((l) => {
   L.tint = [2.3, 1.35, 0.75]; for (let i = 0; i < dead; i++) L.frond([top[0], top[1] - 0.05 - hash(i) * 1.5, top[2]], i * 2.39996 + 1, -0.75 - hash(i + 9) * 0.6, 0.55, L.r(1.0, 2.1), l === 2 ? 1.1 : 0.75, 2, 0.62); return L.done();
 });
 
+/** Date palm as the cities plant it: a straight trunk trimmed all the way up, rough from the cut leaf stalks, and a full round crown; bunches of dates under it. */
+export const datePalm = () => levels((l) => {
+  const L = new Leafy(63), H = 6.4, n = [12, 6, 3][l], top = [0.1, H, 0.05]; L.tint = [0.7, 0.68, 0.66]; const at = (t) => [0.1 * t * t, -0.3 + (H + 0.3) * t, 0.05 * t]; if (l) L.tube(Array.from({ length: n }, (_, i) => at(i / (n - 1))), 0.3, 0.25, 'palmBark', [0, 6, 4][l], 1); else for (let i = 0; i < n; i++) L.tube([at(i / n), at((i + 0.96) / n)], 0.255, 0.32, 'palmBark', 9, 0.85 + 0.25 * hash(i)); // each ring of cut stalks stands out over the one below
+  L.tint = [0.8, 0.7, 0.55]; L.tube([[0.1, H - 0.7, 0.05], [0.1, H + 0.15, 0.05]], 0.3, 0.46, 'palmBark', [9, 6, 4][l], 0.9);
+  const live = [74, 36, 17][l], seg = [6, 4, 2][l]; L.tint = [0.86, 0.98, 0.92]; for (let i = 0; i < live; i++) { const t = i / live; L.frond([top[0], top[1] + 0.25 * (1 - t), top[2]], i * 2.39996, 1.42 - t * 1.75, 0.85 + t * 0.55, L.r(3.0, 3.9) * (0.82 + 0.18 * Math.sin(t * 3.14)), l === 2 ? 1.35 : 0.85, seg, 0.78 + 0.32 * (1 - t)); }
+  if (l < 2) { L.tint = [1.9, 1.05, 0.35]; for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.3; L.card(new THREE.Vector3(top[0] + Math.cos(a) * 0.62, top[1] - 0.45, top[2] + Math.sin(a) * 0.62), new THREE.Vector3(Math.cos(a), 0.1, Math.sin(a)), 0.7, 'cypress', new THREE.Vector3(Math.cos(a), 0.3, Math.sin(a)).normalize(), 0.7, 0, 1.2); } }
+  return L.done();
+});
+
+// ---------- for streets.green and the street furniture of streets.stuff: see props-green.js ----------
+/** Two metres of clipped hedge along z, one metre high and wide: a dark, dense body, near by with leaves all over it. */
+export const hedgePiece = (l) => {
+  const L = new Leafy(91); const face = (P, n, q) => { L.tint = [0.42 * q, 0.86 * q, 0.2 * q]; const id = P.map((p, i) => L.vert(p, n, uvIn('bark', [0.1, 0.9, 0.9, 0.1][i], [0.1, 0.1, 0.9, 0.9][i]), p[1] > 0.5 ? 1 : 0.5, 0)); L.i.push(id[0], id[1], id[2], id[0], id[2], id[3]); }, w = l ? 0.5 : 0.44, h = l ? 1 : 0.95, V = (x, y, z) => new THREE.Vector3(x, y, z);
+  face([[w, 0, 1], [w, 0, -1], [w, h, -1], [w, h, 1]], V(1, 0.25, 0), 1); face([[-w, 0, -1], [-w, 0, 1], [-w, h, 1], [-w, h, -1]], V(-1, 0.25, 0), 1); face([[-w, h, 1], [w, h, 1], [w, h, -1], [-w, h, -1]], V(0, 1, 0), 1.25); face([[-w, 0, 1], [w, 0, 1], [w, h, 1], [-w, h, 1]], V(0, 0.25, 1), 1); face([[w, 0, -1], [-w, 0, -1], [-w, h, -1], [w, h, -1]], V(0, 0.25, -1), 1);
+  L.tint = [1, 1, 1]; for (let i = 0, n = l ? 0 : 64; i < n; i++) { const k = i % 5, s = k < 2 ? 1 : -1, y = L.r(0.12, 0.92), z = L.r(-1, 1), at = k === 4 ? V(L.r(-0.4, 0.4), 0.96, z) : V(s * 0.45, y, z), n1 = k === 4 ? V(0, 1, 0) : V(s, 0.3, 0).normalize(); L.card(at, n1.clone().add(V(L.r(-0.3, 0.3), L.r(-0.2, 0.3), L.r(-0.3, 0.3))).normalize(), 0.42, i % 2 ? 'ficusA' : 'ficusB', n1, (0.55 + 0.45 * at.y) * L.r(0.85, 1.1), L.r(0, 6.28)); } return L.done();
+};
+/** A tree clipped to a dense ball on a short trunk, 4.6 m high. */
+export const roundTree = (l) => {
+  const L = new Leafy(95), Y = 3.1, R = 1.5, core = new THREE.IcosahedronGeometry(l === 2 ? R : R * 0.84, l === 2 ? 1 : 1), P = core.attributes.position; L.tube([[0, -0.2, 0], [0.05, 1, 0.02], [0, 2, 0]], 0.13, 0.1, 'bark', [7, 5, 3][l], 0.8);
+  L.tint = l === 2 ? [0.5, 0.98, 0.26] : [0.34, 0.7, 0.17]; for (let i = 0; i < P.count; i++) { const p = new THREE.Vector3().fromBufferAttribute(P, i), n = p.clone().normalize(), k = 1 + 0.07 * Math.sin(p.x * 5 + p.y * 3) + 0.05 * Math.sin(p.z * 7); L.i.push(L.vert([p.x * k, Y + p.y * k * 0.95, p.z * k], n, uvIn('bark', 0.5 + n.x * 0.4, 0.5 + n.z * 0.4), 0.72 + 0.3 * n.y, 0.3)); }
+  L.tint = [1, 1, 1]; for (let i = 0, n = [190, 70, 0][l]; i < n; i++) { const y = 1 - 2 * (i + 0.5) / n, q = Math.sqrt(1 - y * y), a = i * 2.39996, d = new THREE.Vector3(Math.cos(a) * q, y, Math.sin(a) * q); L.card(d.clone().multiplyScalar(R * L.r(0.86, 0.98)).add(new THREE.Vector3(0, Y, 0)), d.clone().add(new THREE.Vector3(L.r(-0.4, 0.4), L.r(-0.3, 0.4), L.r(-0.4, 0.4))).normalize(), [0.62, 1][l], i % 2 ? 'ficusA' : 'ficusB', d, (0.8 + 0.25 * y) * L.r(0.85, 1.1), L.r(0, 6.28)); } return L.done();
+};
+/** A post against parking, 0.95 m, in bands of two colours. */
+export const postShape = (a, b) => { const p = new Hard(); for (let i = 0; i < 5; i++) p.cyl(0.055, 0.055, 0.19, 0, 0.095 + i * 0.19, 0, [i % 2 ? b : a, 0, 0.5, 0], 8); return p.cyl(0.058, 0.02, 0.04, 0, 0.97, 0, [a, 0, 0.5, 0], 8).done(); };
+/** Two metres of railing along z, in the colour of the entry: `arch` upright bars that meet in pointed arches, `bars` plain uprights, `tubes` two pipes, `wall` a low parapet. */
+export const railShape = (style) => {
+  const p = new Hard(), W = ['#ffffff', 1, 0.45, 0.05]; if (style === 'wall') return p.box(0.22, 0.8, 2.01, 0, 0.4, 0, W).box(0.32, 0.1, 2.01, 0, 0.85, 0, W).done();
+  p.box(0.07, 1.12, 0.07, 0, 0.56, -1, W); if (style === 'tubes') { for (const y of [0.5, 1]) p.box(0.055, 0.055, 2, 0, y, 0, W); return p.done(); } p.box(0.045, 0.045, 2, 0, 0.16, 0, W).box(0.045, 0.05, 2, 0, 1.05, 0, W); const n = 8; for (let i = 0; i < n; i++) p.box(0.022, 0.88, 0.022, 0, 0.6, -0.875 + i * 0.25, W);
+  if (style === 'arch') for (let i = 0; i < n; i++) for (const s of [-1, 1]) p.box(0.02, 0.17, 0.022, 0, 0.97, -1 + (i + 0.5) * 0.25 - s * 0.031, W, s * 0.72); return p.done();
+};
+/** Roof of cloth over one parking place, on a steel arm from behind it. The car faces +z. */
+export const shadeShape = () => {
+  const p = new Hard(), C = ['#ffffff', 1, 0.9, 0], S = ['#c9ccca', 0, 0.5, 0.4], rows = [[-2.5, 2.35], [-0.9, 2.72], [0.9, 2.78], [2.6, 2.5]]; for (let i = 1; i < rows.length; i++) { const [z0, y0] = rows[i - 1], [z1, y1] = rows[i]; p.tri([-1.31, y0, z0], [1.31, y1, z1], [1.31, y0, z0], C).tri([-1.31, y0, z0], [-1.31, y1, z1], [1.31, y1, z1], C); }
+  return p.box(0.12, 2.6, 0.12, 0, 1.3, 2.55, S).box(0.08, 0.1, 5, 0, 2.62, 0.05, S, -0.02).box(2.62, 0.06, 0.06, 0, 2.34, -2.5, S).box(2.62, 0.06, 0.06, 0, 2.49, 2.6, S).done();
+};
+/** One metre of the city's own garden wall along x (`stuff.wall`): colour, cap, high, a lattice panel, balls on the piers. */
+export const wallShape = ({ colour = '#e6dcc4', cap = '#efe8d6', high = 1.9, lattice = null, balls = false }) => {
+  const p = new Hard(), M = [colour, 0, 0.95, 0], C = [cap, 0, 0.9, 0], low = lattice ? high * 0.5 : high; p.box(1, low, 0.24, 0, low / 2, 0, M); if (lattice) { p.box(0.16, high, 0.28, -0.42, high / 2, 0, M).box(0.84, high * 0.42, 0.03, 0.08, low + high * 0.23, 0, ['#3a352c', 0, 0.9, 0]); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) p.box(0.03, high * 0.5, 0.07, -0.23 + i * 0.21, low + high * 0.23, 0, [lattice, 0, 0.45, 0.3], 0, 0, s * 0.42); }
+  p.box(1, 0.1, 0.36, 0, high + 0.05, 0, C); if (balls) p.add(new THREE.SphereGeometry(0.12, 8, 6), C, -0.42, high + 0.21, 0); return p.done();
+};
+
 // ---------- invented adverts: nothing here is a real company, person or cause ----------
-const W = 512, H = 256, SW = 1024, SH = 1456, wide = [
-  ['#0f5f73', '#0a2c3d', 'صابون الأرز', 'SABOUN EL ARZ', '#f0d9a8', 'cedar'], ['#f4c430', '#ec8a22', 'منقوشة سخنة', "HOT MAN'OUSHE, ALL DAY", '#7a1f12', 'sun'], ['#e8e2d0', '#cdbb96', 'بن الجبل', 'JABAL COFFEE', '#5a2f1c', 'cup'], ['#123a63', '#2f86b5', 'نسيم البحر', 'NASSIM FANS & COOLERS', '#ffffff', 'wave'],
-  ['#7a1f45', '#d1495b', 'ليالي الصيف', 'SUMMER NIGHTS, OPEN AIR CINEMA', '#ffe2c4', 'moon'], ['#dfeadf', '#86b89c', 'زيت زيتون الضيعة', 'VILLAGE OLIVE OIL', '#1f5a45', 'leaf'], ['#f2f2ee', '#c9d6dd', 'فرش النوم الهادئ', 'QUIET SLEEP MATTRESSES', '#24476b', 'moon'], ['#d8412f', '#8f1d23', 'عصير طازج', 'FRESH POMEGRANATE JUICE', '#fff1dc', 'sun']];
+const W = 512, H = 256, SW = 1024, SH = 1456;
 export const wideCell = (id) => { const i = Math.floor(hash(id + 2) * 8); return [(i % 2 * W + 1) / SW, 1 - (Math.floor(i / 2) * H + H - 1) / SH, (W - 2) / SW, (H - 2) / SH]; };
 export const tallCell = (id) => { const i = Math.floor(hash(id + 1) * 4); return [(i * 256 + 1) / SW, 1 - (1024 + 431) / SH, 254 / SW, 430 / SH]; };
 export function adverts() {
+  const wide = streets().stuff.adverts;
   const k = LITE ? 0.5 : 1, c = document.createElement('canvas'); c.width = SW * k; c.height = SH * k; const x = c.getContext('2d'); x.scale(k, k); x.textAlign = 'center'; x.textBaseline = 'middle';
   const text = (t, X, Y, size, col, most) => { const font = /[\u0600-\u06ff]/.test(t) ? '"Geeza Pro", "Noto Naskh Arabic", "Segoe UI", sans-serif' : '"Avenir Next", "Helvetica Neue", "Segoe UI", sans-serif'; do x.font = `700 ${size}px ${font}`; while (x.measureText(t).width > most && --size > 10); x.fillStyle = col; x.fillText(t, X, Y); }, disc = (X, Y, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(X, Y, r, 0, 7); x.fill(); };
   const badge = (kind, X, Y, r, ink, paper) => {

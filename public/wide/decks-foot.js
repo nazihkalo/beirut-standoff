@@ -25,3 +25,19 @@ export function footbridges(roads, streets, terrain, height, stairs = []) {
   return out;
 }
 function meet(a, b, c, d) { const rx = b[0] - a[0], rz = b[1] - a[1], qx = d[0] - c[0], qz = d[1] - c[1], D = rx * qz - rz * qx; if (Math.abs(D) < 1e-9) return null; const u = ((c[0] - a[0]) * qz - (c[1] - a[1]) * qx) / D, v = ((c[0] - a[0]) * rz - (c[1] - a[1]) * rx) / D; return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? u : null; }
+
+/** Footbridges over water, in cities without a hand-made centre: a deck from bank to bank, level with both, at least LOW metres above the sea. The map has them as footways tagged as a bridge; those that cross a street are above.
+ *  `bank(x, z)`: the ground without its fall into the sea. `drawn(road)`: a landmark draws this one itself. A post near each end keeps cars off. Pieces like those of footbridges(), in the heights of the bare ground. */
+export function crossings(roads, terrain, bank, drawn) {
+  const LOW = 1.2, out = [], high = (p) => Math.max(LOW, bank(p[0], p[1]));
+  for (const r of roads) {
+    if (r.drivable || !r.bridge || drawn(r)) continue; const way = [0]; let wet = 0; for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 2)); way.push(way.at(-1) + L); for (let k = 0; k < n; k++) if (terrain.sea(a[0] + (b[0] - a[0]) * (k + 0.5) / n, a[1] + (b[1] - a[1]) * (k + 0.5) / n)) wet += L / n; }
+    const all = way.at(-1), ya = high(r.pts[0]), yb = high(r.pts.at(-1)), id = (k) => `w${r.id}_${k}`; if (wet < 4 || all < 6) continue; let n = 0, from = 'w' + r.ids[0];
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i], L = way[i] - way[i - 1]; if (L < 0.1) continue; const m = Math.max(1, Math.ceil(L / PIECE)), cuts = Array.from({ length: m + 1 }, (_, k) => L * k / m); if (i === 1 && L > 2.5) cuts.splice(1, 0, 1); if (i === r.pts.length - 1 && L > 2.5) cuts.splice(-1, 0, L - 1); cuts.sort((p, q) => p - q);
+      for (let k = 1; k < cuts.length; k++) { const P = (d) => [a[0] + (b[0] - a[0]) * d / L, a[1] + (b[1] - a[1]) * d / L], Y = (d) => ya + (yb - ya) * (way[i - 1] + d) / all, p = P(cuts[k - 1]), q = P(cuts[k]), end = i === r.pts.length - 1 && k === cuts.length - 1, to = end ? 'w' + r.ids.at(-1) : id(n++); if (cuts[k] - cuts[k - 1] < 0.05 && !end) { n--; continue; }
+        out.push({ a: p, b: q, na: from, nb: to, ya: Y(cuts[k - 1]), yb: Y(cuts[k]), ta: terrain.at(...p), tb: terrain.at(...q), w: Math.max(WIDE, r.width), road: r, level: 1, foot: true, stair: false, ...((way[i - 1] + cuts[k] < 1.1 && all > 6) || (!end && way[i - 1] + cuts[k] > all - 1.1) ? { post: q } : {}) }); from = to; }
+    }
+  }
+  return out;
+}

@@ -36,6 +36,9 @@ const ask = (path, env, what) => {
   return fetch('https://graph.mapillary.com' + path, { headers: { Authorization: 'OAuth ' + env.MAPILLARY_ACCESS_TOKEN }, signal: AbortSignal.timeout(30000) }).then((r) => { if (!r.ok) throw new HttpError(502, what); return r; }, () => { throw new HttpError(502, what); });
 };
 
+/** Cities besides Beirut whose players meet in a room of their own: the same as in public/cities/index.js, which would bring the whole game along. */
+const OTHERS = ['dubai', 'manama', 'kuwait'];
+
 async function handle(req, env, ctx) {
   const url = new URL(req.url), q = url.searchParams, path = url.pathname;
   const live = path === '/api/live' ? env.STREET : path === '/api/roam' ? env.ROAM : null;
@@ -45,6 +48,7 @@ async function handle(req, env, ctx) {
     if (env.LIVE_LIMIT && !(await env.LIVE_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'local' })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
     const join = (name, at) => live.get(live.idFromName(name)).fetch(new Request(at, { headers: { Upgrade: 'websocket' } })); // the visitor's address stays here
     if (path === '/api/live') return join('beirut', url);
+    const city = q.get('city'); if (city !== null) { if (!OTHERS.includes(city)) throw new HttpError(404, 'Not found.'); const r = await join(`${city}-0`, `${url.origin}/api/roam?room=${ROOMS - 1}`); if (r.status !== 409) return r; throw new HttpError(503, 'Too many players right now.'); } // one room, with the smallest share of messages
     for (let k = 0; k < ROOMS; k++) { const r = await join(`room-${k}`, `${url.origin}/api/roam?room=${k}`); if (r.status !== 409) return r; } // the first room with space, so that people meet
     throw new HttpError(503, 'Too many players right now.');
   }

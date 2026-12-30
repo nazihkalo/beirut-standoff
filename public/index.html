@@ -6,7 +6,7 @@
 <main id="start" data-step="home">
   <div class="art" aria-hidden="true"></div><p id="t-here" hidden></p>
   <div class="card">
-    <section id="n-home"><h1>Beirut <br>Standoff</h1><p>Take a side in a street standoff. Or take the whole city.</p>
+    <section id="n-home"><div id="n-cities" role="group" aria-label="City"></div><h1>Beirut <br>Standoff</h1><p>Take a side in a street standoff. Or take the whole city.</p>
       <div class="lead"><button id="n-play" class="go" type="button">Play</button><button id="s-board" type="button" hidden>Leaderboard</button></div>
       <button id="s-share" type="button"><img src="/assets/cards/mosque-s.jpg" alt="" width="96" height="50"><span><b>Invite friends</b>Pick a picture card and send it</span><i><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 13v6h14v-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Share</i></button></section>
     <section id="n-who" hidden><div class="step"><button class="back" type="button">Back</button><div><h2 tabindex="-1">Who are you?</h2><p id="n-where"></p></div></div>
@@ -19,7 +19,7 @@
     <div class="m-head"><button class="back" type="button">Back</button><div><h2 tabindex="-1">Where in Beirut?</h2><p>Pick a mission, or start anywhere on the map.</p></div></div>
     <p class="m-said" role="status"></p><div class="m-zoom"><button class="m-in" type="button" aria-label="Closer">+</button><button class="m-out" type="button" aria-label="Further away">−</button></div>
     <div class="m-tip" aria-hidden="true" hidden><img alt=""><b></b><span></span></div></section>
-  <div class="foot">Inspired by the protests of December 2026. The people, the street battle and its outcome are invented. If you open the real street view, your spot in the game goes to Mapillary.<span id="s-writer"> Place names in the game go to Claude to write jobs.</span> Built by <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a>. <button id="s-credits" type="button">Credits</button></div>
+  <div class="foot"><span id="s-real">Inspired by the protests of December 2026. The people, the street battle and its outcome are invented. </span>If you open the real street view, your spot in the game goes to Mapillary.<span id="s-writer"> Place names in the game go to Claude to write jobs.</span> Built by <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a>. <button id="s-credits" type="button">Credits</button></div>
 </main>
 <div id="loading" hidden><div class="art" aria-hidden="true"></div><div class="body"><h2 id="l-place"></h2><p id="l-step" role="status"></p><div id="l-track"><i id="l-bar"></i></div><p id="l-tip"></p><button id="l-cancel" class="plain" type="button">Cancel</button></div></div>
 <div id="hud" hidden>

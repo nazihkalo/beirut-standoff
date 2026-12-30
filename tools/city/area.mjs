@@ -1,3 +1,9 @@
-/** The mapped area: all of Beirut, its southern suburbs, the airport, and the start of Bourj Hammoud. */
-export const BOX = { s: 33.803, n: 33.912, w: 35.464, e: 35.552 };
-export const HOME = { lat: 33.8953, lon: 35.506 }; // the origin of the game world: downtown
+// Which city the tools work on: --city <id> on the command line, else Beirut. Its box and its origin stand in public/cities/index.js.
+import path from 'node:path';
+import { CITIES } from '../../public/cities/index.js';
+const at = process.argv.indexOf('--city'), id = at < 0 ? 'beirut' : process.argv[at + 1];
+if (!Object.hasOwn(CITIES, id)) throw new Error(`--city needs one of: ${Object.keys(CITIES).join(', ')}`);
+if (at >= 0) process.argv.splice(at, 2); // so that every tool reads its other arguments as before
+export const CITY = CITIES[id], BOX = CITY.box, HOME = CITY.home, CORE = CITY.core;
+/** The raw material of this city, and the folder in public/ with what the game streams. */
+export const RAW = path.resolve('.cache', id), DATA = path.resolve('public', CITY.data);

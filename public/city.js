@@ -12,6 +12,8 @@ import { Town, lastSpot } from './wide/places.js';
 import { LITE } from './device.js';
 import { RAISE } from './war.js';
 import { GirlDay } from './girl-day.js';
+import { here } from './cities/here.js';
+import { Folk } from './city-folk.js';
 import { FACTIONS, SIDES, JOBS, CONTACTS, EVENTS, SHIFT, DRIFT, CityRun, tidy, rank, earn, join, leave, price, settle, counter, roadside, spread } from './city-rules.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), money = (n) => '$' + n.toLocaleString('en');
@@ -27,24 +29,24 @@ export class City {
   /** `on` are the page's parts: meet(panel or null), chore(kind) for the older jobs, raised(corner, side) for the war everyone shares, war() with its numbers or null, changed() when something should be saved. */
   constructor(g, saved, on) {
     this.g = g; this.on = on; this.s = tidy(saved); this.worn = null; this.last = this.s.at || null; this.begun = false; this.plain = { root: g.me.root, rig: g.me.rig, wear: g.me.wear }; this.looks = {}; this.panel = null; this.shut = null; this.next = { event: 45, rival: 110, rent: 60, crew: 0 }; this.event = null; this.held = null;
-    const w = g.world; if (w.wide) this.last = lastSpot(saved, w.wide); const home = (f) => { const [x, z] = w.toLocal(...HOMES[f]); return Math.hypot(x, z) < 480 ? roadside(w, g.road, nearestNode(w.graph, x, z, true)) : null; };
-    const hqs = []; for (const f of SIDES) { const at = home(f) || spread(w, g.road, 1, 200, hqs)[0]; if (at) hqs.push({ ...at, id: 'hq:' + f, kind: 'hq', faction: f, name: FACTIONS[f].name, colour: FACTIONS[f].hex }); }
-    this.turf = spread(w, g.road, CORNERS.length, 150, hqs).map((at, i) => ({ ...at, id: 't' + i, kind: 'turf', name: CORNERS[i], owner: this.s.turf['t' + i] || null }));
-    const people = spread(w, g.road, CONTACTS.length, 95, [...hqs, ...this.turf, ...(g.garage ? [g.garage] : [])]).map((at, i) => ({ ...at, id: 'c:' + CONTACTS[i].id, kind: 'contact', contact: CONTACTS[i], name: CONTACTS[i].name, colour: 0xffffff }));
+    const w = g.world, sided = this.sided = w.wide?.place.sides ?? true; if (w.wide) this.last = lastSpot(saved, w.wide); const home = (f) => { const [x, z] = w.toLocal(...HOMES[f]); return Math.hypot(x, z) < 480 ? roadside(w, g.road, nearestNode(w.graph, x, z, true)) : null; };
+    const hqs = []; for (const f of sided ? SIDES : []) { const at = home(f) || spread(w, g.road, 1, 200, hqs)[0]; if (at) hqs.push({ ...at, id: 'hq:' + f, kind: 'hq', faction: f, name: FACTIONS[f].name, colour: FACTIONS[f].hex }); }
+    this.turf = spread(w, g.road, sided ? CORNERS.length : 0, 150, hqs).map((at, i) => ({ ...at, id: 't' + i, kind: 'turf', name: CORNERS[i], owner: this.s.turf['t' + i] || null }));
+    const people = spread(w, g.road, sided ? CONTACTS.length : 0, 95, [...hqs, ...this.turf, ...(g.garage ? [g.garage] : [])]).map((at, i) => ({ ...at, id: 'c:' + CONTACTS[i].id, kind: 'contact', contact: CONTACTS[i], name: CONTACTS[i].name, colour: 0xffffff }));
     this.posts = [...hqs, ...people]; for (const p of this.posts) this.mark(p); for (const t of this.turf) this.flag(t); for (const h of hqs) this.park(h);
-    this.pointer = makePointer(); this.pointer.visible = false; g.scene.add(this.pointer); this.man(true); this.dressUp(); this.town = w.wide ? new Town(this) : null; this.day = g.me.girl ? new GirlDay(this) : null;
+    this.pointer = makePointer(); this.pointer.visible = false; g.scene.add(this.pointer); this.man(true); this.dressUp(); this.town = w.wide ? new Town(this) : null; this.folk = sided ? null : new Folk(this); this.day = g.me.girl ? new GirlDay(this) : null;
   }
   get faction() { return this.s.faction; }
   /** The patrol loses interest faster when a crowd hides you. */
   get cool() { return this.faction === 'protest' ? 2 : 1; }
   /** Which side to paint the player's name in, and how they rank there. */
-  get title() { const f = this.faction; return this.day ? 'Fashionably late' : f ? `${FACTIONS[f].ranks[rank(this.s.standing[f])]}, ${FACTIONS[f].name.replace('The ', '')}` : 'Works for nobody'; }
+  get title() { const f = this.faction; return this.day ? 'Fashionably late' : this.folk ? here.place.name : f ? `${FACTIONS[f].ranks[rank(this.s.standing[f])]}, ${FACTIONS[f].name.replace('The ', '')}` : 'Works for nobody'; }
   hq(f) { return this.posts.find((p) => p.id === 'hq:' + f); }
   save() { const m = this.g.car || this.g.me, at = this.begun ? [Math.round(m.x), Math.round(m.z)] : this.last; return { ...this.s, ...(at && { at }), turf: Object.fromEntries(this.turf.filter((t) => t.owner).map((t) => [t.id, t.owner])) }; }
 
   // ---------- setting the stage ----------
   mark(p, small = p.kind !== 'hq') { const g = this.g, m = makeBeacon(p.colour); m.position.set(p.x, g.y(p.x, p.z) + 0.05, p.z); m.scale.setScalar(small ? 0.32 : 0.62); g.scene.add(m); p.m = m; p.sign = textSprite(p.name, { dot: '#' + p.colour.toString(16).padStart(6, '0') }); p.sign.position.set(p.x, g.y(p.x, p.z) + 3, p.z); g.scene.add(p.sign); }
-  unmark(p) { const g = this.g; g.scene.remove(p.m, p.sign); p.sign.material.map.dispose(); p.sign.material.dispose(); p.m.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
+  unmark(p) { const g = this.g; g.scene.remove(p.m, p.sign); p.sign.material.map.dispose(); p.sign.material.dispose(); p.m.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); }
   flag(t) {
     const g = this.g, root = new THREE.Group(), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 5, 10).translate(0, 2.5, 0), new THREE.MeshStandardMaterial({ color: 0xc9cdcf, metalness: 0.6, roughness: 0.4 })), cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.95, 10, 1).translate(0.77, 0, 0), new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85 })); pole.castShadow = cloth.castShadow = true;
     const ring = new THREE.Mesh(new THREE.RingGeometry(2.7, 2.95, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false })); ring.position.y = 0.08; ring.renderOrder = 14; root.add(pole, cloth, ring); root.position.set(t.x, g.y(t.x, t.z), t.z); g.scene.add(root); Object.assign(t, { root, cloth, ring, up: t.owner ? 1 : 0 }); this.colour(t);
@@ -84,7 +86,7 @@ export class City {
   offer(p) {
     const g = this.g, busy = !!this.run, act = (label, run, note = '', off = false) => ({ label, note, off, run: () => { this.close(); run(); } });
     if (p.kind === 'event') return { at: p, who: p.name, title: p.event.yes, text: p.event.text, options: [act(p.event.yes, () => { this.endEvent(); this.start(p.event.job, p); }, money(p.event.job.pay))] };
-    if (p.kind === 'contact') { const c = p.contact; return { at: p, who: c.name, title: c.title, text: c.text, options: [act(busy ? 'Drop what I am doing and start' : 'I am in', () => { this.drop(); if (c.id === 'girl') this.day.start(); else if (c.id === 'service') this.start(SHIFT); else if (c.id === 'drift') this.start(DRIFT); else this.on.chore(c.id); })] }; }
+    if (p.kind === 'contact') { const c = p.contact; return { at: p, who: c.name, title: c.title, text: c.text, options: [act(busy ? 'Drop what I am doing and start' : 'I am in', () => { this.drop(); if (c.id === 'girl') this.day.start(); else if (c.id === 'service') this.start({ ...SHIFT, giver: c.name }); else if (c.id === 'drift') this.start({ ...DRIFT, giver: c.name }); else this.on.chore(c.id); })] }; }
     if (this.day) return { at: p, who: FACTIONS[p.faction].boss, title: FACTIONS[p.faction].name, colour: FACTIONS[p.faction].colour, text: 'With those nails? No. But I love the bag.', options: [] };
     const f = p.faction, F = FACTIONS[f], s = this.s, options = [], cost = price(s, f), mine = this.faction === f;
     if (!busy && !cost) for (const j of this.board(f)) options.push(act(j.title, () => this.start(j), money(j.pay)));
@@ -103,7 +105,7 @@ export class City {
   thrownOut(f) { this.g.audio.fail(); this.g.ui.moment('fail', FACTIONS[f].name, 'You are out', 'They found out who you have been helping', 4600); this.dressUp(); }
   /** Called when the player takes a vehicle. What it costs them depends on whose it was, and on who they are. */
   took(c, driver) {
-    const g = this.g, army = c.cop || c.m.armour; c.top ??= TOP[c.m.type]; if (c.cop) { g.cops = g.cops.filter((q) => q !== c); g.leaving = g.leaving.filter((q) => q !== c); }
+    const g = this.g, army = c.cop || c.m.armour; c.top ??= TOP[c.m.type]; if (this.folk) return; if (c.cop) { g.cops = g.cops.filter((q) => q !== c); g.leaving = g.leaving.filter((q) => q !== c); }
     if (army && this.faction !== 'forces') { g.addHeat(2); return g.ui.toast(c.m.armour ? `You are stealing ${c.m.type === 'tank' ? 'a tank' : 'an armoured carrier'}. They noticed` : 'You took a patrol car. They noticed'); }
     if (!driver || this.faction === 'forces') return; if (this.faction !== 'valet') return g.addHeat(1);
     if (g.t > (this.tipped || 0)) { this.tipped = g.t + 40; g.cash += 40; g.ui.reward(40); g.ui.toast('They hand you the keys and a tip'); }
@@ -165,7 +167,7 @@ export class City {
   // ---------- passengers ----------
   waitFor(at) { this.clearRider(); const g = this.g, q = roadside(g.world, g.road, at.node) || at, p = g.spawnPed(null, q); this.rider = this.stand(p, q, Math.atan2(at.x - q.x, at.z - q.z), 'stand'); this.town?.settle(this.rider, at); }
   seat(c) { return new THREE.Vector3(-2 * (c.m.seat.position.x || 0.36), -0.38, 0); }
-  pickUp(c) { const g = this.g, p = this.rider; g.run.ride = c; if (!p || !p.root) return; g.peds = g.peds.filter((q) => q !== p); p.stay = null; g.scene.remove(p.root); if (!c.m.armour) { p.root.rotation.x = 0; g.seatDriver(c, p); p.root.position.copy(this.seat(c)); } this.riding = c; g.audio.door(); g.say(g.me, pick(['Hello! Straight ahead, then you ask someone', 'Thank God. Drive', 'Do you mind if I eat in here?', 'My cousin drives faster, but fine'])); }
+  pickUp(c) { const g = this.g, p = this.rider; g.run.ride = c; if (!p || !p.root) return; g.peds = g.peds.filter((q) => q !== p); p.stay = null; g.scene.remove(p.root); if (!c.m.armour) { p.root.rotation.x = 0; g.seatDriver(c, p); p.root.position.copy(this.seat(c)); } this.riding = c; g.audio.door(); g.say(g.me, pick(here.place.map.words.cab)); }
   alight(c) { const g = this.g, p = this.rider; if (!p || !this.riding) return; p.root.parent?.remove(p.root); p.root.scale.setScalar(1); const d = g.doorPoint(c, -1, 1.7), w = g.world.walls.resolve(d.x, d.z, 0.4); g.scene.add(p.root); g.peds.push(p); g.spawnPed(p, { x: w.x, z: w.z }); p.fear = 0; p.keep = false; this.rider = this.riding = null; g.audio.door(); }
   clearRider() { if (!this.rider) return; if (this.riding) return this.alight(this.riding); this.rider.keep = false; if (this.rider.stay) this.g.crowd.leave(this.rider); this.rider = null; }
 
@@ -182,6 +184,7 @@ export class City {
   }
   /** The flags as everyone else sees them. `no` means the server turned down the flag this player just raised. */
   sync(w, no = null) {
+    if (this.folk) return;
     const g = this.g, first = !this.shared; this.shared = true; if (no) g.cash = Math.max(0, g.cash - 100); // the reward for that flag goes back
     if (no === 'held') g.ui.toast('Somebody got there first. Give it a moment, then try again');
     for (const t of this.turf) {
@@ -192,6 +195,7 @@ export class City {
   }
   /** Once a day: who won the last war, and a share of it for those on the winning side. */
   prize(won) {
+    if (this.folk) return;
     const g = this.g, s = this.s; if (!won || s.paid === won.d) return; s.paid = won.d; const F = FACTIONS[won.f], mine = this.faction === won.f; if (mine) { g.cash += 500; g.ui.reward(500); g.audio.win(); }
     g.ui.moment('place', 'The last war for the city', `${F.name} won`, mine ? 'Your share is $500. A new war is on' : 'A new war is on. Every corner counts', 5600); this.on.changed();
   }
@@ -225,7 +229,7 @@ export class City {
   /** Where a visit can begin: where you left off, where the game always started, anything you could walk to, and any sight you have found. */
   starts() {
     const g = this.g, n = g.g.nodes[g.world.spawn], out = []; if (this.last) out.push({ kind: 'start', name: 'Where you left off', note: 'Carry on from the same street', colour: '#ff8c1e', x: this.last[0], z: this.last[1] });
-    out.push({ kind: 'start', usual: true, name: 'Beside the Al-Amin Mosque', note: 'The middle of downtown, close to everything', colour: '#ff8c1e', x: g.me.x, z: g.me.z, node: g.world.spawn }); return [...out, ...(this.town?.starts || []), ...this.places().filter((p) => p.kind !== 'garage' && (p.kind !== 'sight' || p.known))];
+    if (this.sided) out.push({ kind: 'start', usual: true, name: 'Beside the Al-Amin Mosque', note: 'The middle of downtown, close to everything', colour: '#ff8c1e', x: g.me.x, z: g.me.z, node: g.world.spawn }); return [...out, ...(this.town?.starts || []), ...this.places().filter((p) => p.kind !== 'garage' && (p.kind !== 'sight' || p.known))];
   }
   /** Puts the player down at a chosen spot, a few steps from whoever stands there, with their own car at the nearest free kerb. */
   arrive(p) {
@@ -244,7 +248,7 @@ export class City {
   }
 
   step(dt) {
-    const g = this.g, me = g.me, car = me.state === 'car' ? g.car : null; this.dressUp(); this.town?.step(); if (car?.m.turret) car.m.turret.rotation.y += wrap(wrap(g.yaw - car.h) - car.m.turret.rotation.y) * (1 - Math.exp(-3 * dt));
+    const g = this.g, me = g.me, car = me.state === 'car' ? g.car : null; this.dressUp(); this.town?.step(); this.folk?.step(dt); if (car?.m.turret) car.m.turret.rotation.y += wrap(wrap(g.yaw - car.h) - car.m.turret.rotation.y) * (1 - Math.exp(-3 * dt));
     for (const p of this.posts) { p.m.tick(g.t); p.m.visible = g.near(p, 200); g.fitText(p.sign, p.kind === 'hq' ? 150 : 70); }
     this.stepTurf(dt); this.stepLife(dt); this.day?.step(dt); if (this.panel?.choice || g.arrest) return;
     const still = me.state === 'foot' || (car && Math.abs(car.f) < 3), at = still && !g.atGarage ? this.posts.filter((p) => D(p, me) < (car ? HERE + 4 : HERE)).sort((a, b) => D(a, me) - D(b, me))[0] : null;

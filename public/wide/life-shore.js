@@ -1,7 +1,8 @@
 // Life along the sea: where the walk beside the railing runs, and who stops there. The railing belongs to sea.js, which leaves it as walls 1.05 m high that nobody owns.
 // Pure: no drawing, everything is handed in, so test/life.test.mjs can check it.
 import { hash } from '../world.js';
-const MEN = ['tee', 'long', 'white', 'denim', 'jacket', 'tee2', 'long2', 'elder'], ALL = [...MEN, 'f_tee', 'f_pony', 'f_shirt', 'f_bob', 'hijab', 'f_lady'], pick = (l, h) => l[Math.floor(h * l.length) % l.length];
+import { streets } from '../cities/gulf.js';
+const pick = (l, h) => l[Math.floor(h * l.length) % l.length];
 /** Nobody else's: a wall of the railing. */
 export const isRail = (s) => s.h === 1.05 && !s.owner;
 
@@ -28,13 +29,13 @@ export function walkway(rails, free, open, from = [2.9, 2.3, 3.8, 1.7]) {
 }
 
 /** Who stops by the sea, as parties for life.js: two at the railing, somebody fishing, friends on chairs they brought, people on a bench, a cart with coffee and kaak. Always the same for the same railing. */
-export function stops(rails, benches, free) {
-  const out = []; let way = 40, carts = 60;
+export function stops(rails, benches, free, inside = null) {
+  const { shoreMen: MEN, shoreWomen, cart } = streets().people, ALL = [...MEN, ...shoreWomen], out = []; let way = 40, carts = 60;
   const person = (s, n, act, more) => ({ seat: -1, stand: null, act, look: pick(ALL, hash(s + n * 7.7)), every: 7 + hash(s + n * 3.1) * 8, off: hash(s + n * 5.3) * 20, wide: hash(s + n * 9.1), ...more }), talk = (h) => pick(['talk', 'phone', 'coffee', 'talk', 'smoke', 'talk'], h);
   for (const q of rails) {
     way += q.L; carts += q.L; if (q.L < 3) continue; const x = (q.a[0] + q.b[0]) / 2, z = (q.a[1] + q.b[1]) / 2, s = Math.abs(Math.round(x * 13.7) * 31 + Math.round(z * 7.3)) % 1000003, tx = (q.b[0] - q.a[0]) / q.L, tz = (q.b[1] - q.a[1]) / q.L, sea = Math.atan2(q.nx, q.nz), r = hash(s + 1);
     const at = (along, back, h = sea) => ({ x: x + tx * along - q.nx * back, z: z + tz * along - q.nz * back, h }), P = at(0, 1), party = { x: P.x, z: P.z, h: sea, kind: 'shore', shore: true, table: null, seats: [], people: [], things: [] };
-    if (carts > 170) { // the cart stands back from the railing, its owner behind it, a customer in front
+    if (cart && carts > 170) { // the cart stands back from the railing, its owner behind it, a customer in front
       const c = [6.4, 5.4, 4.6].map((d) => at(0, d)).find((p) => free(p.x, p.z, 1.3));
       if (c) { carts = 0; way = 0; party.x = c.x; party.z = c.z; party.things.push({ kind: 'cart', ...c, h: sea + Math.PI }); const b = Number(((c.x - x) * -q.nx + (c.z - z) * -q.nz).toFixed(2)); party.people.push(person(s, 1, 'fold', { stand: 'cart', at: at(0.1, b - 1, sea + Math.PI), look: pick(MEN, r) }), person(s, 2, 'coffee', { stand: 'cart', at: at(-0.35, b + 0.95) }), person(s, 3, 'talk', { stand: 'cart', at: at(0.5, b + 1, sea - 0.25) })); out.push(party); continue; }
     }
@@ -47,6 +48,7 @@ export function stops(rails, benches, free) {
       const n = 2 + (hash(s + 2) < 0.5); if (![-1, 0, 1].every((k) => { const p = at(k, 1.7); return free(p.x, p.z, 0.6); })) continue; way = 0; const pipe = hash(s + 4) < 0.4;
       for (let i = 0; i < n; i++) { const k = (i - (n - 1) / 2), c = at(k * 1.05, 1.7 + Math.abs(k) * -0.25, sea - k * 0.45 * Math.sign(tx * q.nz - tz * q.nx)); party.seats.push(c); party.things.push({ kind: 'chair', ...c }); party.people.push(person(s, i + 1, i === 0 && pipe ? 'hose' : pick(['coffee', 'talk', 'both', 'phone', 'coffee'], hash(s + 20 + i)), { seat: i })); }
     } else continue;
+    if (inside && party.people.some((p) => p.at && inside(p.at.x, p.at.z))) continue;
     out.push(party);
   }
   // Benches that look at the sea: every second one is taken.

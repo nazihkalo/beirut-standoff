@@ -32,6 +32,7 @@ if (!beirut) {
   swap('href="assets/ui/title.webp"', 'href="/assets/ui/region.jpg"'); swap('<body>', '<body class="elsewhere region">'); swap('<h1>Beirut <br>Standoff</h1>', `<h1>${S.name}</h1>`); swap('Take a side in a street standoff. Or take the whole city.', 'Pick a city, take any car and go for a drive.');
   swap('<button id="s-credits"', '<a href="https://beirutstandoff.app" target="_blank" rel="noopener">Play Beirut Standoff</a> <button id="s-credits"');
   page = page.replace('/assets/ui/share.jpg?v=2', `/assets/ui/share-${S.id}.jpg`);
+  const own = page.match(/\n *<p>If you share the game, open Friends,[^\n]*/)[0]; swap(own, ''); swap('Apart from a profile for friends, nothing else', 'Nothing else'); // profiles and friends are on Beirut Standoff only
 }
 if (site && !beirut) swap(`content="/assets/ui/share-${S.id}.jpg"`, `content="${site}/assets/ui/share-${S.id}.jpg"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`); else if (site) swap('content="/assets/ui/share.jpg?v=2"', `content="${site}/assets/ui/share.jpg?v=2"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`);
 swap('Some missions are written by Claude.', '');

@@ -1,5 +1,5 @@
 // Small pure rules of play: gears, junctions, discoveries, camera clearance. No rendering, so all of it is unit tested.
-import { nodesNear } from './world.js';
+import { nearestNode, nodesNear, route } from './world.js';
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -102,24 +102,37 @@ export function sees(walls, x, z, tx, tz, y1, own = null, y0 = 1.6) {
 /**
  * Cost from every node to one target, and the next node on the way, so a route can start from whichever nearby node suits the car best.
  * With `wrong` above 1, a metre against a one-way street costs that many: cars go round, unless there is no other way. `metres` is the real length.
+ * The city has a hundred thousand nodes and most targets are a few streets away. So with `later` nothing is worked out yet: `reach(nodes)` works outwards from the target until those nodes, and with them the whole way from there, are final, and carries on from there the next time. Read only nodes that were asked for. The answers are the same as after working out everything.
  */
-export function field(g, to, wrong = 1) {
+export function field(g, to, wrong = 1, later = false) {
   const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity), metres = new Float64Array(n).fill(Infinity), next = new Int32Array(n).fill(-1), done = new Uint8Array(n), buckets = [[to]]; dist[to] = metres[to] = 0; // buckets of 4 m keep this near linear
-  for (let b = 0; b < buckets.length; b++) { const q = buckets[b]; if (q) for (let k = 0; k < q.length; k++) {
-    const v = q[k]; if (done[v] || dist[v] >= (b + 1) * 4) continue; done[v] = 1;
-    for (const { to: w, e, fwd } of g.nodes[v].adj) { const d = dist[v] + e.len * (fwd && e.road?.oneway ? wrong : 1); if (d < dist[w] - 1e-9) { dist[w] = d; metres[w] = metres[v] + e.len; next[w] = v; done[w] = 0; (buckets[Math.floor(d / 4)] ||= []).push(w); } } // we drive w to v, so v to w being "forward" means against the arrow
-  } }
-  return { dist, metres, next, to };
+  let b = 0; const f = { dist, metres, next, to, reach(nodes) {
+    for (let i = 0; b < buckets.length; b++) {
+      if (nodes) { while (i < nodes.length && dist[nodes[i]] < b * 4) i++; if (i === nodes.length) break; } // all that is nearer than this bucket cannot change any more
+      const q = buckets[b]; if (q) for (let k = 0; k < q.length; k++) {
+        const v = q[k]; if (done[v] || dist[v] >= (b + 1) * 4) continue; done[v] = 1;
+        for (const { to: w, e, fwd } of g.nodes[v].adj) { const d = dist[v] + e.len * (fwd && e.road?.oneway ? wrong : 1); if (d < dist[w] - 1e-9) { dist[w] = d; metres[w] = metres[v] + e.len; next[w] = v; done[w] = 0; (buckets[Math.floor(d / 4)] ||= []).push(w); } } // we drive w to v, so v to w being "forward" means against the arrow
+      }
+      buckets[b] = null;
+    }
+    return f;
+  } };
+  return later ? f : f.reach();
 }
 /** Best way to join a route from a car at (x, z, h): short, in sight, and not behind it. `sees` answers true, false, or the extra metres a node is worth avoiding by. */
 export function join(g, f, x, z, h, sees, turn = 7) {
   let best = -1, bc = Infinity, near = -1, nd = Infinity;
-  const close = nodesNear(g, x, z, 90); for (const i of close.length ? close : g.main) {
+  const close = nodesNear(g, x, z, 90); f.reach(close.filter((i) => Math.hypot(g.nodes[i].x - x, g.nodes[i].z - z) <= 42)); for (const i of close.length ? close : g.main) {
     const n = g.nodes[i], dx = n.x - x, dz = n.z - z, d = Math.hypot(dx, dz); if (d < nd) { nd = d; near = i; } if (d > 42 || f.dist[i] === Infinity) continue;
     const c = f.dist[i] + d * 1.15 + (h === null || d < 4 ? 0 : Math.abs(wrap(Math.atan2(dx, dz) - h)) * turn); if (c >= bc) continue; const s = sees(n); if (s === false) continue; const k = c + (s === true ? 0 : s); if (k < bc) { bc = k; best = i; }
   }
-  if (best < 0) best = near; if (f.dist[best] === Infinity) return null;
+  if (best < 0) f.reach([best = near]); if (f.dist[best] === Infinity) return null;
   const path = []; for (let v = best; v !== -1; v = f.next[v]) path.push(v); return { path, length: f.metres[best] };
+}
+/** A way off for a patrol car that gives up: to any crossing 450 to 600 m from here. It is gone within 40 seconds, 440 m at its pace, so the rest of the city need not be searched. On a small map with nothing that far, anywhere out of sight. */
+export function wayOff(g, x, z, random = Math.random) {
+  const off = (i) => Math.hypot(g.nodes[i].x - x, g.nodes[i].z - z), ring = nodesNear(g, x, z, 600).filter((i) => off(i) > 450), far = ring.length ? ring : g.main.filter((i) => off(i) > 180);
+  return (far.length && route(g, nearestNode(g, x, z), far[Math.floor(random() * far.length)])?.path.map((i) => g.nodes[i])) || [{ x, z }];
 }
 /** Fastest safe speed now, given the corners ahead and how hard the car can brake. `pts` starts with the car itself. */
 export function cornerSpeed(pts, top, brake = 6) {

@@ -1,4 +1,4 @@
-// Paints the map of the region for the start page of the site with many cities: public/assets/ui/region.jpg, and public/region.js with every city of docs/middle-east-cities.csv.
+// Paints the map of the region for the start page of the site with many cities: public/assets/ui/region.jpg, and public/region.js with the cities of docs/middle-east-cities.csv that can be built.
 //   node tools/city/region.mjs
 // Heights: Terrain Tiles on AWS, the same as for the cities. Coasts and mountains only: borders are left out on purpose.
 import { execFileSync } from 'node:child_process';
@@ -23,6 +23,9 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
 }
 const to = path.join(ROOT, 'public/assets/ui/region.jpg'); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${H}`, '-i', '-', '-vf', `scale=${OUT}:-2:flags=area`, '-q:v', '4', to], { ...big, input: pix });
 const [head, ...rows] = (await readFile(path.join(ROOT, 'docs/middle-east-cities.csv'), 'utf8')).replace(/^\uFEFF/, '').trim().split(/\r?\n/).map((l) => l.split(',')), col = (n) => head.indexOf(n), built = new Set(Object.values(CITIES).map((c) => c.name));
-const list = rows.map((r) => [r[col('city')], r[col('city_ar')], +(+r[col('lat')]).toFixed(3), +(+r[col('lon')]).toFixed(3)]).filter((r) => !built.has(r[0])); if (list.some((r) => !(r[2] > 5 && r[3] > 5))) throw new Error('a city without a place');
-await writeFile(path.join(ROOT, 'public/region.js'), `// Written by tools/city/region.mjs. BOX: what assets/ui/region.jpg shows, in web map tiles of zoom ${Z}. LATER: cities that are on the map but not built yet, [name, Arabic name, lat, lon].\nexport const BOX = { z: ${Z}, x0: ${X0}, x1: ${X1}, y0: ${Y0}, y1: ${Y1} };\nexport const LATER = [\n${list.map((r) => '  ' + JSON.stringify(r)).join(',\n')},\n];\n`);
+// Only cities with enough street photos to build from: at least half the roads of the best 1.2 km square, and a tenth of those within 3 km of the centre, where the landmarks are. Beirut had 85% and 57%.
+// LEFT_OUT: the owner's choice, whatever the photos say.
+const LEFT_OUT = ['Haifa', 'Tel Aviv', 'Jerusalem', 'Beersheba'], enough = (r) => +r[col('best_spot_photo_pct')] >= 50 && +r[col('centre_3km_roads_with_photo_pct')] >= 10; for (const n of LEFT_OUT) if (!rows.some((r) => r[col('city')] === n)) throw new Error('no such city: ' + n);
+const list = rows.filter((r) => enough(r) && !LEFT_OUT.includes(r[col('city')])).map((r) => [r[col('city')], r[col('city_ar')], +(+r[col('lat')]).toFixed(3), +(+r[col('lon')]).toFixed(3)]).filter((r) => !built.has(r[0])); if (list.some((r) => !(r[2] > 5 && r[3] > 5))) throw new Error('a city without a place');
+await writeFile(path.join(ROOT, 'public/region.js'), `// Written by tools/city/region.mjs. BOX: what assets/ui/region.jpg shows, in web map tiles of zoom ${Z}. LATER: cities that can be built but are not yet, [name, Arabic name, lat, lon].\nexport const BOX = { z: ${Z}, x0: ${X0}, x1: ${X1}, y0: ${Y0}, y1: ${Y1} };\nexport const LATER = [\n${list.map((r) => '  ' + JSON.stringify(r)).join(',\n')},\n];\n`);
 console.log(list.length, 'cities to come;', W, H);

@@ -8,8 +8,8 @@ import { Wide } from '../public/wide/index.js';
 /** The real loop and the real blink around a pretend city. `stands(ms)` says whether the new place is there. */
 function ride(stands, { jobs = () => 5, ms = 16 } = {}) {
   let now = 0, next = null; const log = { pictures: [], steps: [], rushed: 0, arrived: 0, fades: [] }, real = globalThis.requestAnimationFrame, clock = performance.now; globalThis.requestAnimationFrame = (f) => { next = f; }; performance.now = () => now;
-  const g = Object.assign(Object.create(Game.prototype), { me: { x: 0, z: 0 }, paused: false, dark: null, black: 0, went: false, ui: { frame() {} }, screens: { fade(k) { g.black = k; log.fades.push([now, k]); } }, crowd: { thin() { log.thinned = (log.thinned || 0) + 1; } }, view: { arrive() { log.arrived++; } },
-    world: { wide: { ready: () => !g.went || stands(now), rush() { log.rushed++; return jobs(now); } } }, step(dt) { log.steps.push([now, dt]); this.stepBlink(dt); }, render() { log.pictures.push([now, g.black]); } });
+  const g = Object.assign(Object.create(Game.prototype), { me: { x: 0, z: 0 }, paused: false, dark: null, black: 0, went: false, ui: { frame() {} }, screens: { fade(k) { g.black = k; log.fades.push([now, k]); } }, crowd: { thin() { log.thinned = (log.thinned || 0) + 1; } }, view: { arrive() { log.arrived++; }, beat(paused) { if (!paused) log.pictures.push([now, g.black]); } },
+    world: { wide: { ready: () => !g.went || stands(now), rush() { log.rushed++; return jobs(now); } } }, step(dt) { log.steps.push([now, dt]); this.stepBlink(dt); } });
   g.start(); return { g, log, go(until, each = ms) { while (now < until) { now += each; next(now); } }, end() { g.dead = true; globalThis.requestAnimationFrame = real; performance.now = clock; } };
 }
 const played = (log, a, b) => log.steps.filter(([t]) => t > a && t <= b).reduce((s, [, dt]) => s + dt, 0);
@@ -31,7 +31,7 @@ test('a blink on the spot is as short as ever and is drawn all the way', () => {
   const r = ride(() => true); try { r.go(96); r.g.blink(() => { r.g.went = true; }); let end = 0; while (r.g.dark) { r.go(end = (end || 96) + 16); } assert.ok(end - 96 < 940, `${end - 96} ms`); assert.equal(r.log.rushed, 0); assert.equal(r.log.arrived, 0); assert.ok(r.log.pictures.length >= 60); } finally { r.end(); }
 });
 test('a game paused in the dark neither builds nor plays, and goes on afterwards', () => {
-  const r = ride((t) => t > 3000); try { r.g.blink(() => { r.g.went = true; }); r.go(1000); r.g.paused = true; const n = r.log.rushed, s = r.log.steps.length; r.go(2000); assert.equal(r.log.rushed, n); assert.equal(r.log.steps.length, s); assert.equal(r.g.black, 1); r.g.paused = false; r.go(6000); assert.equal(r.g.dark, null); } finally { r.end(); }
+  const r = ride((t) => t > 3000); try { r.g.blink(() => { r.g.went = true; }); r.go(1000); r.g.paused = true; const n = r.log.rushed, s = r.log.steps.length; r.go(2000); assert.equal(r.log.rushed, n); assert.equal(r.log.steps.length, s); assert.equal(r.g.black, 1); assert.equal(r.log.arrived, 0); r.g.paused = false; r.go(6000); assert.equal(r.g.dark, null); assert.equal(r.log.arrived, 1); assert.ok(r.log.pictures.at(-1)[0] > 5900, 'and is drawn again'); } finally { r.end(); }
 });
 test('building in the dark asks for the squares around the new place and starts with the nearest', () => {
   const w = new Wide({ tile: 240, core: 0, tiles: ['0_0', '1_0', '9_9'], i0: 0, i1: 9, j0: 0, j1: 9 }), asked = [], built = []; w.world = { graph: { nodes: [], edges: [] } }; w.open = (k) => { asked.push(k); w.tiles.set(k, { key: k, state: 'loading', roads: [], done: new Set(), objects: new Map() }); };

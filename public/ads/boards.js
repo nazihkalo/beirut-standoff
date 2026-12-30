@@ -1,7 +1,7 @@
 // The advertising boards inside the game: hangs up the rented pictures, notices which boards the player really sees, and offers a word with whoever stands in front of one.
 import * as THREE from 'three';
 import { standing, version } from './standing.js';
-import { KINDS, VIEW, hostOf, money, priceOf } from './rules.js';
+import { KINDS, LEAST, VIEW, hostOf, money, priceOf } from './rules.js';
 import { sees } from '../play.js';
 import { hash } from '../world.js';
 import { LITE } from '../device.js';
@@ -81,7 +81,7 @@ export class Boards {
   }
   /** What the player can do here, for the panel in city.js. */
   offer(b, act) {
-    const ad = this.rent.get(b.id), K = KINDS[b.kind], shop = act(ad ? 'Advertise in this city' : 'Rent this board', () => this.open(`/ads/?board=${b.id}`), ad ? '' : `${money(priceOf(this.live.known.get(b.id), this.live.all))} a week`);
+    const ad = this.rent.get(b.id), K = KINDS[b.kind], shop = act(ad ? 'Advertise in this city' : 'Rent this board', () => this.open(`/ads/?board=${b.id}`), ad ? '' : `From ${money(Math.max(LEAST, priceOf(this.live.known.get(b.id), this.live.all)))} a week`);
     if (!ad) return { at: b, who: 'Free ad space', title: `This ${K.name.toLowerCase()} is free`, text: 'Real advertisers can rent it, and players will see their ad right here. Opens a new page.', options: [shop] };
     return { at: b, who: 'Advertisement', title: ad.name, text: `This leads out of the game, to ${hostOf(ad.link)}.`, options: [act(`Visit ${hostOf(ad.link)}`, () => { this.counter.click(b.id); this.open(ad.link); }), ...(this.live.open ? [shop] : [])] };
   }

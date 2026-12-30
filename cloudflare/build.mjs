@@ -7,9 +7,9 @@ import { CARDS, cardFile } from '../public/share.js';
 import { CITIES } from '../public/cities/index.js';
 import { SITES } from './sites.mjs';
 const which = process.argv.slice(2).find((a) => !a.startsWith('-')) || 'beirut', S = SITES[which]; if (!S) throw new Error(`No site ${which}. There are: ${Object.keys(SITES).join(', ')}`);
-if (process.argv.includes('--live') && !(S.home || S.trial)) throw new Error(`${S.name} has no address yet. Fill in cloudflare/sites.mjs and its wrangler file first.`);
+if (process.argv.includes('--live') && !S.home) throw new Error(`${S.name} has no address yet. Fill in cloudflare/sites.mjs and its wrangler file first.`);
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.dirname(here), out = path.join(here, S.out), three = path.join(root, 'node_modules/three');
-const site = process.env.SITE || S.home || S.trial || '', beirut = S.standoff; // link previews need the full address
+const site = process.env.SITE || S.home || '', beirut = S.standoff; // link previews need the full address
 await rm(out, { recursive: true, force: true });
 await cp(path.join(root, 'public'), out, { recursive: true, filter: (f) => !path.basename(f).startsWith('.') });
 await rm(path.join(out, 'cities/README.md'));

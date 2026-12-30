@@ -1,9 +1,9 @@
 {
   // Mishwar: every city, to explore, see cloudflare/sites.mjs. Publish with: npm run deploy:mishwar
-  // On a free workers.dev address for now. Still to come: "routes" with mishwar.fun, as in wrangler.jsonc.
   "name": "mishwar",
   "main": "cloudflare/worker.mjs",
   "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "mishwar.fun", "custom_domain": true }, { "pattern": "www.mishwar.fun", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false,
   "vars": { "CITIES": "beirut,dubai,manama,kuwait" }, // whose players may meet here

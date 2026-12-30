@@ -4,15 +4,16 @@
 // The bodies are the cost: only the closest few parties exist at all. What they hold is instanced, one draw call for each kind of thing on the whole map.
 import * as THREE from 'three';
 import { makePerson, disposePerson } from '../actors.js';
+import { streets } from '../cities/gulf.js';
 import { bend, grip, headPoint } from '../people.js';
 import { LITE } from '../device.js';
+import { inRing } from '../world.js';
 import { damp, wrap } from '../play.js';
 import { byCars, cast, guest, lift, puff, remain, share, speaker } from './life-rules.js';
 import { benchesOf, isRail, railing, stops, walkway } from './life-shore.js';
 
 export const CAP = LITE ? 6 : 14, REACH = LITE ? 52 : 62, APPEAR = 44; // people, metres, and how far off a person may appear in plain sight
 const HANDS = LITE ? 16 : 28, SMOKE = LITE ? 10 : 18, POOL = LITE ? 4 : 8, SEAT = 0.36, topOf = (t) => t.top ?? (t.kind === 'dekkeneh' || t.kind === 'coffee' ? 0.42 : 0.72); // how far away a cup is still drawn, and smoke; bodies kept for the next party; the seat behind the knees; height of a table: a crate or stool at the corner store
-const BUMPED = ['Slowly, habibi', 'Watch the coffee!', 'Sit, have a coffee', 'Yalla, careful', 'Eh, eh, the table'];
 const V = () => new THREE.Vector3(), M4 = THREE.Matrix4, UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), ONE = new THREE.Vector3(1, 1, 1);
 const mouth = V(), aim = V(), palm = V(), palm2 = V(), way = V(), way2 = V(), a = V(), b = V(), c = V(), out = V(), q1 = new THREE.Quaternion(), e1 = new THREE.Euler(), m1 = new M4(), s1 = V();
 const dressed = new Set(); // parties by the sea whose chairs, buckets and carts are near enough to draw
@@ -131,7 +132,7 @@ function smoke(p, at, f, dt, d, tip) {
 
 // ---------- parties ----------
 function body(look) {
-  let i = pool.findIndex((p) => p.rig.look.name === look); if (i < 0 && pool.length >= POOL) i = -2; if (i >= 0) return pool.splice(i, 1)[0]; if (i === -2) disposePerson(pool.shift());
+  let i = pool.findIndex((p) => p.rig.outfit === look); if (i < 0 && pool.length >= POOL) i = -2; if (i >= 0) return pool.splice(i, 1)[0]; if (i === -2) disposePerson(pool.shift());
   return Object.assign({ ...makePerson({ look }) }, { y: 0, vy: 0 });
 }
 /** Where somebody can stand by a wall: as near as possible to the middle of the terrace, clear of chairs, the road and other people. */
@@ -185,7 +186,7 @@ function laid(party, wide) { const t = party.t, play = party.on.filter((p) => p.
 function shore(t, wide, g) {
   if (!t.walls.some(isRail)) return; const W = wide.world.walls, sea = (x, z) => wide.terrain.sea(x, z), rails = railing(t.walls, sea), free = (x, z, r = 0.6) => !g.road(x, z) && !W.resolve(x, z, r).hit && !sea(x, z), open = (p, q) => W.cast(p.x, p.z, q.x, q.z) === 1 && !g.road((p.x + q.x) / 2, (p.z + q.z) / 2);
   if (!g.crowd.shores?.has(t.key)) g.crowd.strand(t.key, walkway(rails, free, open));
-  for (const q of stops(rails, LITE ? [] : benchesOf(t.walls), free)) {
+  for (const q of stops(rails, LITE ? [] : benchesOf(t.walls), free, streets().whole ? null : (x, z) => t.buildings.some((b) => !b.minH && inRing(x, z, b.pts)))) {
     const party = make(q, t); t.life.push(party); parties.add(party); party.things = q.things.map((o) => ({ kind: o.kind, M: new M4().compose(V().set(o.x, wide.y(o.x, o.z), o.z), new THREE.Quaternion().setFromAxisAngle(UP, o.h), ONE) }));
     for (const o of q.things) if (o.kind === 'cart') { const c = Math.cos(o.h), n = Math.sin(o.h), pts = [[-0.7, -0.4], [0.7, -0.4], [0.7, 0.4], [-0.7, 0.4]].map(([u, v]) => [o.x + c * u + n * v, o.z - n * u + c * v]), owner = { prop: true, pts, h: 1.1, minH: 0, kind: 'prop' }; pts.forEach((p, i) => wide.wall(t, p, pts[(i + 1) % 4], 1.1, owner)); }
   }
@@ -235,7 +236,7 @@ export const layer = {
     for (const p of q.on) {
       const l = p.life, d = p.rig.view.d; p.rig.mesh.castShadow = !LITE && d < 26; if (was !== q.talking) p.stay.mode = l.o.stand === 'rail' || l.o.stand === 'fish' ? 'stand' : l.o.seat >= 0 ? (l.i === q.talking ? 'benchtalk' : 'bench') : l.i === q.talking && l.o.act !== 'fold' && l.o.act !== 'bags' ? 'talk' : 'stand';
       if (d < HANDS) for (const k in l.things) { const t = l.things[k]; if (t.on) kit.put(t.kind, t.M, t.col); }
-      if (g.me.state === 'foot' && !p.y && (l.bump -= dt) < 0) { const e = Math.hypot(g.me.x - p.x, g.me.z - p.z); if (e < 0.62) { l.bump = 7; if (g.me.speed > 4.5) p.fear = 3; else g.say(p, BUMPED[Math.floor(Math.random() * BUMPED.length)]); } }
+      if (g.me.state === 'foot' && !p.y && (l.bump -= dt) < 0) { const e = Math.hypot(g.me.x - p.x, g.me.z - p.z); if (e < 0.62) { l.bump = 7; if (g.me.speed > 4.5) p.fear = 3; else { const said = streets().people.bumped; g.say(p, said[Math.floor(Math.random() * said.length)]); } } }
     }
     if (q.d < HANDS + 6) { if (q.game) kit.put(q.game, q.M, WHITE); } if (q.hasPipe && q.on.some((p) => p.life.o?.act === 'hose')) kit.put('pipe', q.P, WHITE);
   },

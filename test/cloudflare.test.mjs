@@ -14,7 +14,7 @@ test('only the game itself may use the online server', async () => {
   assert.equal((await call('/api/world?lat=1&lon=1', { MAP_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
   assert.equal((await call('/api/world?lat=95&lon=1')).status, 400); assert.equal((await call('/api/nope')).status, 404);
 });
-test('Cloudflare refuses a main file that exports anything but its handler and its objects', () => assert.deepEqual(Object.keys(entry).sort(), ['Ads', 'Roam', 'Street', 'default']));
+test('Cloudflare refuses a main file that exports anything but its handler and its objects', () => assert.deepEqual(Object.keys(entry).sort(), ['Ads', 'Friends', 'Roam', 'Street', 'Wanted', 'default']));
 test('online missions are the built-in ones', async () => assert.deepEqual(await (await call('/api/mission', {}, inside, 'POST')).json(), { off: true }));
 test('cut-off maps are refused, good ones are kept for next time', async () => {
   const b = (s) => new TextEncoder().encode(s), good = '{"elements":[{"id":1}]}';

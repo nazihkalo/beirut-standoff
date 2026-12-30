@@ -1,5 +1,6 @@
 // Who sits outside a corner store and what they do there. No drawing, so all of it is unit tested (test/life.test.mjs).
 import { hash } from '../world.js';
+import { streets } from '../cities/gulf.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 
 /** Up and down again within a repeating while: 0 at rest, 1 at the lips. `t` seconds, `every` how often, `long` how long the hand stays up. */
@@ -7,7 +8,6 @@ export function lift(t, every, long = 1.1, move = 0.7) { const u = ((t % every) 
 /** Drawing on a cigarette or a water pipe, and breathing out just after: each 0..1. */
 export function puff(t, every, long = 1.1) { const u = ((t % every) + every) % every; return { up: lift(t, every, long), draw: u > 0.7 && u < 0.7 + long ? 1 : 0, out: u > 1.9 + long && u < 3.1 + long ? 1 : 0 }; }
 
-const MEN = ['suit', 'tee', 'long', 'white', 'denim', 'jacket', 'tee2'], OLD = ['elder', 'long2', 'white', 'suit', 'jacket'], WOMEN = ['f_tee', 'f_pony', 'f_shirt', 'f_bob', 'f_lady', 'hijab'];
 /** For each kind of place: how likely an older man and a woman are, how many seats are taken, what people do, and how often someone stands in the door. */
 export const KINDS = {
   dekkeneh: { old: 0.68, women: 0.08, full: 0.85, acts: ['coffee', 'both', 'smoke', 'talk', 'coffee', 'phone'], game: 0.45, keeper: 0.75, by: 0.45 },
@@ -23,7 +23,7 @@ export function atTable(t) { return !t.table ? [] : (t.seats || []).map((s, i) =
 /** The people of one terrace: { seat: index or -1, stand: 'keeper'|'lean'|'bags'|null, act, look, every, off }. The same spot always has the same people. */
 export function cast(t) {
   if (t.people) return t.people; // the shore has already said who comes
-  const K = KINDS[t.kind] || KINDS.cafe, s = seedOf(t), r = (n) => hash(s + n * 101), out = [], used = new Set();
+  const { men: MEN, old: OLD, women: WOMEN, seated } = streets().people, K = { ...(KINDS[t.kind] || KINDS.cafe), ...seated?.[t.kind] }, s = seedOf(t), r = (n) => hash(s + n * 101), out = [], used = new Set();
   const one = (n, seat, stand, act) => {
     let list = r(n + 1) < K.women ? WOMEN : r(n + 2) < K.old / (1 - K.women) ? OLD : MEN; if (stand === 'keeper' && list === WOMEN && r(n + 7) < 0.6) list = MEN; const i = Math.floor(r(n + 3) * list.length), look = [...list.slice(i), ...list.slice(0, i), ...MEN, ...WOMEN].find((l) => !used.has(l)) || list[i]; used.add(look);
     out.push({ seat, stand, act, look, every: 7 + r(n + 4) * 8, off: r(n + 5) * 20, wide: r(n + 6) });
@@ -73,11 +73,9 @@ export function byCars(walls, cars, x, z, r) {
 }
 
 // ---------- how busy the streets are ----------
-const BUSY = [[-2216, -20, 520, 1.3], [3050, 716, 620, 1.35], [-1150, 1230, 420, 1.2], [1771, -174, 420, 1.15], [660, -90, 380, 1.1], [-31, 2454, 560, 1.25], [1373, 889, 260, 1.15], [-945, 2157, 260, 1.2], [-3150, 609, 420, 1.1], [-1890, -742, 700, 1.25], [-2153, 1061, 420, 0.95], [928, 2171, 420, 0.8], [2419, -505, 420, 0.35], [-1339, 7720, 1500, 0.3], [-2072, 5100, 500, 0.85]]; // x, z, radius, share of the usual number: Hamra, Bourj Hammoud, Mar Elias, Mar Mikhael, Gemmayzeh, Tariq el Jdideh, Sassine, Cola, Raouche, the Corniche, Verdun, Badaro, Karantina, the airport, Ouzai
 /** Share of the usual number of walkers around a spot. Downtown is 1. */
-export function bustle(x, z) { if (Math.max(Math.abs(x), Math.abs(z)) < 560) return 1; let v = 0.72, best = 1; for (const q of BUSY) { const k = Math.hypot(q[0] - x, q[1] - z) / q[2]; if (k < best) { best = k; v = q[3]; } } return v; }
-const SHORE = /corniche(?! (pierre|al nah))|avenue de paris|paris avenue|general de gaulle/i, HIGH = /hamra street|armenia street|gouraud|mar elias|arax|bliss street|ouzai street/i;
+export function bustle(x, z) { const { busy, usual, middle } = streets().people; if (Math.max(Math.abs(x), Math.abs(z)) < middle) return 1; let v = usual, best = 1; for (const q of busy) { const k = Math.hypot(q[0] - x, q[1] - z) / q[2]; if (k < best) { best = k; v = q[3]; } } return v; }
 /** How much people like to walk along a street, and whether it is the seafront. */
-export function footfall(road) { const name = (road.latin || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''), shore = SHORE.test(name); return { shore, w: shore ? 1.6 : /trunk|motorway/.test(road.kind) ? 0.02 : /pedestrian|living/.test(road.kind) ? 2 : HIGH.test(name) ? 1.8 : /primary|secondary/.test(road.kind) ? 0.9 : 0.7 }; }
+export function footfall(road) { const name = (road.latin || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''), { shores, high } = streets().people, shore = shores.test(name); return { shore, w: shore ? 1.6 : /trunk|motorway/.test(road.kind) ? 0.02 : /pedestrian|living/.test(road.kind) ? 2 : high.test(name) ? 1.8 : /primary|secondary/.test(road.kind) ? 0.9 : 0.7 }; }
 /** Walking pace in m/s. By the sea every third person jogs and the others stroll. */
 export function pace(shore, a, b) { return shore ? (a < 0.34 ? 2.5 + b * 0.9 : 0.8 + b * 0.5) : 1.05 + b * 0.75; }

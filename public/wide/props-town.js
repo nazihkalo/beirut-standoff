@@ -1,5 +1,6 @@
 // What stands where in the whole city, for placing street furniture: tarmac, junctions, houses and the seaside.
 // It is made once from the city-wide files and never from the squares that happen to be loaded, so that a square looks the same whichever way you come to it.
+import { streets } from '../cities/gulf.js';
 import { inRing } from '../world.js';
 const CELL = 24, REACH = 6, key = (i, j) => (i + 2000) * 4001 + j + 2000, at = (v) => Math.floor(v / CELL);
 const BIG = /^(trunk|primary|secondary|tertiary)$/;
@@ -49,6 +50,8 @@ export class Town {
   crossed(x, z, but, level, lo, hi) { const B = this.cells, c = B.cell(x, z); if (c >= 0) for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const n = B.list[k], r = this.roads[this.of[n]]; if (r !== but && this.off(n, x, z) < r.width / 2 + 0.4) { const y = level(r); if (y > lo && y < hi) return true; } } return false; }
   /** On a footpath or steps? */
   path(x, z, pad = 0.6) { const B = this.paths, c = B.cell(x, z); if (c >= 0) for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const n = B.list[k]; if (this.off(n, x, z) < this.roads[this.of[n]].width / 2 + pad) return true; } return false; }
+  /** Does a footpath or do steps lead across this spot, rather than along (dx, dz)? */
+  across(x, z, dx, dz, pad) { const B = this.paths, c = B.cell(x, z), E = this.ends; if (c >= 0) for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const n = B.list[k], o = n * 4, u = E[o + 2] - E[o], v = E[o + 3] - E[o + 1]; if (Math.abs(u * dx + v * dz) < 0.75 * Math.hypot(u, v) && this.off(n, x, z) < this.roads[this.of[n]].width / 2 + pad) return true; } return false; }
   /** Within `d` metres of the mouth of a junction? */
   joint(x, z, d) { const B = this.joints, J = this.mouths, c = B.cell(x, z); if (c >= 0) for (let k = B.from[c], e = B.from[c + 1]; k < e; k++) { const q = B.list[k]; if (Math.hypot(J[q] - x, J[q + 1] - z) < J[q + 2] + d) return true; } return false; }
   /** Nearest junction within 22 m or so, or null. */
@@ -74,7 +77,7 @@ export class Town {
 // The airport fence, simplified to 12 m from the outline in landmarks/airport-field.js. Behind it: runways, aprons and service roads, where nothing of ours belongs.
 const FENCE = [-1820, 7465, -1879, 6331, -1897, 6321, -1849, 6286, -1783, 6269, -1131, 6249, -1100, 6270, -1121, 6554, -1088, 6720, -1111, 6760, -1164, 6705, -1192, 6729, -1172, 6764, -1106, 6782, -1057, 6903, -1063, 6991, -1084, 7068, -1129, 7119, -1113, 7156, -1138, 7201, -1120, 7206, -1179, 7369, -1216, 7399, -1353, 7440, -1347, 7644, -1330, 7675, -1109, 7732, -1111, 7752, -1039, 7773, -1015, 7736, -982, 7756, -934, 7710, -965, 7689, -971, 7660, -927, 7557, -937, 7497, -774, 7286, -802, 7266, -785, 7242, -816, 7248, -923, 7170, -892, 7101, -935, 7157, -1045, 7091, -996, 6920, -973, 6907, -924, 6910, -878, 6863, -852, 6862, -638, 6960, -482, 7090, -454, 7092, -389, 7155, 46, 7452, -16, 7549, -73, 7586, -365, 8072, -310, 8107, -325, 8133, -380, 8095, -470, 8234, -432, 8274, -562, 8359, -1241, 9417, -1305, 9553, -2153, 10841, -2187, 10916, -2193, 10993, -2393, 11286, -2488, 11216, -2535, 11136, -2564, 11009, -2558, 10892, -2231, 9956, -2196, 9609, -1952, 9287, -1953, 9166, -2022, 8876, -2064, 8833, -2038, 8806, -2060, 8712, -2088, 8682, -2077, 8667, -2108, 8527, -2091, 8401, -2673, 5880, -2439, 5828, -2412, 5925, -2345, 5957, -2359, 6143, -2308, 6362, -2244, 6360, -2188, 6335, -2169, 6672, -2226, 6683, -2090, 7274, -2091, 7440, -2070, 7531, -2010, 7622, -1958, 7844, -1930, 7821, -1894, 7983, -1792, 7984].reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), []);
 /** On the airfield, or within `pad` metres of its fence? */
-export const onAirfield = (x, z, pad = 6) => x > -2690 && x < 60 && z > 5810 && z < 11300 && (inRing(x, z, FENCE) || edge(x, z, FENCE) < pad);
+export const onAirfield = (x, z, pad = 6) => streets().stuff.airfield === true && x > -2690 && x < 60 && z > 5810 && z < 11300 && (inRing(x, z, FENCE) || edge(x, z, FENCE) < pad);
 /** Metres to the outline of a shape. */
 export const edge = (x, z, l) => { let best = 1e18; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const a = l[j], b = l[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); const u = x - a[0] - dx * t, v = z - a[1] - dz * t, d = u * u + v * v; if (d < best) best = d; } return Math.sqrt(best); };
 

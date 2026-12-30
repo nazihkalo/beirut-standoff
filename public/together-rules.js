@@ -41,7 +41,7 @@ export function othersText(list, me) {
 
 const PING = 45e3, AWAY = 60e3, WAITS = [2e3, 8e3, 30e3, 12e4, 3e5];
 /** Keeps the connection to the other players open. `hear` gets every message, and null when it is lost. `hello` makes the first message of each connection. */
-export function link(hear, hello, { url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/roam`, Socket = WebSocket, doc = document } = {}) {
+export function link(hear, hello, { city = '', url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/roam${city && '?city=' + city}`, Socket = WebSocket, doc = document } = {}) {
   let ws = null, tries = 0, again = 0, beat = 0, hide = 0, heard = 0, over = false;
   const say = (m) => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; };
   const stop = () => { clearInterval(beat); clearTimeout(again); const old = ws; ws = null; if (old) { old.onclose = old.onmessage = old.onopen = null; old.close(); } hear(null); };

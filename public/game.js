@@ -81,6 +81,7 @@ export class Game {
     addEventListener('keyup', (e) => this.keys.delete(e.code), o);
     addEventListener('blur', () => this.keys.clear(), o);
     addEventListener('resize', () => this.resize(), o);
+    document.addEventListener('visibilitychange', () => this.view.wake(), o); // a browser may drop the picture of a hidden page
     this.canvas.addEventListener('mousedown', () => { if (this.paused) return; if (this.settings.lock && document.pointerLockElement !== this.canvas) this.canvas.requestPointerLock?.()?.catch?.(() => {}); else if (this.standoff) this.press('KeyF'); this.drag = true; }, o);
     addEventListener('mouseup', () => { this.drag = false; }, o);
     addEventListener('mousemove', (e) => { if (!this.paused && (this.drag || document.pointerLockElement === this.canvas)) this.look(e.movementX, e.movementY); }, o);
@@ -781,7 +782,7 @@ export class Game {
       if (this.dead) return; requestAnimationFrame(loop);
       let dt = Math.min(0.1, (now - last) / 1000); last = now;
       if (!this.paused && dt > 0) { const n = Math.ceil(dt / 0.0168); for (let i = 0; i < n; i++) this.step(dt / n); this.ui.frame(this); }
-      this.render();
+      this.view.beat(this.paused, 1 / 60);
     };
     requestAnimationFrame(loop);
   }

@@ -1,8 +1,7 @@
 // Phones and tablets get a lighter game: a phone browser closes a page that uses much more than a gigabyte.
 import * as THREE from 'three';
-
-const ask = globalThis.location ? new URLSearchParams(location.search).get('lite') : null; // ?lite=1 or ?lite=0 for testing
-export const LITE = ask ? ask === '1' : !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+import { LITE } from './lite.js';
+export { LITE };
 
 /** The half-size copy of a picture on phones. `npm run small` makes the copies. */
 export const asset = (p) => (LITE && /\.(webp|jpg)$/.test(p) ? p.replace('assets/', 'assets-s/') : p);

@@ -1,6 +1,7 @@
 // Which city? A row of names on the start page. Beirut comes first and keeps its page as it is; any other city shows its name, one line about it and a button to drive off,
 // before a picture of its own streets at dusk, drawn from the map the game will load anyway. Where exactly to begin is asked on the big map once the city stands.
-import { CITIES } from './cities/index.js';
+import { CITIES, SHOWN } from './cities/index.js';
+import { SITE } from './site.js';
 import { metres } from './cities/plain.js';
 
 const $ = (id) => document.getElementById(id), make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -18,12 +19,13 @@ export function dusk(c, W, H, mid = [0, 0]) {
 export class CityChoice {
   /** `first` is the city the page opens with, `on(id)` hears about every change. */
   constructor(first, on) {
-    this.on = on; this.id = 'beirut'; this.url = null; this.turn = 0; const h1 = $('n-home').querySelector('h1'), p = $('n-home').querySelector('p'); this.home = { h1, p, was: [[...h1.childNodes], p.textContent, $('n-play').textContent], form: $('n-together'), next: $('n-go') };
-    $('n-cities').append(...Object.values(CITIES).map((c) => { const b = make('button', { type: 'button', textContent: c.name, onclick: () => this.pick(c.id) }); b.dataset.city = c.id; b.setAttribute('aria-pressed', c.id === 'beirut'); return b; })); if (first !== 'beirut') this.pick(first, true);
+    this.on = on; this.id = 'beirut'; this.url = null; this.turn = 0; const h1 = $('n-home').querySelector('h1'), p = $('n-home').querySelector('h1 + p'); this.home = { h1, p, was: [[...h1.childNodes], p.textContent, $('n-play').textContent], form: $('n-together'), next: $('n-go') };
+    if (!SITE.cities.includes('beirut')) $('n-home').prepend(make('p', { id: 'n-brand', textContent: SITE.name })); this.row = $('n-cities'); if (SHOWN.length < 2) this.row.remove(); // one city: nothing to choose
+    this.row.append(...SHOWN.map((c) => { const b = make('button', { type: 'button', textContent: c.name, onclick: () => this.pick(c.id) }); b.dataset.city = c.id; b.setAttribute('aria-pressed', c.id === 'beirut'); return b; })); if (first !== 'beirut') this.pick(first, true);
   }
   get other() { return this.id !== 'beirut'; }
   pick(id, still = false) {
-    if (id === this.id) return; this.id = id; const c = CITIES[id], { h1, p, was, form, next } = this.home, turn = ++this.turn, body = document.body; for (const b of $('n-cities').children) b.setAttribute('aria-pressed', b.dataset.city === id);
+    if (id === this.id) return; this.id = id; const c = CITIES[id], { h1, p, was, form, next } = this.home, turn = ++this.turn, body = document.body; for (const b of this.row.children) b.setAttribute('aria-pressed', b.dataset.city === id);
     if (!still) { const u = new URL(location.href); if (this.other) u.searchParams.set('city', id); else u.searchParams.delete('city'); for (const k of ['side', 'place', 'beat']) u.searchParams.delete(k); history.replaceState(null, '', u); } // a reload, which phones need between two games, comes back to the same city
     body.classList.toggle('elsewhere', this.other); h1.replaceChildren(...(this.other ? [c.name, make('bdi', { lang: 'ar', dir: 'rtl', textContent: c.arabic })] : was[0])); p.textContent = this.other ? 'Take any car, and the whole city is yours to explore.' : was[1]; $('n-play').textContent = this.other ? 'Drive' : was[2]; if (this.other) $('n-play').parentNode.after(form); else next.before(form); this.on(id);
     this.art(null); if (this.other) this.dress(c, turn).catch((e) => console.info('no picture of the city:', e.message));

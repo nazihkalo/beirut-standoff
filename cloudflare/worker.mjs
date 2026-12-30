@@ -48,8 +48,10 @@ async function handle(req, env, ctx) {
     if (req.headers.get('Upgrade') !== 'websocket' || !live) throw new HttpError(404, 'Not found.');
     if (env.LIVE_LIMIT && !(await env.LIVE_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'local' })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
     const join = (name, at) => live.get(live.idFromName(name)).fetch(new Request(at, { headers: { Upgrade: 'websocket' } })); // the visitor's address stays here
+    const shown = env.CITIES?.split(','); // which cities this site has, see wrangler.cities.jsonc; without it all of them
     if (path === '/api/live') return join('beirut', url);
-    const city = q.get('city'); if (city !== null) { if (!OTHERS.includes(city)) throw new HttpError(404, 'Not found.'); const r = await join(`${city}-0`, `${url.origin}/api/roam?room=${ROOMS - 1}`); if (r.status !== 409) return r; throw new HttpError(503, 'Too many players right now.'); } // one room, with the smallest share of messages
+    const city = q.get('city'); if (city !== null) { if (!OTHERS.includes(city) || (shown && !shown.includes(city))) throw new HttpError(404, 'Not found.'); const r = await join(`${city}-0`, `${url.origin}/api/roam?room=${ROOMS - 1}`); if (r.status !== 409) return r; throw new HttpError(503, 'Too many players right now.'); } // one room, with the smallest share of messages
+    if (shown && !shown.includes('beirut')) throw new HttpError(404, 'Not found.');
     for (let k = 0; k < ROOMS; k++) { const r = await join(`room-${k}`, `${url.origin}/api/roam?room=${k}`); if (r.status !== 409) return r; } // the first room with space, so that people meet
     throw new HttpError(503, 'Too many players right now.');
   }

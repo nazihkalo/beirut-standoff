@@ -1,6 +1,7 @@
 // Counts visits and matches with PostHog, on the live site only: no cookies, nothing stored on the device, no recordings.
+import { SITE } from './site.js';
 const KEY = 'phc_CrDUVx3oHMGeZ2JnzwfKeCqBEQmMMgWN4pQwDYxNtxQj', HOST = 'https://us.i.posthog.com'; // the key is public by design: it can only send events
-export const live = (host) => /^(www\.)?beirutstandoff\.app$/.test(host);
+export const live = (host) => SITE.hosts.includes(host);
 
 /** Browsers can say that their owner does not want to be counted. */
 export const declined = (nav) => nav?.doNotTrack === '1' || nav?.globalPrivacyControl === true;

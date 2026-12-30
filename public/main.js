@@ -20,6 +20,7 @@ import { WideAtlas as Atlas } from './wide/atlas.js';
 import { around, offLimits } from './wide/places.js';
 import { StartMap, MISSIONS, SPOTS, MAP } from './startmap.js';
 import { CITIES, cityId } from './cities/index.js';
+import { SITE } from './site.js';
 import { enter, here } from './cities/here.js';
 import { TIPS as CITY_TIPS } from './cities/plain.js';
 import { emptyWorld, settleIn, preload as preloadBare } from './wide/bare.js';
@@ -53,7 +54,7 @@ const crowd = $('today').dataset.live === undefined ? null : live((d) => {
 });
 if (crowd) $('s-war').classList.add('wait'); if (crowd) $('today').hidden = $('s-board').hidden = $('v-board').hidden = false; // its space is kept from the start, so the buttons do not move under a thumb
 const audio = new Audio();
-const ads = fetchAds(); ads.then((l) => show('s-ads', !!l?.open)); // what hangs on the billboards
+const ads = SITE.cities.includes('beirut') ? fetchAds() : Promise.resolve(null); ads.then((l) => show('s-ads', !!l?.open)); // what hangs on the billboards
 let game = null, talk = null, missionNo = 0, loadNo = 0;
 const keep = { get(k, d) { try { return JSON.parse(localStorage.getItem('turf:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('turf:' + k, JSON.stringify(v)); } catch {} } };
 const AWAY = ['landed', 'flight']; // the two ways through the closed airport road
@@ -86,7 +87,8 @@ function loadingDone(now) { clearInterval(tipT); if (now) return show('loading',
 const paint = () => new Promise((r) => setTimeout(r, 30));
 
 let spot = new URLSearchParams(location.search).get('place') || keep.get('place', 'downtown'); if (!Object.hasOwn(PLACES, spot)) spot = 'downtown';
-const TAB_WAS = document.title, tabName = (id) => { document.title = id === 'beirut' ? TAB_WAS : CITIES[id].name; }; // the browser tab carries the name of the city
+const BEIRUT = SITE.cities.includes('beirut'); // without it there is no standoff and no Matcha Girl on this site
+const TAB_WAS = document.title, tabName = (id) => { document.title = id === 'beirut' ? TAB_WAS : BEIRUT ? CITIES[id].name : `${CITIES[id].name} · ${SITE.name}`; }; // the browser tab carries the name of the city
 async function load(standoff = null, picked = null, as = null) { // the side to play, or nothing for the open city. `picked`: the spot chosen on the start page's map. `as`: the side the player walks around as, or null for nobody's
   const girl = standoff === 'girl'; if (girl) standoff = null; // her day happens in the open city
   const p = PLACES[(standoff && spot) || 'downtown'] || PLACES.downtown, town = standoff || girl ? CITIES.beirut : CITIES[choice.id], bare = !town.core; let TIPS = bare ? CITY_TIPS : AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : girl ? GIRL_TIPS : ROAM_TIPS;
@@ -200,7 +202,7 @@ $('n-others').addEventListener('change', (e) => { keep.set('others', e.target.ch
 $('n-together').addEventListener('submit', (e) => { e.preventDefault(); $('n-name').blur(); $(choice.other ? 'n-play' : 'n-go').click(); });
 lineup();
 /** Which city. In one without sides there is nobody to be but yourself, so the steps with the map of the missions and the characters are left out. */
-const direct = new URLSearchParams(location.search).get('side'), choice = new CityChoice([...ALL, 'girl'].includes(direct) ? 'beirut' : cityId(), (id) => { status(''); tabName(id); if (id === 'beirut') lineup(); else show('n-together', !!crowd); });
+const asked = new URLSearchParams(location.search).get('side'), direct = BEIRUT || asked === 'drive' ? asked : null, choice = new CityChoice([...ALL, 'girl'].includes(direct) ? 'beirut' : cityId(), (id) => { status(''); tabName(id); if (id === 'beirut') lineup(); else show('n-together', !!crowd); });
 
 /** A job that is still being written, or waiting for a yes, is off the table once the player starts another. */
 function noOffer() { ++missionNo; talk = null; show('phone', false); show('job', false); }

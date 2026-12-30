@@ -134,6 +134,7 @@ Touch devices get a lighter game (`public/device.js`): half-size pictures from `
 ## Online version (Cloudflare Workers)
 
 Live at https://beirutstandoff.app. The domain's HTTP/3 setting should stay off: on some Lebanese networks it downloads about eight times slower than HTTP/2.
+The code makes two sites, listed in `cloudflare/sites.mjs`: Beirut Standoff with Beirut only (`npm run deploy`), and one with the other cities (`npm run deploy:cities`), which cannot be published before it has a name and a domain. To look at either one without publishing: `node cloudflare/build.mjs beirut|cities`, then `npx wrangler@4 dev`, with `-c wrangler.cities.jsonc` for the second. `npm start` shows all cities together.
 `npm run deploy` builds and publishes the game after `npx wrangler@4 login`. `npm run photo-key` stores the Mapillary token as a secret, and `npm run seed-maps` copies
 the maps saved in `.cache` online, so those places load even when the free map servers are down. The code is in `cloudflare/`; `sources.mjs` is shared with the local server.
 Differences: missions are the built-in ones (the writer needs a Claude login on the computer that runs the game), and Overture shop names cover central Beirut only.

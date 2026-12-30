@@ -1,4 +1,4 @@
-// Collects everything Cloudflare serves for one site: node cloudflare/build.mjs [beirut|cities] [--live]. --live refuses a site that has no address yet.
+// Collects everything Cloudflare serves for one site: node cloudflare/build.mjs [beirut|mishwar] [--live]. --live refuses a site that has no address.
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -7,14 +7,14 @@ import { CARDS, cardFile } from '../public/share.js';
 import { CITIES } from '../public/cities/index.js';
 import { SITES } from './sites.mjs';
 const which = process.argv.slice(2).find((a) => !a.startsWith('-')) || 'beirut', S = SITES[which]; if (!S) throw new Error(`No site ${which}. There are: ${Object.keys(SITES).join(', ')}`);
-if (process.argv.includes('--live') && !S.home) throw new Error(`${S.name} has no address yet. Fill in cloudflare/sites.mjs and its wrangler file first.`);
+if (process.argv.includes('--live') && !(S.home || S.trial)) throw new Error(`${S.name} has no address yet. Fill in cloudflare/sites.mjs and its wrangler file first.`);
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.dirname(here), out = path.join(here, S.out), three = path.join(root, 'node_modules/three');
-const site = process.env.SITE || S.home || '', beirut = S.cities.includes('beirut'); // link previews need the full address
+const site = process.env.SITE || S.home || S.trial || '', beirut = S.standoff; // link previews need the full address
 await rm(out, { recursive: true, force: true });
 await cp(path.join(root, 'public'), out, { recursive: true, filter: (f) => !path.basename(f).startsWith('.') });
 await rm(path.join(out, 'cities/README.md'));
 await cp(path.join(here, 'shops'), path.join(out, 'shops'), { recursive: true });
-await writeFile(path.join(out, 'site.js'), `export const SITE = ${JSON.stringify({ id: S.id, name: S.name, home: site || 'https://beirutstandoff.app', hosts: S.hosts, cities: S.cities })};\n`);
+await writeFile(path.join(out, 'site.js'), `export const SITE = ${JSON.stringify({ id: S.id, name: S.name, home: site || 'https://beirutstandoff.app', hosts: S.hosts, cities: S.cities, standoff: S.standoff, arabic: S.arabic })};\n`);
 // What this site does not show stays off it. Beirut's own files always go along, because the engine leans on them.
 for (const c of Object.values(CITIES)) if (c.id !== 'beirut' && !S.cities.includes(c.id)) for (const f of [`cities/${c.id}`, c.data]) await rm(path.join(out, f), { recursive: true });
 await mkdir(path.join(out, 'vendor/addons/geometries'), { recursive: true });
@@ -29,10 +29,11 @@ const swap = (a, b) => { if (!page.includes(a)) throw new Error('index.html no l
 swap('<span id="s-writer"> Place names in the game go to Claude to write jobs.</span>', '');
 if (!beirut) {
   const title = `<title>${S.name}</title>`, was = page.match(/<meta name="description" content="([^"]*)">/)[1]; swap('<title>Beirut Standoff</title>', title); page = page.replaceAll(was, S.about); swap('<meta property="og:title" content="Beirut Standoff">', `<meta property="og:title" content="${S.name}">`);
-  swap('<link rel="preload" as="image" href="assets/ui/title.webp">', ''); swap('<body>', '<body class="elsewhere">'); swap('<h1>Beirut <br>Standoff</h1>', `<h1>${CITIES[S.cities[0]].name}</h1>`); swap('Take a side in a street standoff. Or take the whole city.', 'Take any car, and the whole city is yours to explore.');
+  swap('href="assets/ui/title.webp"', 'href="/assets/ui/region.jpg"'); swap('<body>', '<body class="elsewhere region">'); swap('<h1>Beirut <br>Standoff</h1>', `<h1>${S.name}</h1>`); swap('Take a side in a street standoff. Or take the whole city.', 'Pick a city, take any car and go for a drive.');
   swap('<button id="s-credits"', '<a href="https://beirutstandoff.app" target="_blank" rel="noopener">Play Beirut Standoff</a> <button id="s-credits"');
-  swap('<meta property="og:image" content="/assets/ui/share.jpg"><meta name="twitter:card" content="summary_large_image">', '<meta name="twitter:card" content="summary">'); if (site) swap('<link rel="icon"', `<meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"><link rel="icon"`); // it has no picture of its own yet
-} else if (site) swap('content="/assets/ui/share.jpg"', `content="${site}/assets/ui/share.jpg"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`);
+  page = page.replace('/assets/ui/share.jpg', `/assets/ui/share-${S.id}.jpg`);
+}
+if (site && !beirut) swap(`content="/assets/ui/share-${S.id}.jpg"`, `content="${site}/assets/ui/share-${S.id}.jpg"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`); else if (site) swap('content="/assets/ui/share.jpg"', `content="${site}/assets/ui/share.jpg"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`);
 swap('Some missions are written by Claude.', '');
 swap('<section id="today"', '<section id="today" data-live');
 // The page and the code carry the same version, see public/fresh.js.

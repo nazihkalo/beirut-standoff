@@ -1,5 +1,6 @@
 // What there is to do in Beirut: districts, sights, places to begin and errands across town, and what stands on its horizon. Used by wide/places.js, wide/far-ridge.js and horizon.js.
 // The numbers are map ids (OpenStreetMap), looked up in places/city/city.json, so names and positions stay with the map.
+import { SITE } from '../../site.js';
 
 /** One passenger, two stops. Used by the errands below. */
 const lift = { do: 'go', at: 'here', wheels: true, rider: 'in', text: 'Bring a car to them' }, far = (at, text, clock) => ({ do: 'go', at: 'town:' + at, ride: true, rider: 'out', text, ...(clock && { clock }) });
@@ -36,5 +37,5 @@ export const map = {
   ],
   /** Mount Lebanon and the coast beyond the map: the crest from north to south (Makmel, Mnaitra, Sannine, Knaisse, the Damascus road pass, Barouk, Niha) [lat, lon, height] and the shore [lat, lon]. */
   ridge: { home: [33.8953, 35.506], crest: [[34.30, 36.12, 3050], [34.12, 35.93, 2700], [33.95, 35.87, 2620], [33.86, 35.81, 2080], [33.81, 35.77, 1560], [33.70, 35.70, 1940], [33.58, 35.65, 1800], [33.45, 35.60, 1200]], shore: [[34.25, 35.655], [34.12, 35.645], [34.0, 35.645], [33.975, 35.615], [33.94, 35.59], [33.915, 35.582], [33.90, 35.56], [33.86, 35.50], [33.79, 35.475], [33.73, 35.45], [33.56, 35.38], [33.45, 35.30]] },
-  words: { load: 'Building the rest of Beirut', open: 'Beirut is open', opened: 'Go anywhere, take anything', welcome: 'Three sides want you. The coloured dots on the map show where', sea: 'The Mediterranean starts here', edge: 'Beirut ends here, for now', radio: 'Mina Sound 92', hello: ['Marhaba!', 'Hello!', 'Kifak!'], cab: ['Hello! Straight ahead, then you ask someone', 'Thank God. Drive', 'Do you mind if I eat in here?', 'My cousin drives faster, but fine'] },
+  words: { load: 'Building the rest of Beirut', open: 'Beirut is open', opened: 'Go anywhere, take anything', welcome: SITE.standoff ? 'Three sides want you. The coloured dots on the map show where' : 'The dots on the map are people with a job for you', sea: 'The Mediterranean starts here', edge: 'Beirut ends here, for now', radio: 'Mina Sound 92', hello: ['Marhaba!', 'Hello!', 'Kifak!'], cab: ['Hello! Straight ahead, then you ask someone', 'Thank God. Drive', 'Do you mind if I eat in here?', 'My cousin drives faster, but fine'] },
 };

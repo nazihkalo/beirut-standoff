@@ -1,14 +1,14 @@
 {
-  // The site with the cities other than Beirut, see cloudflare/sites.mjs. Publish with: npm run deploy:cities
-  // Still to come: its real name, and "routes" with its domain, as in wrangler.jsonc.
-  "name": "city-drive",
+  // Mishwar: every city, to explore, see cloudflare/sites.mjs. Publish with: npm run deploy:mishwar
+  // On a free workers.dev address for now. Still to come: "routes" with mishwar.fun, as in wrangler.jsonc.
+  "name": "mishwar",
   "main": "cloudflare/worker.mjs",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  "vars": { "CITIES": "dubai,manama,kuwait" }, // whose players may meet here
-  "assets": { "directory": "cloudflare/dist-cities", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  // Rooms and counts of its own, apart from those of Beirut Standoff. No ADS: the ad boards all stand in Beirut
+  "vars": { "CITIES": "beirut,dubai,manama,kuwait" }, // whose players may meet here
+  "assets": { "directory": "cloudflare/dist-mishwar", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  // Rooms and counts of its own, apart from those of Beirut Standoff. No ADS: there are no ad boards on this site
   "durable_objects": { "bindings": [{ "name": "STREET", "class_name": "Street" }, { "name": "ROAM", "class_name": "Roam" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Street", "Roam"] }],
   "ratelimits": [

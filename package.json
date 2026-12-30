@@ -6,7 +6,7 @@
     "start": "node server.mjs",
     "test": "node --test",
     "deploy": "node cloudflare/build.mjs beirut --live && npx wrangler@4 deploy",
-    "deploy:cities": "node cloudflare/build.mjs cities --live && npx wrangler@4 deploy -c wrangler.cities.jsonc",
+    "deploy:mishwar": "node cloudflare/build.mjs mishwar --live && npx wrangler@4 deploy -c wrangler.mishwar.jsonc",
     "photo-key": "node cloudflare/photo-key.mjs",
     "seed-maps": "node cloudflare/seed.mjs",
     "pack": "node tools/city/pack.mjs",

@@ -4,11 +4,18 @@ export const KINDS = {
   big: { name: 'Billboard', many: 'billboards', text: 'Nearly 8 metres wide, above the main roads', art: [1024, 512] },
   street: { name: 'Street panel', many: 'street panels', text: 'Eye-level, on pavements and bus stops', art: [512, 880] },
 };
-/** Neighborhoods, dearest first, in dollars a week. `whole` is the most a whole neighborhood can cost: $100 is the anchor, everything else follows from it. `big` and `street` are single boards. A neighborhood that is not named here is in the last tier. */
+/** Neighborhoods, dearest first, in dollars a week. `whole` is the most a whole neighborhood can cost, `big` and `street` are single boards. A neighborhood that is not named here is in the last tier.
+ *  These are launch prices, set on 30 December 2026 from how often the boards had really been seen: the airport road and downtown about ten times as often as an ordinary neighborhood. Raise them once the views are there. */
 export const TIERS = [
-  { whole: 100, big: 15, street: 5, areas: ['Downtown', 'Beirut Airport', 'Gemmayzeh', 'Saifi', 'Serail', 'Bab Idriss', 'Mina al-Husn', 'Raouche', 'Manara', 'Hamra', 'Verdun', 'Achrafieh', 'Mar Mikhael'] },
-  { whole: 75, big: 8, street: 3, areas: ['Ras Beirut', 'Ain El Mreisseh', 'American University', 'Snoubra', 'Qoreitem', 'Unesco', 'Mar Elias', 'Tallet Khayat', 'Ain El Tineh', 'Bashura', 'Monot', 'Badaro', 'Adliyeh', 'Palais de Justice', 'Syoufi', 'Burj Hammoud', 'Jnah', 'Bir Hassan', 'Karantina', 'Sanayeh', 'Sinn El Fil'] },
-  { whole: 50, big: 4, street: 2, areas: [] },
+  { whole: 15, big: 3, street: 1, areas: ['Beirut Airport', 'Downtown'] },
+  { whole: 10, big: 2, street: 1, areas: ['Burj El Brajneh', 'Ghobeiry', 'Gemmayzeh', 'Saifi', 'Serail', 'Bab Idriss', 'Mina al-Husn', 'Raouche', 'Manara', 'Hamra', 'Verdun', 'Achrafieh', 'Mar Mikhael'] },
+  { whole: 5, big: 1, street: 1, areas: [] },
+];
+/** Ready-made choices at the top of the shop: whole neighborhoods. What they cost follows from the prices above. */
+export const PACKS = [
+  { name: 'Downtown', text: 'The old centre, with the mosque and the clock tower', areas: ['Downtown'] },
+  { name: 'The airport road', text: 'The long drive into the city, lined with billboards', areas: ['Beirut Airport'] },
+  { name: 'Where players go most', text: 'Downtown, the airport, and the road between them', areas: ['Downtown', 'Beirut Airport', 'Burj El Brajneh', 'Ghobeiry'] },
 ];
 export const WHOLE = { share: 0.55, least: 4 }; // a whole neighborhood costs this share of its boards one by one, but never more than its tier's `whole`. It counts as whole with every board that is still free, if there are at least this many
 /** The more boards, the more comes off: [boards, percent]. For boards outside whole neighborhoods. */
@@ -29,7 +36,7 @@ const step = (table, n) => table.filter(([k]) => n >= k).at(-1)?.[1] || 0, books
 /** One board for one week, in cents, by neighborhood: { big, street, whole }. Where there are many boards each one is cheaper, so that a whole neighborhood is never a small fraction of its parts. */
 export function prices(all) {
   if (books.has(all)) return books.get(all); const book = new Map(), count = new Map(); for (const s of all) { const c = count.get(s.area) || count.set(s.area, { big: 0, street: 0 }).get(s.area); c[s.kind]++; }
-  for (const [area, c] of count) { const t = TIERS.find((q) => q.areas.includes(area)) || TIERS.at(-1), k = Math.min(1, 3 * t.whole / (c.big * t.big + c.street * t.street)); book.set(area, { big: 100 * Math.max(2, Math.round(t.big * k)), street: 100 * Math.max(1, Math.round(t.street * k)), whole: t.whole * 100 }); }
+  for (const [area, c] of count) { const t = TIERS.find((q) => q.areas.includes(area)) || TIERS.at(-1), k = Math.min(1, 3 * t.whole / (c.big * t.big + c.street * t.street)); book.set(area, { big: 100 * Math.max(1, Math.round(t.big * k)), street: 100 * Math.max(1, Math.round(t.street * k)), whole: t.whole * 100 }); }
   books.set(all, book); return book;
 }
 export const priceOf = (s, all) => prices(all).get(s.area)[s.kind];

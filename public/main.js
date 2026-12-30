@@ -73,9 +73,10 @@ const TRAVEL_TIPS = ['Walk with your suitcase. If you run into people, it tips o
 const ROAM_TIPS = ['Pull the handbrake into a bend and hold the slide. Long drifts pay.', 'Postcards lie near landmarks. They show on the minimap once you are close.', 'Press T in a car and it drives itself to the job.', 'Lost the patrol? Stay out of sight for a while and they give up.', 'Walk up to anything with wheels or tracks and press E. The driver may have opinions.', 'Press N for the map. Click any spot to set a marker.', 'You can work for all three sides, until one of them finds out.', 'Hold a corner for your side and it pays rent every minute.', 'Press Q in a car for the radio.', 'Races carry your spare seconds on to the next checkpoint.', 'Get out and walk. Landmarks count as discovered when you get near them.'];
 const GIRL_TIPS = ['Hold the pose. Your instructor can see you.', 'The matcha is half of the outfit.', 'She does not run. She is fashionably late.', 'Follow the arrow. The girls are already at the table.', 'Every topic at the table gets a different answer.', 'Iced, even in January.'];
 let tipT = 0;
-function cancelLoad() { count('load_cancelled'); ++loadNo; window.gameReady = false; loadingDone(true); busy(false); status(''); show('start', true); $($('start').dataset.step === 'who' ? 'n-go' : 'n-play').focus(); }
+function cancelLoad() { count('load_cancelled'); ++loadNo; audio.play(!!game); window.gameReady = false; loadingDone(true); busy(false); status(''); show('start', true); $($('start').dataset.step === 'who' ? 'n-go' : 'n-play').focus(); }
 // Browsers only let sound start from a tap or a key.
-for (const t of ['pointerup', 'keydown']) addEventListener(t, () => { if (audio.ctx?.state === 'suspended') audio.ctx.resume(); });
+for (const t of ['pointerup', 'keydown']) addEventListener(t, () => audio.settle(true));
+audio.seen = !document.hidden; document.addEventListener('visibilitychange', () => audio.see(!document.hidden));
 function loading(k, text) { const el = $('loading'); el.hidden = false; el.classList.remove('out'); $('l-bar').style.transform = `scaleX(${k})`; $('l-step').textContent = text; }
 function loadingDone(now) { clearInterval(tipT); if (now) return show('loading', false); $('loading').classList.add('out'); setTimeout(() => { if ($('loading').classList.contains('out')) show('loading', false); }, 650); }
 const paint = () => new Promise((r) => setTimeout(r, 30));
@@ -86,7 +87,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
   const p = PLACES[(standoff && spot) || 'downtown'] || PLACES.downtown, TIPS = AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : girl ? GIRL_TIPS : ROAM_TIPS;
   const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: p.id, light: LITE }; count('game_chosen', what); let got = 0; reached('loading', { role: what.role });
   $('l-place').textContent = standoff ? p.id === 'airport' ? 'Airport Road' : 'Beirut Standoff' : 'Beirut'; let tip = Math.floor(Math.random() * TIPS.length); $('l-tip').textContent = words(TIPS[tip]); clearInterval(tipT); tipT = setInterval(() => { $('l-tip').textContent = words(TIPS[++tip % TIPS.length]); }, 4500);
-  loading(0.12, 'Unfolding the map'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
+  loading(0.12, 'Unfolding the map'); show('l-cancel', true); audio.play(true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
   try {
     let shopNote = ''; // missing store names should never stop the game
     const [osm, listed, wide] = await Promise.all([api(p.map + 'world.json'), api(p.map + 'shops.json').catch((e) => { shopNote = e.message; return []; }), standoff ? null : Wide.load()]); if (id !== loadNo) return;
@@ -115,7 +116,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     crowd?.enter(girl ? 'girl' : 'drive'); if (crowd && $('n-others').checked) { const asked = $('n-name').value.trim(); g.others = new Together(g, asked, (n) => { if (asked && n.startsWith('Guest ') && n !== asked) ui.toast(`That name cannot be used here. The others see you as ${n}`); g.others.hinted = performance.now() + 6e3; }); } window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
     if (!girl) ui.toast((home === first ? 'Your ride is the orange one' : 'Your car is parked nearby') + '. Press N for the map' + (shopNote ? `. ${shopNote}` : ''));
     hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction, hello = regular.name() ? `Beirut is open, ${regular.name()}` : 'Beirut is open'; payday(g); if (!side) ui.moment('begin', hello, 'Go anywhere, take anything', 'Three sides want you. The coloured dots on the map show where', 6500); else if (as) ui.moment('begin', hello, `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
-  } catch (err) { if (id === loadNo) { loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); count('load_failed', { ...what, ...describe(err), reason: String(err?.message || err?.type || err).slice(0, 160) }); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
+  } catch (err) { if (id === loadNo) { audio.play(!!game); loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); count('load_failed', { ...what, ...describe(err), reason: String(err?.message || err?.type || err).slice(0, 160) }); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
   if (id === loadNo) busy(false);
 }
 
@@ -238,7 +239,7 @@ $('drop').addEventListener('click', () => { pause(false); if (game.city) game.ci
 /** A fresh page gives back all memory, which phones need between two games. */
 function restart(note = '') { game?.persist?.(); try { sessionStorage.setItem('turf:note', note); } catch {} location.reload(); }
 try { const note = sessionStorage.getItem('turf:note'); if (note) status(note, true); sessionStorage.removeItem('turf:note'); } catch {}
-$('leave').addEventListener('click', () => { quit(LITE); crowd?.leave(); if (LITE) return restart(); ++missionNo; ++loadNo; talk = null; game.persist?.(); game.dispose(); game = window.game = null; window.gameReady = false; modal('pause', false); ui.reset(); photos.place(null); for (const i of ['pause', 'hud', 'job', 'phone', 'done']) show(i, false); show('start', true); step('home'); });
+$('leave').addEventListener('click', () => { quit(LITE); crowd?.leave(); if (LITE) return restart(); ++missionNo; ++loadNo; talk = null; game.persist?.(); game.dispose(); game = window.game = null; audio.play(false); window.gameReady = false; modal('pause', false); ui.reset(); photos.place(null); for (const i of ['pause', 'hud', 'job', 'phone', 'done']) show(i, false); show('start', true); step('home'); });
 /** While a dialog is open the rest of the page cannot be focused or clicked. */
 function modal(id, on) { show(id, on); const open = ['share', 'credits', 'board', 'atlas', 'pause', 'sides', 'brief'].find((i) => !$(i).hidden); for (const i of ['start', 'hud', 'pause', 'credits', 'board', 'sides', 'brief', 'atlas', 'share']) $(i).inert = !!open && i !== open; document.querySelector('footer').inert = !!open; }
 audio.changed(audio.on); $('sound').addEventListener('click', (e) => { audio.toggle(); if (e.detail) $('sound').blur(); }); // after a mouse click, Space belongs to the game again

@@ -9,3 +9,5 @@ async function again(url, run, waits) {
 export const grab = (url, kind, waits = WAITS) => again(url, async () => { const r = await fetch(url); if (!r.ok) { const e = new Error(`status ${r.status}`); throw r.status < 500 && r.status !== 429 ? { final: lost(url, e) } : e; } return r[kind](); }, waits);
 /** The same for a texture. Its loader only says that something went wrong, not what. */
 export const texture = (loader, url, waits = WAITS) => again(url, () => loader.loadAsync(url), waits);
+/** The same for a module of our own code. Only what is lost on the way is worth another try: code that arrived and does not run will not run the next time. */
+export const code = (url, load, waits = WAITS) => again(url, async () => { try { return await load(); } catch (e) { throw /dynamically imported module|module script/i.test(e?.message) ? e : { final: e }; } }, waits);

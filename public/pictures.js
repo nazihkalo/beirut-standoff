@@ -1,6 +1,6 @@
 // Pictures for textures, unpacked beside the page. A plain image is only unpacked when it goes to the graphics chip, and the page stands still for that.
 import * as THREE from 'three';
-import { LITE } from './device.js';
+import { LITE } from './lite.js';
 
 /** Browsers that unpack a picture as asked. The line is where three.js draws it in its GLTFLoader: before Safari 17 and Firefox 98 the old way is the safe one. Apps on an iPhone that do not name their version count as old. */
 export function able(ua = globalThis.navigator?.userAgent || '') {

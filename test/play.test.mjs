@@ -78,6 +78,10 @@ test('cars go round rather than up a one-way street, unless it is the only way',
   const f = field(g, 1, 5); assert.equal(f.next[0], 3); assert.equal(f.metres[0], 220); assert.equal(field(g, 1).next[0], 1); assert.equal(field(g, 0, 5).next[1], 0);
 });
 
+test('a route is not final while a shorter way round is still open', () => {
+  const nodes = [0, 1, 2].map((x) => ({ x, z: 0, adj: [] })), link = (a, b, len) => { const e = { len }; nodes[a].adj.push({ to: b, e }); nodes[b].adj.push({ to: a, e }); }; link(0, 1, 100); link(0, 2, 10); link(2, 1, 10);
+  const f = field({ nodes, main: [0, 1, 2] }, 0, 1, true); assert.equal(f.dist[2], Infinity); f.reach([1]); assert.equal(f.dist[1], 20); assert.equal(f.next[1], 2);
+});
 test('a patrol car that gives up drives off down the road, not across the whole city', () => {
   const line = (n) => { const nodes = Array.from({ length: n }, (_, i) => ({ x: i * 20, z: 0, adj: [] })); for (let i = 1; i < n; i++) { const e = { len: 20 }; nodes[i].adj.push({ to: i - 1, e }); nodes[i - 1].adj.push({ to: i, e }); } return { nodes, main: nodes.map((_, i) => i) }; };
   const g = line(7000), x = 70000; for (const r of [0, 0.3, 0.6, 0.999]) { const w = wayOff(g, x, 0, () => r), d = Math.abs(w.at(-1).x - x); assert.equal(w[0].x, x); assert.ok(d > 450 && d < 600, d); }

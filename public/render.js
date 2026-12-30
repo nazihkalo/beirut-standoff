@@ -6,7 +6,8 @@
 // Works with any three.js material: shadows and haze are patched into the shared shader chunks below.
 import * as THREE from 'three';
 import { LITE } from './device.js';
-import { SUN_DIR, SUN_COLOR, SUN_POWER, HAZE, vec, bakeSky, skyMaterial } from './sky.js';
+import { facadesOver } from './facadekit.js';
+import { SUN_DIR, SUN_COLOR, SUN_POWER, SUN_AIR, HAZE, vec, bakeSky, skyMaterial } from './sky.js';
 
 // ---------- the look, in one place (the sun and the sky are in sky.js) ----------
 const EXPOSURE = 0.60, KEY = 0.42; // KEY: the average brightness that needs no correction
@@ -14,10 +15,12 @@ export { SUN_DIR };
 
 // ---------- shader chunks shared by all materials ----------
 const C = THREE.ShaderChunk;
+/** The haze of the city that is about to be shown, for every material. */
+function haze() { C.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogDensity; varying vec3 vHaze;\n${HAZE}\n#endif\n`; }
 if (!C.fog_fragment.includes('hazeColor')) {
   C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vHaze;\n#endif\n';
   C.fog_vertex = '#ifdef USE_FOG\n vHaze = transpose(mat3(viewMatrix)) * mvPosition.xyz;\n#endif\n';
-  C.fog_pars_fragment = `#ifdef USE_FOG\n uniform vec3 fogColor; uniform float fogDensity; varying vec3 vHaze;\n${HAZE}\n#endif\n`;
+  haze();
   C.fog_fragment = `#ifdef USE_FOG
     // Haze lies low and thins out with height (scale 70 m), so rooftops and high viewpoints see far. The last term hides the edge of the map.
     float hazeD = length(vHaze), hazeY = clamp(vHaze.y / 70.0, -6.0, 6.0), hazeF = hazeD / 1150.0;
@@ -114,7 +117,8 @@ void main() {
   gl_FragColor = mix(mix(c, m / 9.0, 0.35), clamp(texture2D(tOld, u), lo - room, hi + room), ok);
 }`;
 // Sunlight caught by dust, sea air and smoke: a march from the eye through the shadow maps. rgb: light added, a: how much of the picture still comes through.
-const AIR = /* glsl */`varying vec2 vUv; uniform highp sampler2DShadow s0, s1, s2; uniform mat4 m0, m1, m2, eye; uniform float tick; ${DEPTH}
+const dust = (n) => (n * SUN_AIR ? String(+(n * SUN_AIR).toFixed(8)) : '0.0'); // `map.light.air` of the city
+const AIR = () => /* glsl */`varying vec2 vUv; uniform highp sampler2DShadow s0, s1, s2; uniform mat4 m0, m1, m2, eye; uniform float tick; ${DEPTH}
 float lit(vec3 w) {
   vec3 c = (m0 * vec4(w, 1.0)).xyz; if (max(abs(c.x - 0.5), abs(c.y - 0.5)) < 0.49) return texture(s0, c - vec3(0.0, 0.0, 0.0002));
   c = (m1 * vec4(w, 1.0)).xyz; if (max(abs(c.x - 0.5), abs(c.y - 0.5)) < 0.49) return texture(s1, c - vec3(0.0, 0.0, 0.0004));
@@ -125,7 +129,7 @@ void main() {
   float phi = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + tick), g = 0.72, mu = dot(d, ${vec(SUN_DIR)}), ph = 0.10 + 0.9 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) * 0.13, T = 1.0, sum = 0.0, was = 0.0;
   for (int i = 0; i < MARCH; i++) {
     float k = (float(i) + phi) / float(MARCH), t = len * k * k, dt = len * (2.0 * k) / float(MARCH); vec3 w = o + d * t;
-    float a = (0.0016 * exp(-max(w.y, 0.0) / 25.0) + 0.00035) * dt, e = exp(-a); sum += T * (1.0 - e) * lit(w); T *= e;
+    float a = (${dust(0.0016)} * exp(-max(w.y, 0.0) / 25.0) + ${dust(0.00035)}) * dt, e = exp(-a); sum += T * (1.0 - e) * lit(w); T *= e;
   }
   gl_FragColor = vec4(${vec(SUN_COLOR)} * ${(SUN_POWER * 0.62).toFixed(2)} * ph * sum, T);
 }`;
@@ -227,6 +231,7 @@ const CASCADES = [{ r: 27, bias: -0.00003, nb: 0.03, blur: 1.6, every: 1 }, { r:
 
 export class View {
   constructor(canvas, scene, camera, world) {
+    haze(); this.spread = !!world?.wide && !world.wide.city.core; this.rest = 0; // a city of towers: never two extra views of it (a coarse shadow map, a face of the street reflections) in one frame, see placeSuns and reflect
     Object.assign(this, { scene, camera, frame: 0, focus: new THREE.Vector3(), w: 1, h: 1, level: BEST, autoQuality: true, slow: { list: [], good: 0, bad: 0, fails: {}, last: 0, before: 0, wait: 120 } });
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.info.autoReset = false; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
@@ -258,7 +263,7 @@ export class View {
     this.down = pass(DOWN, { tex: null, texel: v2(), cut: 0 }); this.up = pass(UP, { tex: null, base: null, texel: v2() });
     const m4 = () => new THREE.Matrix4(), up = this.up3 = new THREE.Vector3(0, 1, 0);
     this.steady = pass(STEADY, { ...depth, tNew: null, tOld: null, back: m4(), texel: v2(), keep: 0 });
-    this.air = pass(AIR, { ...depth, s0: null, s1: null, s2: null, m0: m4(), m1: m4(), m2: m4(), eye: m4(), tick: 0 }, { MARCH: 20 });
+    this.air = pass(AIR(), { ...depth, s0: null, s1: null, s2: null, m0: m4(), m1: m4(), m2: m4(), eye: m4(), tick: 0 }, { MARCH: 20 });
     this.mirror = pass(MIRROR, { ...depth, tColor: null, eye: m4(), proj: m4(), up, tick: 0 });
     this.meter = pass(METER, { tex: null, tOld: null, rate: 1 }); this.eyes = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.back = m4(); this.wasVP = m4(); this.fresh = true;
@@ -286,6 +291,7 @@ export class View {
       if (i === 2 && this.suns[1].shadow.needsUpdate && s.a !== undefined && Math.abs(a - s.a) + Math.abs(b - s.b) < 60) return;
       if (LITE && s.a !== undefined && Math.abs(a - s.a) + Math.abs(b - s.b) < 60) { // a phone never draws two shadow maps in one frame: the close one leaves a single frame to the wide one
         if (i === 0 && this.turn) return; if (i === 2 && !this.turn) { this.turn = true; return; } } if (i === 2) this.turn = false;
+      if (this.spread && i === 2 && s.a !== undefined && this.suns[1].shadow.needsUpdate) { this.suns[1].shadow.needsUpdate = false; this.suns[1].a = undefined; } // the middle map keeps its old picture for one more frame
       s.a = a; s.b = b; s.target.position.set(0, 0, 0).addScaledVector(this.ax, a).addScaledVector(this.ay, b);
       // Slide along the light so that the target lies on the ground; this does not change the picture, only the depth range.
       s.target.position.addScaledVector(SUN_DIR, (y - s.target.position.y) / SUN_DIR.y);
@@ -310,9 +316,9 @@ export class View {
   reflect() {
     const p = this.camera.position; if (!LEVELS[this.level].street || p.y > this.focus.y + 14) return;
     const far = this.shot ? Math.hypot(p.x - this.shot.x, p.z - this.shot.z) : 1e9, FADE = 12;
-    if (far > 60) { this.shot = p.clone(); for (let i = 0; i < 6; i++) this.shootFace(i); this.blendStreet(1); this.shotStep = -1; return; } // first frame, or a jump across town
+    if (far > (this.spread && this.shot ? 200 : 60)) { this.shot = p.clone(); for (let i = 0; i < 6; i++) this.shootFace(i); this.blendStreet(1); this.shotStep = -1; return; } // first frame, or a jump across town
     if (this.shotStep < 0) { if (far < 7) return; this.shot = p.clone(); this.shotStep = 0; }
-    if (this.frame % 4) return; const n = this.shotStep++;
+    if (this.spread) { if (++this.rest < 4 || (this.shotStep < 6 && this.rest < 16 && (this.suns[1].shadow.needsUpdate || this.suns[2].shadow.needsUpdate))) return; this.rest = 0; } else if (this.frame % 4) return; const n = this.shotStep++;
     if (n < 6) this.shootFace(n); else if (n < 6 + FADE) this.blendStreet(1 / (6 + FADE - n)); else this.shotStep = -1;
   }
   /** Compiles every shader and uploads every texture behind the loading screen, so nothing stutters at first sight. */
@@ -413,7 +419,7 @@ export class View {
   }
 
   dispose() {
-    for (const t of this.targets) t.dispose(); for (const t of this.eyes) t.dispose(); this.skyMap.dispose(); this.env.dispose(); this.cube.dispose(); this.street.dispose(); for (const s of this.suns) s.dispose();
+    facadesOver(); for (const t of this.targets) t.dispose(); for (const t of this.eyes) t.dispose(); this.skyMap.dispose(); this.env.dispose(); this.cube.dispose(); this.street.dispose(); for (const s of this.suns) s.dispose();
     for (const m of [this.ao, this.aoBlur, this.steady, this.air, this.mirror, this.meter, this.dome.material, this.down, this.up, this.final]) m.dispose(); this.quad.geometry.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); /* or the browser keeps about 1 GB of graphics memory for every game played */
   }
 }

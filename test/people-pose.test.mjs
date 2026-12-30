@@ -32,7 +32,7 @@ const turns = (p) => p.rig.bones.flatMap((b) => b.quaternion.toArray()), put = (
 function someone(look, thin) { const p = P.makePerson({ look }), car = new THREE.Group(); car.position.set(812, 14, -1903); car.rotation.set(0.06, 0.7, 0.04); car.add(p.root); p.root.scale.setScalar(0.9); p.rig.mesh.scale.set(thin, 1.05, thin); return p; }
 
 test('hands and heads end up exactly where they did, on every body and in every pose', () => {
-  let worst = 0, moved = 0; for (const look of ['hero', 'cop', ...new Set(P.STREET)]) for (const thin of [1.05, 0.98]) for (const mode of ['move', ...P.POSES]) {
+  let worst = 0, moved = 0; for (const look of ['hero', 'cop', 'suit', 'tee', 'long', 'white', 'elder', 'denim', 'jacket', 'long2', 'tee2', 'f_tee', 'f_pony', 'f_shirt', 'f_bob', 'f_lady', 'hijab', 'abaya', ...Object.keys(P.OUTFITS)]) for (const thin of [1.05, 0.98]) for (const mode of ['move', ...P.POSES]) {
     const p = someone(look, thin); for (let i = 0; i < 8; i++) P.animatePerson(p, 0.05, { mode, speed: 1.4, treadmill: true, turn: 0.4 }); p.root.updateWorldMatrix(true, true); const from = turns(p);
     for (const [up, goal] of [[12, [-0.3, 1.72, -0.12]], [8, [0.13, 1.05, 0.44]], [12, [-0.15, 0.6, 0.45]], [8, [0.42, 1.83, 0.12]]]) {
       put(p, from); p.root.updateWorldMatrix(true, true); const slow = slowReachFor(p, up, new THREE.Vector3(...goal), 1).toArray(), a = turns(p);

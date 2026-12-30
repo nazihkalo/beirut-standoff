@@ -1,4 +1,4 @@
-// The rest of Beirut, streamed around the hand-made downtown in 240 m squares.
+// The city, streamed in 240 m squares: in Beirut around the hand-made downtown, elsewhere from nothing. `wide.place` says which city it is, see cities/README.md.
 //
 // A LAYER draws one aspect of every square. It lives in its own file and is listed in LAYERS:
 //   export const layer = {
@@ -18,8 +18,9 @@ import { Terrain } from './terrain.js';
 import { growGraph } from './graph.js';
 import { WORLD_R, onRoad } from '../world.js';
 import { LITE } from '../device.js';
+import { here, enter } from '../cities/here.js';
 import { layer as ground } from './ground.js';
-import { layer as decks, adopt } from './decks.js';
+import { layer as decks, adopt, floors } from './decks.js';
 import { readDecks } from './decks-pack.js';
 import { layer as landmarks } from './landmarks/index.js';
 import { layer as buildings } from './buildings.js';
@@ -33,14 +34,15 @@ export const LAYERS = [ground, landmarks, decks, buildings, shops, life, props, 
 const REACH = LITE ? 260 : 420, DROP = 160, BUDGET = LITE ? 3 : 4.5; // metres, metres, milliseconds a frame
 
 export class Wide {
-  static async load() { const { city, decks } = await loadPacked(), w = new Wide(city); w.packed = decks; return w; }
-  constructor(city) { this.city = city; this.terrain = new Terrain(city); this.tiles = new Map(); this.known = new Set(city.tiles); this.jobs = []; this.layers = LAYERS; this.reach = REACH; this.failed = new Map(); this.later = []; this.met = new WeakSet(); }
+  /** `id` as in cities/index.js. */
+  static async load(id = here.place.id) { const place = await enter(id), { city, decks } = await loadPacked(place), w = new Wide(city, place); w.packed = decks; return w; }
+  constructor(city, place = here.place) { this.city = city; this.place = place; this.terrain = new Terrain(city); this.tiles = new Map(); this.known = new Set(city.tiles); this.jobs = []; this.layers = LAYERS; this.reach = REACH; this.failed = new Map(); this.later = []; this.met = new WeakSet(); }
   /** Joins downtown and the rest into one world. Call before the scenery is built. */
   adopt(world) {
     this.world = world; world.wide = this; const own = new Set(world.roads.map((r) => r.id)), C = this.city.core + 10; this.coreRoads = own;
     // Downtown's ground is a square, but its map is a circle: fill the corners with the city's roads.
-    for (const r of this.city.roads) if (!own.has(r.id) && !r.tunnel && r.pts.some((p) => Math.abs(p[0]) < C && Math.abs(p[1]) < C)) world.roads.push(r);
-    growGraph(world.graph, this.city.roads, own, (x, z) => this.terrain.inside(x, z, 60)); this.near = []; return this;
+    if (this.city.core) for (const r of this.city.roads) if (!own.has(r.id) && !r.tunnel && r.pts.some((p) => Math.abs(p[0]) < C && Math.abs(p[1]) < C)) world.roads.push(r);
+    growGraph(world.graph, this.city.roads, own, (x, z) => this.terrain.inside(x, z, 60), this.city.core ? this.city.core + 1 : 0); this.near = []; return this;
   }
   async preload() { if (this.packed) { try { this.bridges = adopt(readDecks(this.packed, this)); } catch (e) { console.warn('bridges from the pack:', e.message); } this.packed = null; } await Promise.all(LAYERS.map((l) => l.preload?.(this))); }
   /** After downtown's scenery exists. */
@@ -52,7 +54,7 @@ export class Wide {
 
   // ---------- the ground ----------
   /** Height to stand on. `from` is the height you are at now, so that a bridge and the street below it can share a spot. */
-  y(x, z, from) { const d = decks.at?.(x, z, from); if (d !== undefined && d !== null) return d; return this.terrain.inCore(x, z) ? this.coreY(x, z) : ground.at(x, z, this); }
+  y(x, z, from) { const d = decks.at?.(x, z, from), f = floors.size ? floors.at(x, z, from ?? (this.terrain.sea(x, z) ? 1e3 : this.terrain.at(x, z))) : null; if (f !== null) return Math.max(f, d ?? (this.terrain.sea(x, z) ? f : ground.at(x, z, this))) || 1e-6; if (d !== undefined && d !== null) return d; return this.terrain.inCore(x, z) ? this.coreY(x, z) : ground.at(x, z, this); }
   /** On a deck or in a tunnel, out of reach of the street's walls? */
   aloft(x, z, y) { return decks.away(x, z, y); }
   /** Height of this very road at a spot, or undefined where it lies on the ground. */
@@ -60,7 +62,7 @@ export class Wide {
   coreY(x, z) { return this.coreHeight ? this.coreHeight(x, z) : 0; }
   tileAt(x, z) { const T = this.city.tile; return this.tiles.get(Math.floor(x / T) + '_' + Math.floor(z / T)); }
   /** Where nobody can go: the sea and the edge of the map. */
-  closed(x, z) { return !this.terrain.inside(x, z, 40) || (!this.terrain.inCore(x, z, 60) && this.terrain.sea(x, z) && !ground.dry(x, z) && !decks.at?.(x, z)); }
+  closed(x, z) { return !this.terrain.inside(x, z, 40) || (!this.terrain.inCore(x, z, 60) && this.terrain.sea(x, z) && !ground.dry(x, z) && !decks.at?.(x, z) && !floors.by(x, z, 0)); }
 
   // ---------- squares ----------
   wall(tile, a, b, h, owner = null) { tile.walls.push(this.world.walls.add(a, b, h, owner)); }

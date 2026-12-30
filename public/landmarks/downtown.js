@@ -14,6 +14,7 @@ import { cemetery, terraces } from './green.js';
 import { serail } from './serail.js';
 import { asset, handOver } from '../device.js';
 import { texture } from '../grab.js';
+import { pictures } from '../pictures.js';
 
 const BASE = 'assets/downtown/';
 let tex = null;
@@ -25,7 +26,7 @@ const asked = new WeakMap(); // world -> promise; weak, or the last world would 
 export function preload(w) { if (!asked.has(w)) asked.set(w, load(w).catch((e) => { asked.delete(w); throw e; })); return asked.get(w); }
 async function load(w) {
   if (!near(w)) return;
-  const L = new THREE.TextureLoader(), get = async (n, srgb) => { const t = await texture(L, asset(BASE + n + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return handOver(t); };
+  const L = pictures(), get = async (n, srgb) => { const t = await texture(L, asset(BASE + n + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return handOver(t); };
   const sites = Promise.all(SITES.flat().map((s) => s.preload?.(w))), wall = get('wall', true); // everything at once
   const names = ['ashlar', 'smooth', 'tiles', 'egg'], got = await Promise.all(names.flatMap((n) => [get(n, true), get(n + '_n', false)]));
   tex = Object.fromEntries(names.flatMap((n, i) => [[n, got[i * 2]], [n + '_n', got[i * 2 + 1]]]));

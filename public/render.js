@@ -273,7 +273,6 @@ export class View {
     this.targets = [];
   }
 
-  /** `before`, if set, is called with the camera just before each picture. */
   /** (x, z) is what the player looks at. Call after moving the camera. */
   follow(x, z, y = 0) { this.focus.set(x, y, z); }
 
@@ -372,7 +371,7 @@ export class View {
   render(dt = 0) {
     const r = this.renderer, cam = this.camera; if (!this.hdr) this.allocate();
     this.measure(); r.info.reset(); if (!(this.frame++ % 120)) this.sortCasters();
-    cam.updateMatrixWorld(); this.before?.(cam); this.placeSuns(); this.reflect(); this.dome.position.copy(cam.position);
+    cam.updateMatrixWorld(); this.placeSuns(); this.reflect(); this.dome.position.copy(cam.position);
     r.setRenderTarget(this.hdr); r.render(this.scene, cam);
     r.shadowMap.autoUpdate = false;
     const half = this.aoA, set = {}, tick = this.frame * 0.61803 % 1;

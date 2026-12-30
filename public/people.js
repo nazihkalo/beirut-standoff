@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { asset, handOver, LITE, once } from './device.js';
 import { grab } from './grab.js';
 import { unpack } from './pack.js';
-import { SUN_DIR } from './sky.js';
 import { robe, ROBES } from './people-robes.js';
 import { onCity } from './cities/here.js';
 import { streets } from './cities/gulf.js';
@@ -222,7 +221,6 @@ function reachTo(rig, up, goal) {
  * Pose for this frame. Steps are timed by ground really covered, so feet do not slide and a blocked person stands still.
  * mode: 'move' (idle to sprint by speed), 'jump', 'panic', 'reach', 'sit' (hands on a wheel), and for people at rest
  * 'stand', 'phone' (reads a phone), 'talk' (gestures; face two people at each other about 1.1 m apart), 'bench', 'benchtalk' (seat 0.45 m high, root on the ground under the knees).
- * With `later` (a Set) the pose waits there until the picture is made, see posePeople. Not for someone whose bones are read or turned further before that.
  */
 /** The recorded clips hunch the upper back on these bodies. Degrees added to spine bones 2, 3, 4, the neck (5) and the head (6), per clip, for an upright back and level eyes. */
 const UPRIGHT = { idle: [1, 1, -22, 21, -1], talk: [0, 2, -22, 21, -1], walk: [-2, 4, -23, 22, -6], jog: [-2, -6, -32, 29, 2], sprint: [-9, -2, -32, 25, 8], jump: [4, 0, -31, 17, -12] };
@@ -237,24 +235,9 @@ function tiny(L) {
 }
 const REST = { down: 'idle', stand: 'idle', phone: 'idle', talk: 'talk', bench: 'bench', benchtalk: 'benchtalk', sit: 'sit', ride: 'sit', jump: 'jump', reach: 'reach' };
 export const POSES = Object.keys(REST);
-export function animatePerson(p, dt, how = {}) { const r = p.rig; r.wait += dt; r.how = how.later && !p.stay?.act ? how : null; if (r.how) how.later.add(p); else pose(p, how, r.view.d, 0); }
-const lens = new THREE.Frustum(), eye = new THREE.Vector3(), vp = new THREE.Matrix4(), REACH = 3.5, SHADE = 12;
-/** Could this person, what they carry, or their shadow be in the picture? Shadows run up to 12 m along the sun's rays, which is far below their feet. */
-function inSight(at, d) {
-  for (const { normal: n, constant: c } of lens.planes) { const a = n.x * at.x + n.y * (at.y + 1.2) + n.z * at.z + c; if (a < -REACH && (d > 50 || a - SHADE * n.dot(SUN_DIR) < -REACH)) return false; } return true;
-}
-/** Poses those who wait, once per picture and from where it is taken: however fast the camera turns, whoever comes into sight is up to date. The others only keep up roughly. */
-export function posePeople(waiting, cam) {
-  lens.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); eye.setFromMatrixPosition(cam.matrixWorld);
-  for (const p of waiting) {
-    const r = p.rig; if (!r.how || !p.root.parent) { waiting.delete(p); continue; } // posed at once since then, or gone
-    const d = r.view.d = eye.distanceTo(p.root.position); if (pose(p, r.how, d, p.root.visible && inSight(p.root.position, d) ? 0 : d < 30 ? 0.12 : 0.4)) waiting.delete(p);
-  }
-}
-/** Returns false if it is too early for a new pose. */
-function pose(p, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold = null }, d, least) {
-  const r = p.rig, L = r.look, rest = REST[mode]; let dt = r.wait; r.mesh.geometry = d > 40 && !r.hero ? tiny(L) : L.geo.at(r.hero ? (d > 25 ? -2 : -3) : d > 24 ? -1 : d > 9 ? -2 : -3) || L.geo[0]; r.mesh.castShadow = d < 50;
-  if (!r.first && dt < Math.max(least, d > 60 ? 0.12 : d > 22 ? (rest ? 0.08 : 0.04) : p.stay?.act && (LITE || d > 8) ? 0.03 : 0)) return false; r.wait = 0; r.t += dt;
+export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold = null } = {}) {
+  const r = p.rig, L = r.look, d = r.view.d, rest = REST[mode]; r.mesh.geometry = d > 40 && !r.hero ? tiny(L) : L.geo.at(r.hero ? (d > 25 ? -2 : -3) : d > 24 ? -1 : d > 9 ? -2 : -3) || L.geo[0]; r.mesh.castShadow = d < 50;
+  r.wait += dt; if (!r.first && r.wait < (d > 60 ? 0.12 : d > 22 ? (rest ? 0.08 : 0.04) : p.stay?.act && (LITE || d > 8) ? 0.03 : 0)) return; dt = r.wait; r.wait = 0; r.t += dt;
   if (!treadmill && !rest && dt > 0) { const x = p.root.position.x, z = p.root.position.z, v = Math.hypot(x - r.x, z - r.z) / dt; r.x = x; r.z = z; if (v < 30) r.real = damp(r.real, v, 25, dt); speed = Math.min(speed, r.real * 1.05); }
   const T = {}, W = CLIPS.walk, J = CLIPS.jog, S = CLIPS.sprint, v = speed / r.size, WV = 1.9;
   if (rest) T[rest] = 1;
@@ -268,10 +251,10 @@ function pose(p, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold =
   const b = L.skeleton[1], A = D.pelvisRest, sit = (r.w.sit || 0) / sum; r.bones[1].position.set((pel[0] - A[0]) * L.leg + b[0], (pel[1] - A[1]) * L.leg + b[1], (pel[2] - A[2]) * L.leg + b[2]);
   r.bones[0].position.set(0, -0.135 * sit, 0.24 * sit);
   if (d < 70) { r.mesh.updateWorldMatrix(true, false); for (let i = 0; i < 5; i++) { let a = 0; for (const k in UPRIGHT) if (r.w[k]) a += UPRIGHT[k][i] * r.w[k] / sum; spin(r.bones[i + 2], ex, a / 57.3, r.mesh); }
-    if (mode === 'down') { spin(r.bones[8], ez, 0.75, r.mesh); spin(r.bones[12], ez, -1.1, r.mesh); spin(r.bones[15], ez, 0.22, r.mesh); spin(r.bones[19], ex, -0.75, r.mesh); spin(r.bones[20], ex, 1.25, r.mesh); spin(r.bones[6], ey, 0.6, r.mesh); return true; } } // limp, on the ground
+    if (mode === 'down') { spin(r.bones[8], ez, 0.75, r.mesh); spin(r.bones[12], ez, -1.1, r.mesh); spin(r.bones[15], ez, 0.22, r.mesh); spin(r.bones[19], ex, -0.75, r.mesh); spin(r.bones[20], ex, 1.25, r.mesh); spin(r.bones[6], ey, 0.6, r.mesh); return; } } // limp, on the ground
   const ph = mode === 'phone' && d < 25; if (r.phone) r.phone.visible = ph;
   if (hold && d < 45) { if (hold.r) reachTo(r, 12, vh.set(...hold.r)); if (hold.l) reachTo(r, 8, vh.set(...hold.l)); } // hands on something: { r, l } in the person's space
-  if (d > 30) return true;
+  if (d > 30) return;
   r.turn = damp(r.turn, turn, 9, dt); const still = ((r.w.idle || 0) + (r.w.bench || 0)) / sum;
   spin(r.bones[6], ey, (ph ? 0.15 : 0.55) * Math.sin(r.t * 0.55) * Math.sin(r.t * 0.23 + 1) * still + r.turn * 0.35, r.mesh);
   if (!sit && !ph) spin(r.bones[6], ex, -0.13, r.mesh); // eyes on the street, not the ground
@@ -286,7 +269,6 @@ function pose(p, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold =
     const y = L.dims.neck - 0.24, z = 0.33; spin(r.bones[5], ex, 0.2, r.mesh); spin(r.bones[6], ex, 0.28, r.mesh); reachTo(r, 12, vh.set(-0.09, y - 0.07, z - 0.06)); r.phone.position.set(-0.035, y + 0.01, z + 0.02); r.phone.rotation.set(-0.75, 0, 0);
   }
   p.stay?.act?.(p, dt, d); // what their hands are busy with, see wide/life.js
-  return true;
 }
 const g1 = new THREE.Vector3(), g2 = new THREE.Vector3(), g3 = new THREE.Vector3(), g4 = new THREE.Vector3(), g5 = new THREE.Vector3(), g6 = new THREE.Vector3(), qw = new THREE.Quaternion(), qp = new THREE.Quaternion();
 /** Turns a bone by a rotation given in world space. Trusts the matrices of its parents, which makes it far cheaper than spin. */

@@ -52,25 +52,3 @@ test('walls near a box: each one once, in the same order as ever', () => {
   for (let i = 0; i < 500; i++) { const x = r(400) - 200, z = r(400) - 200, w = r(i % 2 ? 1 : 70), old = new Set(); g.each(x, z, x + w, z + w, (k) => { for (const q of g.map.get(k) || []) old.add(q); }); assert.deepEqual([...g.near(x, z, x + w, z + w)].map((q) => q.owner), [...old].map((q) => q.owner)); }
   const all = g.near(-200, -200, 200, 200), few = g.near(0, 0, 1, 1); assert.equal(new Set(all).size, all.length); assert.ok(Array.isArray(few), 'no new set for every question'); assert.deepEqual([...g.near(5000, 5000, 5001, 5001)], []);
 });
-
-/** A street with a camera at eye height that looks along +z, and people who are posed once per picture. */
-function street() {
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 1000), waiting = new Set(), at = (x, z) => { const p = P.makePerson({ look: 'tee' }); scene.add(p.root); p.root.position.set(x, 0, z); return p; };
-  const look = (yaw) => { cam.position.set(0, 1.7, 0); cam.lookAt(Math.sin(yaw), 1.7, Math.cos(yaw)); cam.updateMatrixWorld(); }, step = (p, dt = 1 / 60, how = {}) => P.animatePerson(p, dt, { speed: 1.4, treadmill: true, later: waiting, ...how }), draw = () => P.posePeople(waiting, cam); look(0); return { at, look, step, draw, waiting };
-}
-test('someone in sight gets one new pose per picture, however many steps the game took', () => {
-  const s = street(), p = s.at(0, 6); s.step(p); s.draw(); const a = turns(p); for (let i = 0; i < 3; i++) s.step(p); assert.equal(gap(a, turns(p)), 0, 'nothing is worked out in between'); s.draw(); assert.ok(gap(a, turns(p)) > 1e-3); assert.equal(p.rig.wait, 0); assert.equal(s.waiting.size, 0);
-});
-test('someone out of sight keeps up roughly, and is up to date in the very picture in which the view turns to them', () => {
-  const s = street(), near = s.at(0, -12), far = s.at(0, -45); s.look(Math.PI / 2); for (const p of [near, far]) { s.step(p); s.draw(); } let n = 0, m = 0;
-  for (let i = 0; i < 120; i++) { const a = turns(near), b = turns(far); s.step(near); s.step(far); s.draw(); if (gap(a, turns(near))) n++; if (gap(b, turns(far))) m++; } assert.ok(n >= 13 && n <= 17, `${n} poses in two seconds nearby`); assert.ok(m >= 4 && m <= 6, `${m} far off`);
-  s.step(near); s.draw(); assert.ok(near.rig.wait > 0); s.look(Math.PI); s.draw(); assert.equal(near.rig.wait, 0);
-});
-test('a shadow that falls into the picture moves as smoothly as its owner would', () => {
-  const s = street(), sun = new THREE.Vector3(-0.77, 0, 0.64).normalize(), away = Math.atan2(-sun.x, -sun.z), p = s.at(sun.x * 5.5, sun.z * 5.5), q = s.at(-sun.z * 9 + sun.x * 9, sun.x * 9 + sun.z * 9); s.look(away); // the sun is behind the camera, and so is p, whose shadow lies in front of it
-  for (let i = 0; i < 30; i++) { s.step(p); s.step(q); s.draw(); assert.equal(p.rig.wait, 0); } assert.ok(s.waiting.has(q), 'the shadow of the other one stays out of the picture');
-});
-test('nobody who is posed at once is posed again from an older wish, and nobody who has left is kept', () => {
-  const s = street(), p = s.at(0, -20), q = s.at(0, -20); s.step(p, 1 / 60, { mode: 'down' }); s.step(q); s.draw(); s.step(p, 1 / 60, { mode: 'down' }); s.step(q); s.draw(); P.animatePerson(p, 1 / 60, { mode: 'stand' }); const a = turns(p); q.root.parent.remove(q.root); s.look(Math.PI); s.draw(); assert.equal(gap(a, turns(p)), 0); assert.equal(s.waiting.size, 0);
-  const c = s.at(0, 5); c.stay = { act() { c.busy = true; } }; s.step(c, 0.1); assert.ok(c.busy, 'hands that hold a cup are posed with the step, because the cup is placed in it'); assert.equal(s.waiting.size, 0);
-});

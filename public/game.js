@@ -7,7 +7,7 @@ import { CityMap } from './wide/atlas.js';
 import { buildScenery, textSprite, paintMap } from './scenery.js';
 import { View, BEST } from './render.js';
 import { buildStorefronts } from './storefronts.js';
-import { makePerson, animatePerson, posePeople, layDown, makeCar, animateCar, disposeCar, disposePerson, CAR_COLORS } from './actors.js';
+import { makePerson, animatePerson, layDown, makeCar, animateCar, disposeCar, disposePerson, CAR_COLORS } from './actors.js';
 import { MissionRun } from './mission.js';
 import { clamp, damp, wrap, gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, mid, field, join, cornerSpeed, startSpot, divided } from './play.js';
 import { Screens } from './screens.js';
@@ -49,7 +49,7 @@ export class Game {
     this.finds = discoveries(world); this.found = new Set(); this.cards = hideCards(world, this.finds, this.road).map((c) => { const m = makeCard(); m.position.set(c.x, this.y(c.x, c.z), c.z); this.scene.add(m); return { ...c, m }; });
     this.map = world.wide ? new CityMap(world) : paintMap(world);
     this.bubbles = []; this.signs = new Map();
-    this.cars = []; this.peds = []; this.cops = []; this.unposed = new Set(); this.view.before = (cam) => posePeople(this.unposed, cam);
+    this.cars = []; this.peds = []; this.cops = [];
 
     const s = this.g.nodes[world.spawn], at = startSpot(this.g, world.spawn, this.lane, (x, z) => !!world.walls.resolve(x, z, 1.2).hit), h = at.h;
     this.car = null; this.addCar(at.x, at.z, h, 0xf2a93b, 'parked');
@@ -466,7 +466,7 @@ export class Game {
   /** Moves and draws someone who is on the ground. Returns true once they are back on their feet. */
   stepDown(p, dt) {
     const d = p.down, r = p.root || p.p.root; d.age += dt; d.t -= dt; const k = Math.exp(-3.2 * dt); p.x += d.vx * dt; p.z += d.vz * dt; d.vx *= k; d.vz *= k; const w = this.world.walls.resolve(p.x, p.z, 0.35); p.x = w.x; p.z = w.z;
-    const fall = clamp(d.age / 0.42, 0, 1), rise = clamp(d.t / 0.7, 0, 1), flat = Math.min(fall * fall, rise); r.position.set(p.x, this.footY(p, dt) + Math.sin(fall * Math.PI) * d.hop, p.z); r.rotation.y = p.h; layDown(p.p || p, flat); animatePerson(p.p || p, dt, { mode: 'down', later: p === this.me ? null : this.unposed });
+    const fall = clamp(d.age / 0.42, 0, 1), rise = clamp(d.t / 0.7, 0, 1), flat = Math.min(fall * fall, rise); r.position.set(p.x, this.footY(p, dt) + Math.sin(fall * Math.PI) * d.hop, p.z); r.rotation.y = p.h; layDown(p.p || p, flat); animatePerson(p.p || p, dt, { mode: 'down' });
     if (d.t > 0) return false; p.down = null; r.rotation.x = 0; return true;
   }
   stepPed(p, dt) {
@@ -511,7 +511,7 @@ export class Game {
     if (!p.stay && ((!this.world.wide && Math.hypot(p.x, p.z) > WORLD_R + 20) || p.lost || (away > 95 && p.fear <= 0 && !this.onScreen(p))) && (p.retry = (p.retry || 0) - dt) < 0) { p.retry = 0.4; if (p.lost || away > 95) return this.spawnPed(p, null, true); }
     p.moved = damp(p.moved || 0, p.y > 0.05 ? p.speed : Math.min(p.speed + 0.3, Math.hypot(p.x - x0, p.z - z0) / dt), 12, dt);
     p.root.visible = !p.lost && away < 150; p.root.position.set(p.x, this.footY(p, dt) + p.y + (p.stay?.lift || 0), p.z); p.root.rotation.y = p.h;
-    if (away < 100) animatePerson(p, dt, { speed: p.moved, mode: p.y > 0.05 ? 'jump' : p.fear > 0 ? 'panic' : p.stay ? p.stay.mode : 'move', later: this.unposed });
+    if (away < 100) animatePerson(p, dt, { speed: p.moved, mode: p.y > 0.05 ? 'jump' : p.fear > 0 ? 'panic' : p.stay ? p.stay.mode : 'move' });
   }
   /** Push a walker out of a car's footprint. */
   aroundCar(o, c, pad = 0) {

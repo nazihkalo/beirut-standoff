@@ -18,8 +18,8 @@ test('a match is reported once: finished or quit, never both', () => {
 });
 test('a drive is reported once, with the city and the seconds played', () => {
   const got = [], log = driveLog((name, p, leaving) => got.push([name, p, !!leaving])); log.end({ seconds: 5, landmarks: 0 }); assert.equal(got.length, 0);
-  log.begin({ city: 'dubai' }); log.end({ seconds: 90.6, landmarks: 3 }, true); log.end({ seconds: 95, landmarks: 3 });
-  assert.deepEqual(got, [['drive_ended', { city: 'dubai', seconds: 91, landmarks: 3 }, true]]);
+  log.begin({ city: 'dubai' }, 2); log.end({ seconds: 90.6, landmarks: 5 }, true); log.end({ seconds: 95, landmarks: 3 });
+  assert.deepEqual(got, [['drive_ended', { city: 'dubai', seconds: 91, landmarks: 3 }, true]], 'only what this drive found');
 });
 test('only the country is taken from the Cloudflare reply', () => {
   assert.deepEqual(country('ip=203.0.113.9\nloc=LB\ntls=TLSv1.3\n'), { $geoip_country_code: 'LB', $geoip_country_name: 'Lebanon' });

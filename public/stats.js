@@ -37,8 +37,8 @@ export async function startStats() {
 
 /** Follows one drive through an open city, from the first picture to the way out. Reported once, with the seconds that were really played. */
 export function driveLog(say = count) {
-  let now = null;
-  return { begin(what) { now = what; }, end(at, leaving = false) { if (!now) return; const p = { ...now, seconds: Math.round(at.seconds), landmarks: at.landmarks }; now = null; say('drive_ended', p, leaving); } };
+  let now = null, had = 0;
+  return { begin(what, found = 0) { now = what; had = found; }, end(at, leaving = false) { if (!now) return; const p = { ...now, seconds: Math.round(at.seconds), landmarks: at.landmarks - had }; now = null; say('drive_ended', p, leaving); } };
 }
 
 /** Follows one match from start to end, and notices when someone walks away from it. */

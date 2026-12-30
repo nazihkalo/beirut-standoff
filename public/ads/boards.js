@@ -10,11 +10,6 @@ import { declined } from '../stats.js';
 const FAR = LITE ? 250 : 420, SHEETS = LITE ? 12 : 30, STEP = 0.2, REPORT = 120, STAND = { big: 4.5, street: 2.6 }; // metres, pictures hung up at once, seconds between looks, seconds between reports
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), v = new THREE.Vector3(), quad = new THREE.PlaneGeometry(1, 1);
 
-/** What is on the boards right now, or null if the server has nothing to say. Never throws: the game goes on without ads. */
-export async function fetchAds() {
-  try { const r = await fetch('/api/ads/live', { signal: AbortSignal.timeout?.(8000) }); if (!r.ok) return null; const live = await r.json(); if (!live.open && !live.ads?.length) return null; const spots = await import('./spots.js'); return { ...live, known: spots.SPOT, all: spots.SPOTS }; } catch { return null; }
-}
-
 /** How large something of w x h metres, turned by `facing` (1 = straight on), is in the picture at d metres: its share of the screen. */
 export const shareOf = (w, h, facing, d, fov, aspect) => { const t = 2 * d * Math.tan(fov * Math.PI / 360); return (w * facing * h) / (t * t * aspect); };
 

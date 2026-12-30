@@ -1,31 +1,28 @@
-import { reached, renew, outdated, describe } from './fresh.js';
+import { reached, renew, outdated, describe, reopen, reopened, arrived } from './fresh.js';
 import { parseWorld } from './world.js';
-import { early, preload } from './scenery.js';
 import { mergeShops, placeShops, sameName } from './shops.js';
 import { validMission, tidyMission, backupMission, sideJob } from './mission.js';
-import { Game } from './game.js';
 import { Audio } from './audio.js';
 import { makeHud, bindTouch, words } from './hud.js';
 import { PhotoView, findPhotos } from './photos.js';
-import { Standoff } from './standoff.js';
 import { GOALS, BRIEF, TITLE, WIN, MATCH } from './standoff-rules.js';
-import { LITE } from './device.js';
+import { LITE } from './lite.js';
+import { code as fetchCode } from './grab.js';
 import { PLACES } from './places/index.js';
-import { liftBridges } from './places/airport.js';
 import { count, startStats, matchLog } from './stats.js';
-import { becomeGirl } from './girl-day.js';
-import { City } from './city.js';
-import { Wide } from './wide/index.js';
 import { WideAtlas as Atlas } from './wide/atlas.js';
 import { around } from './wide/places.js';
 import { StartMap, MISSIONS, SPOTS, MAP } from './startmap.js';
-import { Together } from './together.js';
 import { makeShare, readDare } from './share.js';
 import { live, clock, crowdText, scoreText, warText, BOARDS, TOP } from './today.js';
 import { count as countWar } from './war.js';
 import { FACTIONS } from './city-rules.js';
-import { Boards, fetchAds } from './ads/boards.js';
+import { fetchAds } from './ads/fetch.js';
 import { makeRegular } from './regular.js';
+
+// The game is ten times the size of the start page, so the page does not wait for it. Whatever needs one of these comes after `await code()`.
+let Game, Standoff, City, Wide, Together, Boards, becomeGirl, liftBridges, early, preload, coming = null;
+const code = () => (coming ||= fetchCode('heavy.js', () => import('./heavy.js')).then((m) => { ({ Game, Standoff, City, Wide, Together, Boards, becomeGirl, liftBridges, early, preload } = m); arrived(); }).catch((e) => { coming = null; throw e; }));
 
 const $ = (id) => document.getElementById(id);
 const match = matchLog(); let played = 0;
@@ -86,10 +83,12 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
   const p = PLACES[(standoff && spot) || 'downtown'] || PLACES.downtown, TIPS = AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : girl ? GIRL_TIPS : ROAM_TIPS;
   const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: p.id, light: LITE }; count('game_chosen', what); let got = 0; reached('loading', { role: what.role });
   $('l-place').textContent = standoff ? p.id === 'airport' ? 'Airport Road' : 'Beirut Standoff' : 'Beirut'; let tip = Math.floor(Math.random() * TIPS.length); $('l-tip').textContent = words(TIPS[tip]); clearInterval(tipT); tipT = setInterval(() => { $('l-tip').textContent = words(TIPS[++tip % TIPS.length]); }, 4500);
-  loading(0.12, 'Unfolding the map'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
+  loading(0.12, Game ? 'Unfolding the map' : 'Fetching the game'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
+  let files = 0; const arriving = new PerformanceObserver((l) => { files += l.getEntries().length; if (id === loadNo) $('l-bar').style.transform = `scaleX(${0.45 - 0.33 * 0.985 ** files})`; }); if (!Game) arriving.observe({ type: 'resource' }); // the bar moves with every file that comes in
   try {
+    if (!coming && await outdated() && id === loadNo && renew('new version')) return loading(0.12, 'The game was just updated. Loading the new version'); // the first try was lost, perhaps long ago: today's game does not fit an old page
     let shopNote = ''; // missing store names should never stop the game
-    const [osm, listed, wide] = await Promise.all([api(p.map + 'world.json'), api(p.map + 'shops.json').catch((e) => { shopNote = e.message; return []; }), standoff ? null : Wide.load()]); if (id !== loadNo) return;
+    const [osm, listed, wide] = await Promise.all([api(p.map + 'world.json'), api(p.map + 'shops.json').catch((e) => { shopNote = e.message; return []; }), code().then(() => (standoff ? null : Wide.load()))]); arriving.disconnect(); if (id !== loadNo) return;
     loading(0.45, 'Drawing the map'); await paint();
     const lift = p.id === 'airport' ? liftBridges(osm) : { osm }, world = parseWorld(lift.osm, p.lat, p.lon); world.place = p; world.clear = p.clear; world.bridges = lift.bridges?.map((l) => l.map((q) => world.toLocal(q.lat, q.lon)));
     world.fronts = placeShops(world, mergeShops(world.osmShops, listed, p.lat, p.lon));
@@ -115,7 +114,8 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     crowd?.enter(girl ? 'girl' : 'drive'); if (crowd && $('n-others').checked) { const asked = $('n-name').value.trim(); g.others = new Together(g, asked, (n) => { if (asked && n.startsWith('Guest ') && n !== asked) ui.toast(`That name cannot be used here. The others see you as ${n}`); g.others.hinted = performance.now() + 6e3; }); } window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
     if (!girl) ui.toast((home === first ? 'Your ride is the orange one' : 'Your car is parked nearby') + '. Press N for the map' + (shopNote ? `. ${shopNote}` : ''));
     hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction, hello = regular.name() ? `Beirut is open, ${regular.name()}` : 'Beirut is open'; payday(g); if (!side) ui.moment('begin', hello, 'Go anywhere, take anything', 'Three sides want you. The coloured dots on the map show where', 6500); else if (as) ui.moment('begin', hello, `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
-  } catch (err) { if (id === loadNo) { loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); count('load_failed', { ...what, ...describe(err), reason: String(err?.message || err?.type || err).slice(0, 160) }); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
+  } catch (err) { arriving.disconnect(); if (id === loadNo && err?.file === 'heavy.js' && !await outdated() && id === loadNo && await reopen(picked && !picked.board ? 'again' : 'link', () => id === loadNo)) return count('load_failed', { ...what, ...describe(err), reason: err.message }, true);
+    if (id === loadNo) { loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); count('load_failed', { ...what, ...describe(err), reason: String(err?.message || err?.type || err).slice(0, 160) }); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
   if (id === loadNo) busy(false);
 }
 
@@ -230,7 +230,7 @@ function offer(m, why) {
 $('m-go').addEventListener('click', () => talk?.());
 /** An advertising board in the address, as advertisers get it for each of theirs: /?side=drive&board=s63_2. Its name holds the place. */
 function linked() { const id = new URLSearchParams(location.search).get('board') || '', m = /^[bs](-?\d{1,5})_(-?\d{1,5})$/.exec(id), x = +m?.[1], z = +m?.[2], [a, b, c, d] = MAP.city; return m && x > a && x < c && z > b && z < d ? { x, z, name: 'Your board', board: id } : null; }
-const direct = new URLSearchParams(location.search).get('side'); if ([...ALL, 'drive', 'girl'].includes(direct)) setTimeout(() => { if (AWAY.includes(direct)) spot = 'airport'; load(direct === 'drive' ? null : direct, direct === 'drive' ? linked() : null); }); // a link such as /?side=forces goes straight in
+const direct = new URLSearchParams(location.search).get('side'), held = reopened(); if (held === 'again' && last()) setTimeout(() => $('n-again').click()); else if ([...ALL, 'drive', 'girl'].includes(direct)) setTimeout(() => { if (AWAY.includes(direct)) spot = 'airport'; load(direct === 'drive' ? null : direct, direct === 'drive' ? linked() : null); }); // a link such as /?side=forces goes straight in
 $('again').addEventListener('click', () => show('done', false));
 $('resume').addEventListener('click', () => pause(false));
 $('retry').addEventListener('click', () => { pause(false); game.heat = 0; game.beginStep(true); });
@@ -294,5 +294,6 @@ if (document.readyState === 'complete') startStats(); else addEventListener('loa
 
 reached('menu');
 
-// Start on the big downloads while the menu is being read, unless the visitor asked their browser to save data.
-if (!navigator.connection?.saveData) { const go = () => setTimeout(early, 200); if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true }); }
+// The code comes right behind the start page, and the big downloads after it, unless the visitor asked their browser to save data.
+const first = code(); first.catch(() => {}); // a failure here is quiet: load() tries again and reports it
+if (!navigator.connection?.saveData) { const go = () => setTimeout(() => first.then(() => early(), () => {}), 200); if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true }); }

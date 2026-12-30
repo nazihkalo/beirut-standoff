@@ -3,7 +3,7 @@ import { Atlas } from '../atlas.js';
 import { FACTIONS } from '../city-rules.js';
 import { WORLD_R, nearestNode } from '../world.js';
 import { field, clamp } from '../play.js';
-import { LITE } from '../device.js';
+import { LITE } from '../lite.js';
 import { loadTile } from './data.js';
 import { districts } from './places.js';
 

@@ -1,11 +1,14 @@
 // Paints what kind of land lies where, for the view into the distance: public/wide/far-land.webp and the smaller far-land-s.webp for phones, sea left transparent.
-// Run it after bake.mjs: node tools/city/farland.mjs. Needs Chrome.
-import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+// Run it after bake.mjs: node tools/city/farland.mjs [--city dubai]. The pictures of the other cities lie with their data. Needs Chrome, which shot.mjs starts.
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
-const IN = new URL('../../public/places/city/', import.meta.url), city = JSON.parse(await readFile(new URL('city.json', IN))), sea = await readFile(new URL('sea.bin', IN)), { sw: W, sd: H, sea: S, x0, z0, tile: T } = city;
+import { CITY } from './area.mjs';
+const IN = new URL('../../public/' + CITY.data, import.meta.url), TO = CITY.id === 'beirut' ? new URL('../../public/wide/', import.meta.url) : IN, city = JSON.parse(await readFile(new URL('city.json', IN))), sea = await readFile(new URL('sea.bin', IN)), { sw: W, sd: H, sea: S, x0, z0, tile: T } = city;
 const COLS = { sea: '000000', land: '837d72', yard: '8a867c', plaza: 'a49c8a', parking: '6c6a66', cemetery: '868a6a', wood: '4c5a36', pitch: '66814a', grass: '727b48', pool: '4c9aac', dirt: '9c8560', sand: 'cbb788', rock: '9c8f76', apron: '5c5d5e', water: '35525a' }, KINDS = Object.keys(COLS);
 const px = new Uint8Array(W * H).fill(1), all = [];
 for (const f of await readdir(new URL('tiles/', IN))) { const t = JSON.parse(await readFile(new URL('tiles/' + f, IN))); for (const a of t.a || []) { const k = KINDS.indexOf(a.k); if (k < 0) { console.warn('no colour for', a.k); continue; } const ring = (p) => { const o = []; for (let i = 0; i < p.length; i += 2) o.push([(p[i] / 10 + t.i * T - x0) / S, (p[i + 1] / 10 + t.j * T - z0) / S]); return o; }; const pts = ring(a.p); let s = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; s += p[0] * q[1] - q[0] * p[1]; }); if (Math.abs(s) / 2 * S * S > 4e6) continue; /* outlines cut open by the edge of the download, and the city limits */ all.push({ k, s: Math.abs(s), rings: [pts, ...(a.o || []).map(ring)] }); } }
@@ -35,15 +38,6 @@ function paint(wide, picture, k, SUN_DIR) {
   x.strokeStyle = 'rgba(30,30,38,.42)'; shade.forEach((p, i) => { x.lineWidth = Math.max(4, i * 6); x.stroke(p); }); x.fillStyle = '#6d675c'; x.fill(roof);
   return c;
 }
-const PORT = 4200 + Math.floor(Math.random() * 3000), dir = await mkdtemp(path.join(tmpdir(), 'land-')), server = spawn('node', ['server.mjs'], { cwd: new URL('../../', import.meta.url), env: { ...process.env, PORT }, stdio: 'ignore' });
-const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--disable-extensions', 'about:blank']);
-try {
-  const url = await new Promise((r, no) => { let t = ''; chrome.stderr.on('data', (d) => { t += d; const m = /ws:\/\/\S+/.exec(t); if (m) r(m[0]); }); setTimeout(() => no(new Error('Chrome did not start')), 20000); });
-  const tab = (await (await fetch('http://' + new URL(url).host + '/json/list')).json()).find((t) => t.type === 'page' && !t.url.startsWith('chrome-extension')), ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
-  let n = 0; const wait = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); wait.get(d.id)?.(d); }; const send = (method, params) => new Promise((r) => { wait.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
-  await send('Page.navigate', { url: `http://localhost:${PORT}/` }); await new Promise((r) => setTimeout(r, 2500));
-  const job = `(async () => { const { loadCity } = await import('/wide/data.js'), { SUN_DIR } = await import('/sky.js'), i = new Image(); i.src = 'data:image/png;base64,${png.toString('base64')}'; await i.decode(); const city = await loadCity(), out = []; ${paint} for (const k of [0.25, 0.125]) out.push(paint({ city }, i, k, SUN_DIR).toDataURL('image/webp', 0.86).split(',')[1]); return out; })()`;
-  const r = await send('Runtime.evaluate', { expression: job, awaitPromise: true, returnByValue: true }); if (!r.result?.result?.value) throw new Error(JSON.stringify(r).slice(0, 500));
-  for (const [q, name] of [[0, 'far-land.webp'], [1, 'far-land-s.webp']]) { const b = Buffer.from(r.result.result.value[q], 'base64'); await writeFile(new URL('../../public/wide/' + name, import.meta.url), b); console.log(name, (b.length / 1e3).toFixed(0) + ' kB'); }
-} finally { chrome.kill(); server.kill(); await new Promise((r) => setTimeout(r, 300)); await rm(dir, { recursive: true, force: true }).catch(() => {}); }
-process.exit(0);
+const job = `(async () => { const { loadCity } = await import('/wide/data.js'), { SUN_DIR } = await import('/sky.js'), i = new Image(); i.src = 'data:image/png;base64,${png.toString('base64')}'; await i.decode(); const city = await loadCity('${CITY.data}'), out = []; ${paint} for (const k of [0.25, 0.125]) out.push(paint({ city }, i, k, SUN_DIR).toDataURL('image/webp', 0.86).split(',')[1]); return out; })()`;
+const text = execFileSync('node', [fileURLToPath(new URL('shot.mjs', import.meta.url)), path.join(tmpdir(), `farland-${process.pid}.jpg`), '--city', CITY.id, '--eval', job], { maxBuffer: 1e8, cwd: fileURLToPath(new URL('../../', import.meta.url)) }).toString(), line = text.split('\n').find((l) => l.startsWith('["')); if (!line) throw new Error(text.slice(0, 500));
+JSON.parse(line).forEach((v, q) => { const name = ['far-land.webp', 'far-land-s.webp'][q], b = Buffer.from(v, 'base64'); writeFileSync(new URL(name, TO), b); console.log(name, (b.length / 1e3).toFixed(0) + ' kB'); });

@@ -8,3 +8,5 @@ export { City } from './city.js';
 export { Wide } from './wide/index.js';
 export { Together } from './together.js';
 export { Boards } from './ads/boards.js';
+export { emptyWorld, settleIn, preload as preloadBare } from './wide/bare.js';
+export { setLight } from './sky.js';

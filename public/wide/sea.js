@@ -1,16 +1,19 @@
-// The Mediterranean: the water, the rocks and boulders at its edge, the railing of the Corniche, piers and boats, inland water.
+// The sea: the water, the rocks and boulders at its edge, the railing of the Corniche, piers and boats, inland water.
 // ground.js cuts the land along the mapped coast and draws the wall below it; this file dresses that edge. Pigeon Rocks are a landmark.
 import * as THREE from 'three';
 import { hash, inRing } from '../world.js';
 import { LITE } from '../device.js';
-import { Shore, distance, ROCK, SAND, ARMOUR } from './sea-shore.js';
+import { onCity } from '../cities/here.js';
+import { shore as looks } from '../cities/gulf.js';
+import { Shore, distance, QUAY, ROCK, SAND, ARMOUR } from './sea-shore.js';
 import { sheet, materials, tick, stone as limestone } from './sea-water.js';
 import { Heap, railing, boulder, boats, ships, RAIL_STEP } from './sea-things.js';
+import { floors } from './decks.js';
 
 let shore = null, mats = null, geo = null;
 const M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 const crosses = (a, b, c, d) => { const s = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); return s(a, b, c) * s(a, b, d) < 0 && s(c, d, a) * s(c, d, b) < 0; };
-const LIME = ['#b3ab9c', '#beb6a6', '#a8a092', '#b8ad9a'].map((c) => new THREE.Color(c));
+let LIME = []; onCity(() => { for (const m of Object.values(mats || {})) m.dispose(); for (const g of Object.values(geo || {})) g.dispose(); mats = geo = null; });
 
 /** Copies of one shape as one draw call. list: [x, y, z, turn, size, tilt, colour] */
 function many(g, mat, list, name) {
@@ -44,14 +47,14 @@ function* rails(t, wide) {
   const out = [], seen = new Set(); let w = 0; const inTile = (x, z) => x >= t.x && x < t.x + t.size && z >= t.z && z < t.z + t.size, ways = t.roads.filter((r) => r.kind !== 'pedestrian');
   const coast = wide.city.coast[0].reduce((l, b, i, c) => { if (i) { const a = c[i - 1]; if (Math.max(a[0], b[0]) > t.x - 170 && Math.min(a[0], b[0]) < t.x + t.size + 170 && Math.max(a[1], b[1]) > t.z - 170 && Math.min(a[1], b[1]) < t.z + t.size + 170) l.push([a, b]); } return l; }, []), far = (x, z) => coast.reduce((m, [a, b]) => Math.min(m, distance(x, z, a, b)), 1e3);
   const open = (u, v) => ways.some((r) => { for (let s = 1; s < r.pts.length; s++) { const A = r.pts[s - 1], B = r.pts[s]; if (crosses(u, v, A, B) || (r.drivable && !r.tunnel && distance((u[0] + v[0]) / 2, (u[1] + v[1]) / 2, A, B) < r.width / 2 + 0.4)) return true; } return false; });
-  const walks = t.areas.filter((a) => a.kind === 'plaza' && (a.name === 'Corniche Beirut' || isRaouche(a)));
+  const walks = t.areas.filter((a) => a.kind === 'plaza' && looks().corniche.walk(a));
   for (const a of walks) {
     if (seen.has(a.pts)) continue; seen.add(a.pts); const edge = []; // the pieces of its edge in order: 1 looks at the sea, 0 does not, -1 never gets a railing
     for (let i = 0; i < a.pts.length; i++) {
       const p = a.pts[i], q = a.pts[(i + 1) % a.pts.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 1.5) continue; let nx = (q[1] - p[1]) / L, nz = -(q[0] - p[0]) / L; const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2; if (inRing(mx + nx * 0.3, mz + nz * 0.3, a.pts)) { nx = -nx; nz = -nz; }
       const n = Math.max(1, Math.round(L / RAIL_STEP)); for (let k = 0; k < n; k++) {
         const u = [p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n], v = [p[0] + (q[0] - p[0]) * (k + 1) / n, p[1] + (q[1] - p[1]) * (k + 1) / n], cx = (u[0] + v[0]) / 2, cz = (u[1] + v[1]) / 2; if (cx < t.x - 45 || cx > t.x + t.size + 45 || cz < t.z - 45 || cz > t.z + t.size + 45) { if (edge.at(-1)?.ok !== -1) edge.push({ ok: -1 }); continue; } if (++w % 30 === 0) yield;
-        const d0 = far(cx, cz), ok = cx < -3160 && cz > 552 && cz < 690 ? -1 : d0 > 110 || (d0 < 4 ? !wide.terrain.sea(cx + nx * 7, cz + nz * 7) : far(cx + nx * 4, cz + nz * 4) > d0 - 2) ? 0 : 1; // the lookout opposite Pigeon Rocks has its own
+        const d0 = far(cx, cz), ok = looks().corniche.none(cx, cz) ? -1 : d0 > 110 || (d0 < 4 ? !wide.terrain.sea(cx + nx * 7, cz + nz * 7) : far(cx + nx * 4, cz + nz * 4) > d0 - 2) ? 0 : 1; // the lookout opposite Pigeon Rocks has its own
         edge.push({ u, v, nx, nz, cx, cz, ok });
       }
     }
@@ -74,15 +77,30 @@ function* rails(t, wide) {
       const { a, b, road } = q, o = side * (road.width / 2 + 4.5), at = (p, m) => [p[0] + m[0] * o, p[1] + m[1] * o], A = at(a, q.ma), B = at(b, q.mb), L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.round(L / RAIL_STEP)), nx = q.nx * side, nz = q.nz * side; if (L < 0.4) continue;
       for (let k = 0; k < n; k++) {
         const u = [A[0] + (B[0] - A[0]) * k / n, A[1] + (B[1] - A[1]) * k / n], v = [A[0] + (B[0] - A[0]) * (k + 1) / n, A[1] + (B[1] - A[1]) * (k + 1) / n], x = (u[0] + v[0]) / 2, z = (u[1] + v[1]) / 2; if (!inTile(x, z)) continue; if (++w % 2 === 0) yield;
-        if (x < -1480 && z < 2540 && !hits(x, z) && !house.some((p) => inRing(x, z, p)) && !toBeach(z) && ahead(x, z, nx, nz) && !open(u, v)) out.push({ u, v, nx, nz });
+        if (x < -1480 && z < 2540 && !hits(x, z) && !house.some((p) => inRing(x, z, p)) && !looks().corniche.gap(z) && ahead(x, z, nx, nz) && !open(u, v)) out.push({ u, v, nx, nz });
       }
     }
   }
-  for (const [a, b] of JOINS) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / RAIL_STEP) || 1, at = (k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; for (let k = 0; k < n; k++) { const u = at(k), v = at(k + 1); if (inTile((u[0] + v[0]) / 2, (u[1] + v[1]) / 2)) out.push({ u, v, nx: -(b[1] - a[1]) / L, nz: (b[0] - a[0]) / L }); } }
+  for (const [a, b] of looks().corniche.joins) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / RAIL_STEP) || 1, at = (k) => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; for (let k = 0; k < n; k++) { const u = at(k), v = at(k + 1); if (inTile((u[0] + v[0]) / 2, (u[1] + v[1]) / 2)) out.push({ u, v, nx: -(b[1] - a[1]) / L, nz: (b[0] - a[0]) / L }); } }
   return out;
 }
-/** Where a mapped walk ends beside the coast road, the two railings are joined by hand. */
-const JOINS = [[[-3177, 460.5], [-3175.5, 471]], [[-3165.3, 552.3], [-3171.6, 562]], [[-3150.9, 675.8], [-3137.1, 685.6]]]; // two at Raouche, one at the lookout's south end
+/** Any other city: a railing along the quays themselves, `inset` metres from the water, with openings where a way leads out and none where a house stands on the edge. */
+function* walk(t, wide) {
+  const R = looks().rail, out = [], houses = t.buildings.map((b) => b.pts), ways = t.roads.filter((r) => !r.tunnel); if (!R || R.style === 'none') return out; let w = 0;
+  const box = (x, z) => (b) => x > b[0] && x < b[1] && z > b[2] && z < b[3], free = (x, z) => !(R.skip || []).some(box(x, z)) && (!R.only || R.only.some(box(x, z))), piers = t.things.filter((s) => s.kind === 'pier' && s.line);
+  const decks = t.things.filter((s) => s.kind === 'pier' && s.line), jetty = (u, v, m) => decks.some((s) => s.line.some((b, i) => { if (!i) return false; const a = s.line[i - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, U = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1; return Math.abs((b[0] - a[0]) * (v[0] - u[0]) + (b[1] - a[1]) * (v[1] - u[1])) < 0.6 * L * U && (crosses(u, v, a, b) || distance(m[0], m[1], a, b) < 1.6); })); // a jetty that leads out, not one mapped along the quay
+  const over = (r, x, z) => { const y = r.bridge ? wide.on(r, x, z) : undefined; return y !== undefined && y > wide.y(x, z, wide.terrain.at(x, z)) + 1.6; }; // a flyover passes above the walk: the railing runs on below it
+  for (const p of shore.in(t)) {
+    const q = p.next; if (!q || !(p.kind === QUAY || (R.armour && p.kind === ARMOUR)) || !free(p.x, p.z)) continue; if (++w % 8 === 0) yield; const u = [p.x - p.nx * R.inset, p.z - p.nz * R.inset], v = [q.x - q.nx * R.inset, q.z - q.nz * R.inset], L = Math.hypot(v[0] - u[0], v[1] - u[1]); if (L < 1 || L > 9 || wide.y(u[0], u[1], 1e3) < 0.3) continue;
+    const m = [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], e = [m[0] + p.nx * (R.inset + 3), m[1] + p.nz * (R.inset + 3)]; if (houses.some((h) => inRing(m[0], m[1], h)) || floors.by(m[0], m[1], 0.6) || jetty(u, v, m) || ways.some((r) => r.pts.some((b, i) => i && (crosses(u, v, r.pts[i - 1], b) || ((r.drivable || r.bridge) && distance(m[0], m[1], r.pts[i - 1], b) < r.width / 2 + (r.bridge ? 0.6 : 0)))) && !over(r, m[0], m[1])) || piers.some((s) => s.line.some((b, i) => i && crosses(m, e, s.line[i - 1], b)))) continue; out.push({ u, v, nx: p.nx, nz: p.nz });
+  }
+  return out;
+}
+/** Height of a jetty: 1 m above the water, and a gangway of up to 8 m where it meets the land. `x, z` on its line. */
+function gangway(l, wide) {
+  const banks = [], T = wide.terrain; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L)); let was = T.sea(a[0], a[1]); for (let k = 1; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n, wet = T.sea(x, z); if (wet !== was) banks.push([x, z, Math.max(1, floors.bank(x, z))]); was = wet; } }
+  return (x, z) => { let y = 1; for (const [a, b, h] of banks) { const d = Math.hypot(x - a, z - b) / 8; if (d < 1) y = Math.max(y, 1 + (h - 1) * (1 - d)); } return y; };
+}
 /** Pieces of the main roads near the west shore, each with the direction to its side at both ends. */
 let mains = null;
 function coastRoads(wide) {
@@ -91,18 +109,17 @@ function coastRoads(wide) {
   const mitre = (q, p, w) => { const o = joint.get(key(p))?.[w === 'in' ? 'out' : 'in']; if (o?.length !== 1 || q.road.kind.endsWith('link')) return [q.nx, q.nz]; const x = q.nx + o[0].nx, z = q.nz + o[0].nz, d = (x * q.nx + z * q.nz); return d < 0.6 ? [q.nx, q.nz] : [x / d, z / d]; };
   for (const q of mains) { q.ma = mitre(q, q.a, 'out'); q.mb = mitre(q, q.b, 'in'); } return mains;
 }
-/** Along the public beach of Ramlet el Baida the railing has an opening 5 m wide every 40 m, so that people on foot can go down to the sand. */
-const toBeach = (z) => z > 1420 && z < 2540 && ((z % 40) + 40) % 40 < 5;
-const isRaouche = (a) => a.pts.some((p) => p[0] < -3080 && p[0] > -3260 && p[1] > 440 && p[1] < 720) && !a.pts.some((p) => p[0] > -3000);
 
 export const layer = {
   name: 'sea', casts: false, reach: 1,
-  async preload() { mats ||= { ...materials(), lime: limestone(), stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), rock: new THREE.MeshStandardMaterial({ color: 0xb4a994, roughness: 0.95, flatShading: true }), rail: new THREE.MeshStandardMaterial({ color: 0xa9c6d3, roughness: 0.45, metalness: 0.15, side: THREE.DoubleSide }), paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }) }; geo ||= { ...railing(), ...boats(), boulder: boulder() }; },
+  drop(t) { if (t.floors) { for (const f of t.floors) floors.drop(f); t.floors = null; } },
+  async preload() { const k = looks(); LIME = k.rock.map((c) => new THREE.Color(c)); mats ||= { ...materials(), lime: limestone(), stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), rock: new THREE.MeshStandardMaterial({ color: k.boulder, roughness: 0.95, flatShading: true }), rail: new THREE.MeshStandardMaterial({ color: k.rail?.colour || '#a9c6d3', roughness: 0.45, metalness: 0.15, side: THREE.DoubleSide, ...(k.rail?.style === 'glass' ? { transparent: true, opacity: 0.45 } : {}) }), paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide }) }; geo ||= { ...railing(k.rail?.style), ...boats(), boulder: boulder() }; },
   start(wide, scene) {
-    shore = new Shore(wide); mains = null; coastRoads(wide); scene.add(sheet(shore, wide.city.core));
+    shore = new Shore(wide); mains = null; if (looks().corniche) coastRoads(wide); scene.add(sheet(shore, wide.city.core));
     const s = ships(), put = (g, list) => { const o = many(g, mats.paint, list, 'ships'); o.userData.shared = false; scene.add(o); };
-    put(s.box, [[900, 0, -3900, 1.1, 1]]); put(s.bulk, [[-900, 0, -3300, 1.4, 0.9], [-2300, 0, -4300, 1.2, 1.05], [2300, 0, -3300, 0.9, 0.8]]); // at anchor in the roads
-    const off = []; for (let i = 0; i < 14; i++) off.push([-3700 - 900 * hash(i + 3), 0, -900 + 5200 * hash(i + 41), hash(i + 7) * 6.28, 1]); put(geo.motor.clone(), off);
+    const B = looks().boats, all = { box: [], bulk: [] }, add = (k, q) => (all[k] ||= []).push(q); for (const [k, x, z, turn = 0, size = 1] of [...B.ships || [], ...B.at || []]) add(k, [x, 0, z, turn, size]);
+    for (const [k, n, x0, x1, z0, z1] of B.open || []) for (let i = 0; i < n; i++) { const x = x1 + (x0 - x1) * hash(i + 3), z = z0 + (z1 - z0) * hash(i + 41); if (looks().corniche || wide.terrain.sea(x, z)) add(k, [x, 0, z, hash(i + 7) * 6.28, 1]); }
+    for (const k in all) { const g = s[k] || geo[k]?.clone(); if (g && all[k].length) put(g, all[k]); else g?.dispose(); }
   },
   *build(t, wide) {
     const out = new THREE.Group(), stone = new Heap(), rock = new Heap(), rocks = [], C0 = wide.city.core, core = (x, z) => Math.abs(x) < C0 && Math.abs(z) < C0, moles = t.things.filter((s) => s.kind === 'breakwater' && s.line); let w = 0;
@@ -116,26 +133,29 @@ export const layer = {
       const a = s.line[i - 1], b = s.line[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 3); for (let k = 0; k < n; k++, id++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n; if (x < t.x || x >= t.x + t.size || z < t.z || z >= t.z + t.size || core(x, z) || !wide.terrain.sea(x, z)) continue; const nx = -(b[1] - a[1]) / L, nz = (b[0] - a[0]) / L; heap(x, z, nx, nz, 1.7, id * 2 + i, 5); heap(x, z, -nx, -nz, 1.7, id * 2 + i + 977, 5); if (id % 20 === 0) yield; }
     }
     yield;
-    const pieces = yield* rails(t, wide), bars = [], posts = [];
+    const K = looks(), foot = K.rail?.foot || ['#b9b0a0', '#c3baa8'], pieces = yield* (K.corniche ? rails : walk)(t, wide), bars = [], posts = [];
     if (pieces.length) { // the walk's edge: stone foot, posts, tubes, and a stone pier now and then
-      let last = null; pieces.forEach((q, i) => { const y = (p) => wide.y(p[0], p[1], 1e3), a = [q.u[0], y(q.u), q.u[1]], b = [q.v[0], y(q.v), q.v[1]]; bars.push([a, b, q]); stone.ink('#b9b0a0').bar(a, b, 0.34, -0.5, 0.14, false); if (i % 14 === 0) stone.ink('#c3baa8').box(a[0], a[1], a[2], 0.5, 1.05, 0.5); if (last && Math.hypot(last.v[0] - q.u[0], last.v[1] - q.u[1]) < 0.2 && last.nx * q.nx + last.nz * q.nz > 0.995) last.v = q.v; else { last && wide.wall(t, last.a, last.v, 1.05, null); last = { a: q.u, v: q.v, nx: q.nx, nz: q.nz }; } const L2 = Math.hypot(last.v[0] - last.a[0], last.v[1] - last.a[1]); if (L2 > 14) { wide.wall(t, last.a, last.v, 1.05, null); last = null; } }); if (last) wide.wall(t, last.a, last.v, 1.05, null); yield;
+      let last = null; pieces.forEach((q, i) => { const y = (p) => wide.y(p[0], p[1], 1e3), a = [q.u[0], y(q.u), q.u[1]], b = [q.v[0], y(q.v), q.v[1]]; bars.push([a, b, q]); stone.ink(foot[0]).bar(a, b, 0.34, -0.5, 0.14, false); if (i % (K.rail?.piers || 14) === 0) stone.ink(foot[1]).box(a[0], a[1], a[2], 0.5, 1.05, 0.5); if (last && Math.hypot(last.v[0] - q.u[0], last.v[1] - q.u[1]) < 0.2 && last.nx * q.nx + last.nz * q.nz > 0.995) last.v = q.v; else { last && wide.wall(t, last.a, last.v, 1.05, null); last = { a: q.u, v: q.v, nx: q.nx, nz: q.nz }; } const L2 = Math.hypot(last.v[0] - last.a[0], last.v[1] - last.a[1]); if (L2 > 14) { wide.wall(t, last.a, last.v, 1.05, null); last = null; } }); if (last) wide.wall(t, last.a, last.v, 1.05, null); yield;
       const rail = new THREE.InstancedMesh(geo.rail, mats.rail, bars.length), post = new THREE.InstancedMesh(geo.post, mats.rail, bars.length);
       bars.forEach(([a, b, q], i) => { const L = Math.hypot(b[0] - a[0], b[2] - a[2]); X.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); Y.set(0, 1, 0); Z.set(-q.nx, 0, -q.nz); rail.setMatrixAt(i, M.makeBasis(X, Y, Z).setPosition(a[0], a[1], a[2])); post.setMatrixAt(i, M.makeBasis(X.set(X.x / L, 0, X.z / L), Y, Z).setPosition(a[0], a[1], a[2])); });
       for (const o of [rail, post]) { o.userData.shared = true; o.receiveShadow = true; o.name = 'railing'; o.computeBoundingSphere(); out.add(o); } yield;
     }
     // Piers and what is moored at them.
-    const list = { motor: [], fishing: [] }; // Zaitunay Bay, the port and the little harbour of Ain el Mreisseh are landmarks and bring their own
-    const theirs = (x, z) => x > -1480 && x < 3700 && z < -400;
+    const list = {}, moor = K.boats.piers; // Zaitunay Bay, the port and the little harbour of Ain el Mreisseh are landmarks and bring their own
+    const theirs = K.boats.skip || (() => false);
     for (const [n, s] of t.things.entries()) if (s.kind === 'pier' && s.line) {
-      const l = s.line, ring = l.length > 3 && Math.hypot(l[0][0] - l.at(-1)[0], l[0][1] - l.at(-1)[1]) < 0.5;
+      const up = wide.city.core ? null : gangway(s.line, wide), l = s.line, ring = l.length > 3 && Math.hypot(l[0][0] - l.at(-1)[0], l[0][1] - l.at(-1)[1]) < 0.5;
       for (let i = 1; i < l.length; i++) {
         const a = l[i - 1], b = l[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.ceil(L / 5); if (L < 1) continue; const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
-        for (let k = 0; k < m; k++) { const x = a[0] + (b[0] - a[0]) * (k + 0.5) / m, z = a[1] + (b[1] - a[1]) * (k + 0.5) / m; if (x < t.x || x >= t.x + t.size || z < t.z || z >= t.z + t.size || theirs(x, z) || !wide.terrain.sea(x, z)) continue; const h = L / m / 2;
-          stone.ink('#9a8a72').bar([x - dx * h, 0, z - dz * h], [x + dx * h, 0, z + dz * h], 2.4, 0.75, 1.0).ink('#6d6558').box(x, -2, z, 0.35, 2.8, 0.35);
-          for (const e of [-1, 1]) { const id = Math.round(x * 7 + z * 13) + e, q = hash(id); if (q > 0.78) continue; const r = 5.2, px = x - dz * e * r, pz = z + dx * e * r; if ((ring && inRing(px, pz, l)) || moles.some((o) => o.line.some((v, n) => n && distance(px, pz, o.line[n - 1], v) < 10)) || !wide.terrain.sea(px, pz) || !wide.terrain.sea(px - dz * e * r * 0.8, pz + dx * e * r * 0.8)) continue; list[q > 0.35 ? 'motor' : 'fishing'].push([px, 0, pz, Math.atan2(-dz * e, dx * e) + (hash(id + 3) - 0.5) * 0.1, 0.85 + 0.3 * hash(id + 9)]); } }
+        for (let k = 0; k < m; k++) { const x = a[0] + (b[0] - a[0]) * (k + 0.5) / m, z = a[1] + (b[1] - a[1]) * (k + 0.5) / m; if (x < t.x || x >= t.x + t.size || z < t.z || z >= t.z + t.size || theirs(x, z) || !wide.terrain.sea(x, z)) continue; const h = L / m / 2; if (up) (t.floors ||= []).push(floors.add({ line: [[x - dx * h, z - dz * h], [x + dx * h, z + dz * h]], half: 1.2, y: up }));
+          stone.ink('#9a8a72').bar([x - dx * h, up ? up(x - dx * h, z - dz * h) - 1 : 0, z - dz * h], [x + dx * h, up ? up(x + dx * h, z + dz * h) - 1 : 0, z + dz * h], 2.4, 0.75, 1.0).ink('#6d6558').box(x, -2, z, 0.35, 2.8, 0.35);
+          for (const e of [-1, 1]) { const id = Math.round(x * 7 + z * 13) + e, q = hash(id); let which = null; for (const [k, share] of moor) if (q <= share) { which = k; break; } if (!which) continue; const big = /dhow|yacht/.test(which), r = big ? 8.5 : 5.2; if (big && k % 2) continue; const px = x - dz * e * r, pz = z + dx * e * r; if ((ring && inRing(px, pz, l)) || moles.some((o) => o.line.some((v, n) => n && distance(px, pz, o.line[n - 1], v) < 10)) || !wide.terrain.sea(px, pz) || !wide.terrain.sea(px - dz * e * r * 0.8, pz + dx * e * r * 0.8)) continue; (list[which] ||= []).push([px, 0, pz, Math.atan2(-dz * e, dx * e) + (hash(id + 3) - 0.5) * 0.1, 0.85 + 0.3 * hash(id + 9)]); } }
       } yield;
     }
-    for (const k in list) { const o = many(geo[k], mats.paint, list[k], 'boats'); if (o) out.add(o); }
+    if (K.boats.quays?.length) for (const p of shore.in(t)) for (const [k, every, x0, x1, z0, z1, rows = 1] of K.boats.quays) { // side by side along a quay, as the dhows lie in the creek
+      if (p.kind !== QUAY || p.s % Math.max(1, Math.round(every / 4)) || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue; for (let r = 0; r < rows; r++) { const id = p.s * 7 + r, o = 5 + r * 8 + hash(id), x = p.x + p.nx * o, z = p.z + p.nz * o; if (hash(id + 5) < 0.12 || !wide.terrain.sea(x, z) || !wide.terrain.sea(x + p.nx * 5, z + p.nz * 5)) break; (list[k] ||= []).push([x, 0, z, Math.atan2(-p.nz, p.nx) + (hash(id + 2) < 0.5 ? 0 : Math.PI), 0.85 + 0.35 * hash(id + 9)]); }
+    }
+    for (const k in list) { if (!geo[k]) continue; const o = many(geo[k], mats.paint, list[k], 'boats'); if (o) out.add(o); }
     // Inland water, cut to the square. Harbour basins are part of the sea already, and ground.js paints the swimming pools.
     const wet = []; for (const a of t.areas) {
       if (a.kind !== 'water') continue; const all = [...a.pts, ...a.holes.flat()]; const c = a.pts.reduce((m, p) => [m[0] + p[0] / a.pts.length, m[1] + p[1] / a.pts.length], [0, 0]); if (core(...c) || wide.terrain.sea(...c)) continue;

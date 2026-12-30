@@ -2,11 +2,14 @@
 // Every mark is worked out from its road alone and drawn by the square its middle lies in, so lines run on across borders.
 import * as THREE from 'three';
 import { hash, WallGrid } from '../world.js';
+import { streets } from '../cities/gulf.js';
 import { DIP, cobbled, track } from './ground-field.js';
 
-const WHITE = [0.62, 0.61, 0.57], YELLOW = [0.66, 0.47, 0.1], METAL = [1, 1, 1], CEMENT = [0.29, 0.277, 0.25], TAR = [0.055, 0.054, 0.052], RUBBER = [0.03, 0.03, 0.032], LIFT = 0.012, quiet = /service|motorway|trunk|_link/;
+const fine = () => !streets().whole; // Beirut's paint stays as it is
+let WHITE = null, MIDDLE = null, EDGE = null; const METAL = [1, 1, 1], CEMENT = [0.29, 0.277, 0.25], TAR = [0.055, 0.054, 0.052], RUBBER = [0.03, 0.03, 0.032], LIFT = 0.012, quiet = /service|motorway|trunk|_link/;
 
 export function* marks(t, f, ht, mat) {
+  const K = streets().marks; WHITE = K.white; MIDDLE = K.middle; EDGE = K.edge;
   const p = [], uv = [], col = [], T = t.size, sd = (x, z) => f.sd(x, z), mine = (x, z) => x >= t.x && x < t.x + T && z >= t.z && z < t.z + T, close = (x, z, r) => x > t.x - r && x < t.x + T + r && z > t.z - r && z < t.z + T + r, dry = (x, z) => !f.water || f.read(f.water, x, z) > 0.3;
   const quad = (cx, cz, ux, uz, a, b, tile, c = WHITE, y = -DIP) => { // `a` along (ux, uz), `b` across; long ones are bent to follow the ground
     if (!mine(cx, cz) || !dry(cx, cz)) return; const u0 = (tile % 4) / 4 + 0.004, u1 = u0 + 0.242, v1 = 1 - (tile >> 2) / 2 - 0.006, v0 = v1 - 0.488, H = (s, q) => ht(cx + ux * s - uz * q, cz + uz * s + ux * q);
@@ -20,6 +23,8 @@ export function* marks(t, f, ht, mat) {
   const off = (s, x, z) => { const dx = s.bx - s.ax, dz = s.bz - s.az, q = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - s.ax - dx * q, z - s.az - dz * q) - s.h; };
   const crossed = (x, z, ux, uz, own, pad) => { for (const s of idx.near(x - 9, z - 9, x + 9, z + 9)) { if (s.owner === own) continue; const dx = s.bx - s.ax, dz = s.bz - s.az; if (Math.abs(ux * dz - uz * dx) / Math.hypot(dx, dz) >= 0.3 && off(s, x, z) < pad) return true; } return false; };
   const lane = (x, z, own) => { for (const s of idx.near(x - 6, z - 6, x + 6, z + 6)) if (s.owner !== own && off(s, x, z) < 2.3) return true; return false; };
+  const alone = (x, z, own) => { for (const s of idx.near(x - 6, z - 6, x + 6, z + 6)) if (s.owner !== own && s.owner.kind !== 'service' && off(s, x, z) < 0.3) return false; return true; }; // no other street lies here
+  const ends = (X, Z, v, e, h, ux, uz, own) => [1.2, 2.2, 3.2].some((o) => sd(X(v, e * (h + o)), Z(v, e * (h + o))) > 0.1) || [1.5, 3.5, 5.5].some((o) => { const x = X(v, e * (h + o)), z = Z(v, e * (h + o)); return [...idx.near(x - 6, z - 6, x + 6, z + 6)].some((s) => s.owner !== own && s.owner.oneway && off(s, x, z) < 0 && (s.bx - s.ax) * ux + (s.bz - s.az) * uz < 0); }); // the asphalt stops soon, or belongs to the other direction: not where two carriageways run together
   const kerbs = (x, z, ux, uz, h) => sd(x - uz * (h + 0.8), z + ux * (h + 0.8)) > 0.25 && sd(x + uz * (h + 0.8), z - ux * (h + 0.8)) > 0.25 && sd(x - uz * (h - 0.7), z + ux * (h - 0.7)) < -0.2 && sd(x + uz * (h - 0.7), z - ux * (h - 0.7)) < -0.2;
   const zones = [], busy = (x, z, r) => { for (const q of zones) if (Math.hypot(q[0] - x, q[1] - z) < r) return true; return false; };
   const ramp = (x, z, ux, uz, h, side) => { // the dropped kerb: a sloped lip up from the road, then a strip of studded paving
@@ -35,7 +40,7 @@ export function* marks(t, f, ht, mat) {
   };
   const bump = (x, z, ux, uz, h, rubber) => { // a speed bump: a strip of rubber blocks in black and yellow, or a hump of asphalt with worn stripes
     const w = rubber ? 0.24 : 0.7, top = rubber ? 0.05 : 0.07, n = Math.max(4, Math.round((2 * h - 0.5) / 0.5)), W = 2 * h - 0.5, P = (s, q, y) => { const X = x + ux * s - uz * q, Z = z + uz * s + ux * q; return [X, ht(X, Z) - DIP + LIFT + y, Z]; };
-    for (let i = 0; i < n; i++) { const a = W * (i / n - 0.5), b = W * ((i + 1) / n - 0.5), c = i % 2 ? [0.5, 0.35, 0.08] : rubber ? RUBBER : TAR; for (const [s0, y0, s1, y1, f] of [[-w, 0, -w / 3, top, 0.9], [-w / 3, top, w / 3, top, 1], [w / 3, top, w, 0, 0.9]]) { const A = P(s1, a, y1), B = P(s1, b, y1), C = P(s0, b, y0), D = P(s0, a, y0); for (const v of [A, C, B, A, D, C]) { p.push(v[0], v[1], v[2]); uv.push(0.125, 0.75); col.push(c[0] * f, c[1] * f, c[2] * f); } } }
+    for (let i = 0; i < n; i++) { const a = W * (i / n - 0.5), b = W * ((i + 1) / n - 0.5), c = i % 2 ? K.bump : rubber ? RUBBER : TAR; for (const [s0, y0, s1, y1, f] of [[-w, 0, -w / 3, top, 0.9], [-w / 3, top, w / 3, top, 1], [w / 3, top, w, 0, 0.9]]) { const A = P(s1, a, y1), B = P(s1, b, y1), C = P(s0, b, y0), D = P(s0, a, y0); for (const v of [A, C, B, A, D, C]) { p.push(v[0], v[1], v[2]); uv.push(0.125, 0.75); col.push(c[0] * f, c[1] * f, c[2] * f); } } }
   };
   const zebra = (x, z, ux, uz, h) => { const n = Math.max(3, Math.floor(2 * h - 0.7)); for (let i = 0; i < n; i++) { const q = i - (n - 1) / 2; quad(x - uz * q, z + ux * q, ux, uz, 3, 0.5, 0); } ramp(x, z, ux, uz, h, 1); ramp(x, z, ux, uz, h, -1); zones.push([x, z]); };
   let work = 0;
@@ -78,18 +83,19 @@ export function* marks(t, f, ht, mat) {
   }
   for (const s of segs) { // lane and edge lines, covers and drains
     const r = s.owner; if (!r.drivable) continue; const L = Math.hypot(s.bx - s.ax, s.bz - s.az); if (L < 0.5 || Math.max(s.ax, s.bx) < t.x - 12 || Math.min(s.ax, s.bx) > t.x + T + 12 || Math.max(s.az, s.bz) < t.z - 12 || Math.min(s.az, s.bz) > t.z + T + 12) continue; if (++work % 4 === 0) yield;
-    const h = r.width / 2, sv = r.kind === 'service', cob = cobbled(r), big = /motorway|trunk|primary|secondary/.test(r.kind), lanes = r.oneway && r.width > 9.5 ? Math.round(r.width / 3.6) : 0, ux = (s.bx - s.ax) / L, uz = (s.bz - s.az) / L, X = (v, q) => s.ax + ux * v - uz * q, Z = (v, q) => s.az + uz * v + ux * q, inn = (v, q) => mine(X(v, q), Z(v, q));
+    const h = r.width / 2, sv = r.kind === 'service', cob = cobbled(r), big = /motorway|trunk|primary|secondary/.test(r.kind), lanes = r.oneway && r.width > K.lanesFrom ? Math.round(r.width / 3.6) : 0, ux = (s.bx - s.ax) / L, uz = (s.bz - s.az) / L, X = (v, q) => s.ax + ux * v - uz * q, Z = (v, q) => s.az + uz * v + ux * q, inn = (v, q) => mine(X(v, q), Z(v, q));
+    const open_ = big && r.oneway && fine(); // the asphalt of a highway often runs on past its lanes: a shoulder, or the other half close by. The line belongs there all the same
     let run = 0; for (let i = 1; i < r.pts.length && (r.pts[i - 1][0] !== s.ax || r.pts[i - 1][1] !== s.az); i++) run += Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]);
-    const bare = big ? 0 : r.kind === 'tertiary' ? 0.3 : 0.6; // small streets were painted once, years ago
+    const bare = big ? 0 : K.bare[r.kind === 'tertiary' ? 0 : 1]; // small streets were painted once, years ago
     if (!sv && !cob && hash(r.id % 1e6 + 41) >= bare) {
-      const lines = lanes ? Array.from({ length: lanes - 1 }, (_, k) => [(k + 1) * r.width / lanes - h, WHITE]) : r.oneway || r.width < 7.5 ? [] : [[0, big ? YELLOW : WHITE]];
+      const lines = lanes ? Array.from({ length: lanes - 1 }, (_, k) => [(k + 1) * r.width / lanes - h, WHITE]) : r.oneway || r.width < 7.5 ? [] : [[0, big ? MIDDLE : WHITE]];
       if (lines.length) for (let v = (7 - run % 7) % 7; v + 2.6 < L; v += 7) for (const [q, c] of lines) { const x = X(v + 1.3, q), z = Z(v + 1.3, q); if (mine(x, z) && !busy(x, z, 6.5) && sd(x, z) < -1.2 && !crossed(X(v, q), Z(v, q), ux, uz, r, 1.5) && !crossed(X(v + 2.6, q), Z(v + 2.6, q), ux, uz, r, 1.5)) quad(x, z, ux, uz, 2.6, 0.13, 0, c); }
-      if (big || r.kind === 'tertiary') for (let v = 0; v < L; v += 3) for (const e of [1, -1]) { const len = Math.min(3, L - v), x = X(v + len / 2, e * (h - 0.42)), z = Z(v + len / 2, e * (h - 0.42)); if (mine(x, z) && sd(X(v + len / 2, e * (h + 0.6)), Z(v + len / 2, e * (h + 0.6))) > 0.2 && sd(x, z) < -0.15 && !busy(x, z, 6.5 + h) && !crossed(x, z, ux, uz, r, 2)) quad(x, z, ux, uz, len, 0.12, 0); }
+      if (big || r.kind === 'tertiary') for (let v = 0; v < L; v += 3) for (const e of [1, -1]) { const len = Math.min(3, L - v), x = X(v + len / 2, e * (h - 0.42)), z = Z(v + len / 2, e * (h - 0.42)); if (mine(x, z) && (sd(X(v + len / 2, e * (h + 0.6)), Z(v + len / 2, e * (h + 0.6))) > 0.2 || (open_ && alone(X(v + len / 2, e * (h + 0.15)), Z(v + len / 2, e * (h + 0.15)), r) && ends(X, Z, v + len / 2, e, h, ux, uz, r))) && sd(x, z) < -0.15 && !busy(x, z, 6.5 + h) && !crossed(x, z, ux, uz, r, 2)) quad(x, z, ux, uz, len, 0.12, 0, EDGE); }
     }
     let seed = (r.id % 1e6) + Math.round(s.ax * 10) * 3 + Math.round(s.az * 10) * 7; const rnd = () => hash(++seed);
-    for (let v = 6 + rnd() * 14; v < L; v += 16 + rnd() * 24) { const q = (rnd() - 0.5) * h, k = rnd(), x = X(v, q), z = Z(v, q); if (mine(x, z) && sd(x, z) < -0.6 && !busy(x, z, 9)) { const u = rnd(); if (u < 0.45) quad(x, z, ux, uz, 1.05 + u * 0.4, 1.05 + u * 0.4, 0, u < 0.22 ? CEMENT : TAR); quad(x, z, ux, uz, k < 0.65 ? 0.72 : 0.8, k < 0.65 ? 0.72 : 0.8, k < 0.65 ? 3 : 5, METAL); } }
+    for (let v = 6 + rnd() * 14; v < L; v += 16 + rnd() * 24) { const q = (rnd() - 0.5) * h, k = rnd(), x = X(v, q), z = Z(v, q); if (mine(x, z) && sd(x, z) < -0.6 && !busy(x, z, 9)) { const u = rnd(); if (K.covers !== undefined && hash(seed + 7) >= K.covers) continue; if (u < 0.45 && (K.cement === undefined || hash(seed + 13) < K.cement)) quad(x, z, ux, uz, 1.05 + u * 0.4, 1.05 + u * 0.4, 0, u < 0.22 ? CEMENT : TAR); quad(x, z, ux, uz, k < 0.65 ? 0.72 : 0.8, k < 0.65 ? 0.72 : 0.8, k < 0.65 ? 3 : 5, METAL); } }
     if (!sv && !/motorway|trunk/.test(r.kind)) for (let v = 5 + rnd() * 16; v < L - 3; v += 13 + rnd() * 22) { const e = rnd() < 0.5 ? 1 : -1, x = X(v, e * h), z = Z(v, e * h); if (rnd() < 0.55 && mine(x, z) && dry(x, z) && !busy(x, z, 11 + h) && [-1.7, 0, 1.7].every((o) => Math.abs(sd(X(v + o, e * h), Z(v + o, e * h))) < 0.12 && sd(X(v + o, e * (h + 2)), Z(v + o, e * (h + 2))) > 1.6)) drive(X(v, 0), Z(v, 0), ux, uz, h, e); }
-    if (/residential|unclassified|tertiary/.test(r.kind) && !cob && L > 34 && hash(r.id % 1e6 + 77) < 0.42) { const v = L * (0.35 + 0.3 * rnd()), x = X(v, 0), z = Z(v, 0); if (mine(x, z) && !busy(x, z, 14) && kerbs(x, z, ux, uz, h)) bump(x, z, ux, uz, h, rnd() < 0.6); }
+    if (/residential|unclassified|tertiary/.test(r.kind) && !cob && L > 34 && hash(r.id % 1e6 + 77) < K.bumps) { const v = L * (0.35 + 0.3 * rnd()), x = X(v, 0), z = Z(v, 0); if (mine(x, z) && !busy(x, z, 14) && kerbs(x, z, ux, uz, h)) bump(x, z, ux, uz, h, rnd() < 0.6); }
     for (let v = 9 + rnd() * 10; v < L; v += 27) for (const e of [1, -1]) if (inn(v, e * (h - 0.27))) { const x = X(v, e * (h - 0.27)), z = Z(v, e * (h - 0.27)), o = sd(X(v, e * (h + 0.4)), Z(v, e * (h + 0.4))); if (o > 0.2 && o < 0.6 && !busy(x, z, 9)) quad(x, z, -uz, ux, 0.42, 0.75, 4, METAL); }
   }
   for (const s of segs) { // hatching where a slip road leaves or joins: stripes across the wedge between the two edges

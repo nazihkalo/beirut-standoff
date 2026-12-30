@@ -87,7 +87,7 @@ The address goes to OpenStreetMap's Nominatim search, and its coordinates to pub
 Business names are read from Overture's public files, which only sees which part of the file was read.
 Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordinates in the file names; delete that folder to clear them.
 
-The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, which share button was used, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
+Each live site counts visits and matches in its own PostHog project (`public/stats.js`, keys in `cloudflare/sites.mjs`): which mission and place, how long it took to load, how the match ended, which share button was used, how long a drive through an open city lasted and how many landmarks it found, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
 Once a day it also counts the date this browser first played, how many days it has played, and how many in a row (`public/streak.js`), to see how many people come back. Those dates are kept in the browser, where they also run the streak on the start page. No name or ID goes with them.
 It runs without cookies or an ID stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
@@ -136,6 +136,7 @@ Touch devices get a lighter game (`public/lite.js` decides, `public/device.js` d
 ## Online version (Cloudflare Workers)
 
 Live at https://beirutstandoff.app. The domain's HTTP/3 setting should stay off: on some Lebanese networks it downloads about eight times slower than HTTP/2.
+The code makes two sites, listed in `cloudflare/sites.mjs`: Beirut Standoff with Beirut only (`npm run deploy`), and Mishwar with every city to explore, on a map of the region (`npm run deploy:mishwar`). To look at either one without publishing: `node cloudflare/build.mjs beirut|mishwar`, then `npx wrangler@4 dev`, with `-c wrangler.mishwar.jsonc` for the second. `npm start` shows Beirut Standoff with all cities. The map of the region is drawn by `node tools/city/region.mjs`; run it again after adding a city.
 `npm run deploy` builds and publishes the game after `npx wrangler@4 login`. `npm run photo-key` stores the Mapillary token as a secret, and `npm run seed-maps` copies
 the maps saved in `.cache` online, so those places load even when the free map servers are down. The code is in `cloudflare/`; `sources.mjs` is shared with the local server.
 Differences: missions are the built-in ones (the writer needs a Claude login on the computer that runs the game), and Overture shop names cover central Beirut only.

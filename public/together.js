@@ -6,12 +6,13 @@ import { makeGirl, poseGirl } from './girl.js';
 import { reachFor } from './people.js';
 import { textSprite } from './scenery.js';
 import { LITE } from './device.js';
+import { here } from './cities/here.js';
 import * as THREE from 'three';
 import { Track, NEAR, OFTEN, SELDOM, pack, unpack, moved, link, othersText } from './together-rules.js';
 
 export const COLOUR = '#a274ff'; // real people, on the map and beside their names
-const BODIES = LITE ? 6 : 16, SHIRTS = [0x2f7fd0, 0xd9a441, 0x3f8f5c, 0xb0486b, 0x7a5cc0, 0xd8d4ca, 0x47586c, 0xe4572e], WAVE = 2.4, LEFT = 70, CLOTHES = ['denim', 'tee', 'jacket', 'long', 'tee2'], HELLO = ['Marhaba!', 'Hello!', 'Kifak!'], D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const hand = new THREE.Vector3();
+const BODIES = LITE ? 6 : 16, SHIRTS = [0x2f7fd0, 0xd9a441, 0x3f8f5c, 0xb0486b, 0x7a5cc0, 0xd8d4ca, 0x47586c, 0xe4572e], WAVE = 2.4, LEFT = 70, CLOTHES = ['denim', 'tee', 'jacket', 'long', 'tee2'], D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const hand = new THREE.Vector3(), hello = (n) => { const all = here.place.map.words.hello; return all[n % all.length]; };
 /** Raises an arm and swings it. `t` is what is left of the wave, in seconds. The bag arm, because the other one holds the matcha. */
 export function wave(p, t) { const k = Math.min(1, t * 3, (WAVE - t) * 3); if (k > 0) { p.rig.mesh.updateWorldMatrix(true, true); reachFor(p, 8, hand.set(0.42 + Math.sin(t * 11) * 0.13, 1.83, 0.12), k); } }
 
@@ -25,7 +26,7 @@ export class Together {
   /** `name` is what the player typed; the server has the last word on it. `said` hears their name as the others see it. */
   constructor(g, name, said = () => {}, opts) {
     Object.assign(this, { g, said, list: [], on: false, me: null, sent: null, next: 0, waving: 0, hinted: 0, news: 0 }); this.known = new Map(); this.walkers = [];
-    this.link = link((m) => this.hear(m), () => ({ t: 'hi', n: name }), opts);
+    this.link = link((m) => this.hear(m), () => ({ t: 'hi', n: name }), { ...(here.place.id !== 'beirut' && { city: here.place.id }), ...opts });
   }
   get now() { return performance.now(); }
 
@@ -33,7 +34,7 @@ export class Together {
   hear(m) {
     if (!m) { this.on = false; this.sent = null; for (const p of [...this.list]) this.forget(p); return; }
     if (m.all) { for (const p of [...this.list]) this.forget(p); this.on = true; this.me = m.me; this.next = 0; for (const [id, n] of m.all) this.meet(id, n); this.called = m.n; }
-    if (m.in) { const p = this.meet(...m.in); if (this.list.length < 12 && this.now > this.news) { this.news = this.now + 20e3; this.g.ui.toast(`${p.name} is in Beirut now`); } }
+    if (m.in) { const p = this.meet(...m.in); if (this.list.length < 12 && this.now > this.news) { this.news = this.now + 20e3; this.g.ui.toast(`${p.name} is in ${here.place.name} now`); } }
     if (m.out) { const p = this.known.get(m.out); if (p) this.forget(p); }
     if (m.m) for (const [id, x, z] of m.m) { const p = this.known.get(id); if (p) p.dot = { x, z }; }
     if (m.p) for (const [id, ...a] of m.p) { const p = this.known.get(id); if (!p) continue; const s = unpack(a); p.track.push(s, this.now); p.dot = { x: s.x, z: s.z }; }
@@ -42,7 +43,7 @@ export class Together {
   meet(id, name) { const old = this.known.get(id); if (old) this.forget(old); const p = { id, name, track: new Track(), dot: null, x: NaN, z: NaN, y: 0, shown: false, waving: 0 }; this.known.set(id, p); this.list.push(p); return p; }
   forget(p) { this.known.delete(p.id); this.list = this.list.filter((q) => q !== p); this.walkers = this.walkers.filter((q) => q !== p); this.strip(p); this.leaveCar(p); if (p.label) { this.g.scene.remove(p.label); p.label.material.map.dispose(); p.label.material.dispose(); p.label = null; } }
   greeted(p, kind) {
-    const g = this.g; if (kind === 'horn') return void (p.car && g.audio.horn(p.x, p.z)); p.waving = WAVE; g.say(p, HELLO[p.id % HELLO.length]);
+    const g = this.g; if (kind === 'horn') return void (p.car && g.audio.horn(p.x, p.z)); p.waving = WAVE; g.say(p, hello(p.id));
     if (D(p, g.me) < 60 && this.now > this.hinted) { this.hinted = this.now + 15e3; g.ui.toast(`${p.name} waves at you`); }
   }
 
@@ -54,7 +55,7 @@ export class Together {
     if (this.link.say(s)) { this.sent = s; this.last = now; this.next = now + OFTEN; }
   }
   /** Waves at whoever is near. False when there is nobody to see it. */
-  wave() { if (!this.nearest(80)) return false; if (this.waving > 0) return true; this.waving = WAVE; this.link.say({ t: 'wave' }); this.g.say(this.g.me, HELLO[(this.me || 0) % HELLO.length]); return true; }
+  wave() { if (!this.nearest(80)) return false; if (this.waving > 0) return true; this.waving = WAVE; this.link.say({ t: 'wave' }); this.g.say(this.g.me, hello(this.me || 0)); return true; }
   horn() { if (this.nearest(120)) this.link.say({ t: 'horn' }); }
   nearest(r) { let b = null; for (const p of this.list) if (p.shown && D(p, this.g.me) < r && (!b || D(p, this.g.me) < D(b, this.g.me))) b = p; return b; }
 

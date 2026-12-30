@@ -9,7 +9,7 @@ import { View, BEST } from './render.js';
 import { buildStorefronts } from './storefronts.js';
 import { makePerson, animatePerson, layDown, makeCar, animateCar, disposeCar, disposePerson, CAR_COLORS } from './actors.js';
 import { MissionRun } from './mission.js';
-import { clamp, damp, wrap, gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, mid, field, join, cornerSpeed, startSpot, divided } from './play.js';
+import { clamp, damp, wrap, gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, mid, field, join, wayOff, cornerSpeed, startSpot, divided } from './play.js';
 import { Screens } from './screens.js';
 import { Crowd } from './crowd.js';
 import { makeMoped } from './traveller-models.js';
@@ -285,7 +285,7 @@ export class Game {
     const near = (this.world.wide ? nodesNear(this.g, c.x, c.z, 250) : this.g.main).map((i) => ({ i, d: Math.hypot(this.g.nodes[i].x - c.x, this.g.nodes[i].z - c.z) })).sort((a, b) => a.d - b.d).slice(0, 25);
     for (const { i } of near) {
       const n = this.g.nodes[i]; if (this.world.walls.resolve(n.x, n.z, 1.7).hit || this.cars.some((o) => o !== c && Math.hypot(o.x - n.x, o.z - n.z) < 6)) continue;
-      const next = c === this.car && this.flow?.car && goal === this.targetNode ? this.flow.next[i] : -1, r = goal && next < 0 && route(this.g, i, nearestNode(this.g, goal.x, goal.z)), q = this.g.nodes[next >= 0 ? next : r?.path?.[1] ?? n.adj[0].to]; Object.assign(c, { x: n.x, z: n.z, h: Math.atan2(q.x - n.x, q.z - n.z), vx: 0, vz: 0, f: 0, stuck: 0, held: 0, swerve: 0, rubber: null, gx: undefined, still0: 0 }); if (this.world.wide) c.gy = this.world.wide.on(n.adj[0].e.road, c.x, c.z) ?? this.world.wide.y(c.x, c.z); return true;
+      const next = c === this.car && this.flow?.car && goal === this.targetNode ? this.flow.reach([i]).next[i] : -1, r = goal && next < 0 && route(this.g, i, nearestNode(this.g, goal.x, goal.z)), q = this.g.nodes[next >= 0 ? next : r?.path?.[1] ?? n.adj[0].to]; Object.assign(c, { x: n.x, z: n.z, h: Math.atan2(q.x - n.x, q.z - n.z), vx: 0, vz: 0, f: 0, stuck: 0, held: 0, swerve: 0, rubber: null, gx: undefined, still0: 0 }); if (this.world.wide) c.gy = this.world.wide.on(n.adj[0].e.road, c.x, c.z) ?? this.world.wide.y(c.x, c.z); return true;
     }
     return false;
   }
@@ -541,8 +541,8 @@ export class Game {
   /** The patrol has you: a few seconds on their car, then everyone goes their own way. */
   stepArrest(dt) { const a = this.arrest; if (!a) return; if ((a.t += dt) < 3.2) return; this.arrest = null; this.heat = 0; this.bust = 0; this.calm = 0; this.screens.busted(null); if (this.run?.kind === 'escape' && this.run.fail('Busted')) this.missionFailed(); }
   /** Patrol cars drive off down the road and only vanish once nobody can see them. */
-  sendAway() { for (const c of this.cops) { const far = this.g.main.filter((i) => Math.hypot(this.g.nodes[i].x - c.x, this.g.nodes[i].z - c.z) > 180), r = far.length && route(this.g, nearestNode(this.g, c.x, c.z), pick(far)); c.path = r ? r.path.map((i) => this.g.nodes[i]) : [{ x: c.x, z: c.z }]; c.gone = 0; this.leaving.push(c); } this.cops = []; }
-  stepLeaving(dt) { this.leaving = this.leaving.filter((c) => { if (c === this.car || !this.cars.includes(c)) return false; c.gone += dt; this.follow(c, c.path, dt, 11); if ((c.gone > 4 && !this.onScreen(c)) || c.gone > 40) { this.removeCar(c); return false; } return true; }); }
+  sendAway() { this.cops.forEach((c, i) => { c.path = null; c.gone = -0.1 * i; this.leaving.push(c); }); this.cops = []; } // a tenth of a second apart, so that no single picture has to wait for all their ways
+  stepLeaving(dt) { this.leaving = this.leaving.filter((c) => { if (c === this.car || !this.cars.includes(c)) return false; c.gone += dt; if (!c.path && c.gone >= 0) c.path = wayOff(this.g, c.x, c.z); if (c.path) this.follow(c, c.path, dt, 11); else this.drive(c, {}, dt); if ((c.gone > 4 && !this.onScreen(c)) || c.gone > 40) { this.removeCar(c); return false; } return true; }); }
 
   // ---------- player ----------
   useCar() {
@@ -644,7 +644,7 @@ export class Game {
       const p = along(this.path, this.me.x, this.me.z); if (p.off < (this.car ? 9 : 14)) { if (p.i) this.path = this.path.slice(p.i); this.pathLength = p.left + p.off; return; }
     }
     if (!force && this.t < (this.nextRoute || 0)) return;
-    this.nextRoute = this.t + 0.7; const N = G.nodes, c = this.car, W = this.world.walls; if (this.flow?.to !== to || this.flow.car !== !!c || this.onFoot !== walk) this.flow = Object.assign(field(G, to, c ? 5 : 1), { car: !!c }); this.onFoot = walk;
+    this.nextRoute = this.t + 0.7; const N = G.nodes, c = this.car, W = this.world.walls; if (this.flow?.to !== to || this.flow.car !== !!c || this.onFoot !== walk) this.flow = Object.assign(field(G, to, c ? 5 : 1, !walk), { car: !!c }); this.onFoot = walk;
     const r = join(G, this.flow, this.me.x, this.me.z, c ? c.h : null, (n) => W.cast(this.me.x, this.me.z, n.x, n.z, LOW) === 1 && (!c || (divided(W, c.x, c.z, n.x, n.z) ? 2000 : W.cast(c.x, c.z, n.x, n.z) === 1 || 70))); // in sight over a fence or a row of parked cars is no way through
     if (r) { this.path = r.path.map((i) => N[i]); this.pathTo = to; this.pathLength = r.length + Math.hypot(this.path[0].x - this.me.x, this.path[0].z - this.me.z); }
   }

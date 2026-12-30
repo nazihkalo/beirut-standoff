@@ -35,7 +35,7 @@ export class View {
 }
 
 /** The way along the streets from one spot to a road point, as the game itself would drive it: { path: [{ x, z }], metres }, or null. */
-export function wayTo(g, from, node, car = false) { const f = field(g, node, car ? 5 : 1), a = nearestNode(g, from.x, from.z); if (f.dist[a] === Infinity) return null; const path = [{ x: from.x, z: from.z }]; for (let v = a; v !== -1; v = f.next[v]) path.push(g.nodes[v]); return { path, metres: f.metres[a] }; }
+export function wayTo(g, from, node, car = false) { const a = nearestNode(g, from.x, from.z), f = field(g, node, car ? 5 : 1, true).reach([a]); if (f.dist[a] === Infinity) return null; const path = [{ x: from.x, z: from.z }]; for (let v = a; v !== -1; v = f.next[v]) path.push(g.nodes[v]); return { path, metres: f.metres[a] }; }
 
 /** Lower case, without accents, so that "helou" finds "Hélou". */
 export const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

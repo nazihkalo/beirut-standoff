@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, field, join, cornerSpeed, startSpot, divided, running, smokeBreak, BREAK } from '../public/play.js';
+import { gearbox, junctions, Locks, clearance, discoveries, hideCards, inFrame, along, sees, field, join, wayOff, cornerSpeed, startSpot, divided, running, smokeBreak, BREAK } from '../public/play.js';
 import { sideJob, backupMission, MissionRun, stepSeconds } from '../public/mission.js';
 import { WallGrid, solemn } from '../public/world.js';
 
@@ -76,6 +76,13 @@ test('cars go round rather than up a one-way street, unless it is the only way',
   link(1, 0, 100, true); link(0, 3, 60, false); link(3, 2, 100, false); // only 1 to 0 is allowed on the direct street
   assert.equal(field(g, 1, 5).next[0], 1); link(2, 1, 60, false); // now there is a way round
   const f = field(g, 1, 5); assert.equal(f.next[0], 3); assert.equal(f.metres[0], 220); assert.equal(field(g, 1).next[0], 1); assert.equal(field(g, 0, 5).next[1], 0);
+});
+
+test('a patrol car that gives up drives off down the road, not across the whole city', () => {
+  const line = (n) => { const nodes = Array.from({ length: n }, (_, i) => ({ x: i * 20, z: 0, adj: [] })); for (let i = 1; i < n; i++) { const e = { len: 20 }; nodes[i].adj.push({ to: i - 1, e }); nodes[i - 1].adj.push({ to: i, e }); } return { nodes, main: nodes.map((_, i) => i) }; };
+  const g = line(7000), x = 70000; for (const r of [0, 0.3, 0.6, 0.999]) { const w = wayOff(g, x, 0, () => r), d = Math.abs(w.at(-1).x - x); assert.equal(w[0].x, x); assert.ok(d > 450 && d < 600, d); }
+  assert.ok(wayOff(g, x, 0, () => 0).at(-1).x < x && wayOff(g, x, 0, () => 0.999).at(-1).x > x, 'either way along the road');
+  assert.ok(wayOff(line(15), 0, 0, () => 0.5).at(-1).x > 180, 'a small map: as far as it goes'); assert.deepEqual(wayOff(line(3), 0, 0), [{ x: 0, z: 0 }]);
 });
 
 test('a road divider counts as a divider, a parked car does not', () => {

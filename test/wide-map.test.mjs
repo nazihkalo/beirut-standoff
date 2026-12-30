@@ -5,7 +5,8 @@ import { setFetcher } from '../public/wide/net.js';
 import { loadCity } from '../public/wide/data.js';
 import { Terrain } from '../public/wide/terrain.js';
 import { growGraph } from '../public/wide/graph.js';
-import { parseWorld, onRoad, solemn } from '../public/world.js';
+import { parseWorld, onRoad, solemn, nodesNear } from '../public/world.js';
+import { field, join } from '../public/play.js';
 import { spread, JOBS, EVENTS, CityRun } from '../public/city-rules.js';
 import { RUNS, starts, stops, sights, districts, districtAt, offLimits, around, lastSpot, stopAt } from '../public/wide/places.js';
 import { View, tilesIn, levelFor, wayTo, search, streets, plain, rankOf, distance, LEVELS, PX } from '../public/wide/atlas.js';
@@ -48,6 +49,15 @@ test('the last spot is kept anywhere on land, and nowhere else', () => {
 test('a route across town follows real streets from end to end', () => {
   const [a, b] = ['raouche', 'airport'].map((id) => starts(g).find((s) => s.town === id)), w = wayTo(g, a, b.node, true); assert.ok(w.metres > 7000 && w.metres < 14000, w.metres); assert.equal(w.path.at(-1), g.nodes[b.node]);
   for (let i = 2; i < w.path.length; i++) assert.ok(Math.hypot(w.path[i].x - w.path[i - 1].x, w.path[i].z - w.path[i - 1].z) < 26, 'no jumps'); assert.equal(distance(w.metres), (w.metres / 1000).toFixed(1) + ' km'); assert.equal(distance(243), '240 m');
+});
+test('a route worked out only as far as it is needed is the same route, from anywhere, and leaves the rest of the city alone', () => {
+  const n = g.nodes, near = nodesNear(g, 0, 0, 900), at = (i) => near[(i * 7919) % near.length], count = (f) => f.dist.reduce((k, d) => k + (d < Infinity), 0), all = (n) => (n.x | 0) % 3 ? true : (n.z | 0) % 2 ? 70 : false;
+  for (const [k, wrong] of [[1, 5], [2, 1], [3, 5]]) {
+    const to = at(k), full = field(g, to, wrong), f = field(g, to, wrong, true), same = (x, z) => assert.deepEqual(join(g, f, x, z, 1, all), join(g, full, x, z, 1, all)); assert.equal(count(f), 1);
+    const by = nodesNear(g, n[to].x, n[to].z, 300)[0]; same(n[by].x + 3, n[by].z); assert.ok(count(f) < g.main.length / 3, `${count(f)} nodes for a target round the corner`);
+    for (let i = 0; i < 60; i++) { const q = n[i % 6 ? at(i * 31 + k) : g.main[(i * 9973) % g.main.length]]; same(q.x + (i % 5) * 9, q.z - 4); } // drives about, also far away
+    f.reach([g.main.at(-1)]); assert.equal(f.dist[g.main.at(-1)], full.dist[g.main.at(-1)]); f.reach(); for (const part of ['dist', 'metres', 'next']) assert.deepEqual(f[part], full[part]);
+  }
 });
 test('the map view zooms round the pointer and never leaves the city', () => {
   const v = new View(1400, [-4080, -1920, 4320, 10320]).go(0, 0, 1), p = v.toWorld(300, 900); v.zoom(2, 300, 900); const q = v.toWorld(300, 900); assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6); assert.deepEqual(v.toScreen(...v.toWorld(12, 34)).map(Math.round), [12, 34]);

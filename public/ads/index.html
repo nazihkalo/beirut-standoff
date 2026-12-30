@@ -1,23 +1,83 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161d22"><title>Advertise in Beirut Standoff</title><meta name="description" content="Rent billboards and street panels inside Beirut Standoff, a free browser game set in the real streets of Beirut.">
-<link rel="stylesheet" href="/ads/ads.css"><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161d22"><title>Advertise in Beirut Standoff</title><meta name="description" content="Rent billboards and street panels inside Beirut Standoff, a free browser game set in the real streets of Beirut. From $5 a week.">
+<meta property="og:title" content="Advertise in Beirut Standoff"><meta property="og:description" content="Put your ad on the streets of a free browser game set in the real Beirut. From $5 a week."><meta property="og:image" content="https://beirutstandoff.app/assets/ads/share.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="preload" as="image" href="/assets/ads/billboard.webp"><link rel="stylesheet" href="/ads/ads.css"><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script></head>
 <body class="shop">
-<header class="bar"><a href="/"><b>Beirut Standoff</b></a><a id="mine" href="/ads/my" hidden>My ads</a><a href="/">Play the game</a></header>
+<header class="bar"><a href="/"><b>Beirut Standoff</b></a><nav><a href="#players">Players</a><a href="#book">Prices</a><a href="#questions">Questions</a><a id="mine" href="/ads/my" hidden>My ads</a><a href="/">Play the game</a></nav></header>
 <p class="practice" id="practice" hidden>Practice mode: you can go through everything, and nobody pays.</p>
 <main>
-  <div id="plan"><div class="key"><span><i></i>Billboard</span><span><i class="dot"></i>Street panel</span><span><i class="mine"></i>Your choice</span><span><i class="gone"></i>Rented</span></div></div>
-  <div class="side"><form id="book" novalidate>
-    <section><h1>Put your ad on the streets of Beirut</h1><p>Take a whole neighborhood, or pick boards on the map. Players see your ad as they walk and drive past, and can open your page from the pavement.</p><p id="closed" class="err" role="status"></p></section>
-    <section><h2>Boards</h2><div class="deals" id="deals"></div><p class="dim" id="deal-note"></p><div class="nudge" id="nudge" hidden></div><div class="areas" id="areas"></div><button class="text" id="none" type="button" hidden>Clear my choice</button></section>
-    <section><h2>How long</h2><div class="weeks" id="weeks" role="radiogroup" aria-label="How long"></div><p class="dim">The time starts when your ad goes up, not when you pay.</p></section>
-    <section><h2>Your picture</h2><p>One picture is enough: we fit it to both shapes. You can also give each shape its own.</p>
-      <div class="pics"><figure class="big"><canvas id="c-big" width="1024" height="512"></canvas><figcaption>Billboard, 1024 × 512<br><button class="text" type="button" data-pic="big">Choose a picture</button></figcaption></figure><figure class="street"><canvas id="c-street" width="512" height="880"></canvas><figcaption>Panel, 512 × 880<br><button class="text" type="button" data-pic="street">Choose</button></figcaption></figure></div><input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden></section>
-    <section><h2>About you</h2>
-      <label class="field">Advertiser<input id="name" type="text" maxlength="40" autocomplete="organization"><small>Players see this name.</small></label>
-      <label class="field">Page to open<input id="link" type="text" maxlength="300" inputmode="url" autocomplete="url" placeholder="example.com"></label>
-      <label class="field">Email<input id="email" type="email" maxlength="120" autocomplete="email"><small>For the receipt and questions about your ad. Players never see it.</small></label>
-      <label class="check"><input id="rules" type="checkbox"><span>My ad follows the rules: nothing political or religious, no weapons, tobacco, gambling or adult content, nothing misleading, and I have the rights to the picture.</span></label><p class="dim" id="help" hidden>Questions, or a bigger idea? Write to <a id="mail"></a>.</p></section></form>
-    <div class="pay"><div id="minus"></div><div class="sum"><span id="what">No boards chosen yet</span><span class="cost"><em id="save"></em><s class="num" id="was"></s><b class="num" id="total">$0</b></span></div><button class="go" id="pay" type="submit" form="book" disabled>Continue to payment</button><p class="err" id="err" role="alert"></p><small id="pay-note">We check every ad before it goes up. Your card is charged only once it is approved.</small></div>
-  </div>
+  <section class="hero">
+    <div class="scene" id="hero-scene"><img src="/assets/ads/billboard.webp" width="2000" height="1126" alt="A billboard over a square in downtown Beirut, as players see it in the game"><canvas id="hero-ad" width="1024" height="512" aria-hidden="true"></canvas></div>
+    <div class="lead"><h1>Put your ad on the streets of Beirut</h1><p>Beirut Standoff is a free browser game set in the real streets of the city. You can rent its billboards, from <b id="least">$5</b> a week.</p>
+      <div class="row"><button class="go" type="button" data-pic="big">Try your picture on this billboard</button><a class="button" href="#book">See prices</a></div></div>
+  </section>
+
+  <section class="band" id="players">
+    <div class="wrap who">
+      <div><h2 id="who-head"></h2><p id="who-text"></p><p id="who-boards" hidden></p><p class="dim" id="who-note"></p></div>
+      <div><h3>Where they are</h3><table class="lands" id="lands"></table></div>
+    </div>
+  </section>
+
+  <section class="band pale" id="said" hidden>
+    <div class="wrap"><h2>What people say about the game</h2><div class="quotes" id="quotes"></div><p class="links" id="links"></p></div>
+  </section>
+
+  <section class="band" id="book-band">
+    <div class="wrap"><div class="intro" id="book"><h2>Book your boards</h2><p>These are launch prices. The game is new, so space costs little while we find out what it is worth.</p></div>
+    <p id="closed" class="err" role="status"></p>
+    <ol class="steps" id="steps"><li><button type="button" data-step="0">Your ad</button></li><li><button type="button" data-step="1">Where and how long</button></li><li><button type="button" data-step="2">Your details</button></li></ol>
+    <div class="desk">
+      <form id="form" novalidate>
+        <div class="step" data-panel="0">
+          <h3 tabindex="-1">This is how players will see it</h3>
+          <div class="shots" id="drop">
+            <figure><div class="crop"><div class="scene"><img src="/assets/ads/billboard.webp" width="2000" height="1126" alt="Your picture on a billboard downtown"><canvas id="c-big" width="1024" height="512"></canvas></div></div><figcaption><b>Billboard</b> 1024 × 512 pixels <button class="text" type="button" data-pic="big">Choose a picture</button></figcaption></figure>
+            <figure><div class="crop tall"><div class="scene"><img src="/assets/ads/panel.webp" width="1200" height="900" alt="Your picture on a street panel"><canvas id="c-street" width="512" height="880"></canvas></div></div><figcaption><b>Street panel</b> 512 × 880 pixels <button class="text" type="button" data-pic="street">Give it its own picture</button></figcaption></figure>
+          </div>
+          <p class="dim">One picture is enough, we fit it to both shapes. Use a PNG, JPEG or WebP file. Large, simple words read best from a moving car.</p>
+          <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        </div>
+        <div class="step" data-panel="1" hidden>
+          <h3 tabindex="-1">Take a ready-made choice</h3>
+          <div class="packs" id="packs"></div>
+          <h3>Or choose your own</h3>
+          <div class="pickers"><div id="plan"><div class="key"><span><i></i>Billboard</span><span><i class="dot"></i>Street panel</span><span><i class="mine"></i>Yours</span><span><i class="gone"></i>Rented</span></div></div><div class="areas" id="areas"></div></div>
+          <div class="nudge" id="nudge" hidden></div><p class="dim" id="deal-note"></p><button class="text" id="none" type="button" hidden>Clear my choice</button>
+          <h3>For how long</h3><div class="weeks" id="weeks" role="radiogroup" aria-label="For how long"></div><p class="dim">The time starts when your ad goes up, not when you pay.</p>
+        </div>
+        <div class="step" data-panel="2" hidden>
+          <h3 tabindex="-1">Who is advertising</h3>
+          <label class="field">Name of the business<input id="name" type="text" maxlength="40" autocomplete="organization"><small>Players see this name.</small></label>
+          <label class="field">Page to open<input id="link" type="text" maxlength="300" inputmode="url" autocomplete="url" placeholder="example.com"><small>Where players land when they stop at your board and open it. An Instagram page works too.</small></label>
+          <label class="field">Email<input id="email" type="email" maxlength="120" autocomplete="email"><small>For the receipt and questions about your ad. Players never see it.</small></label>
+          <label class="check"><input id="rules" type="checkbox"><span>My ad follows the rules: nothing political or religious, no weapons, tobacco, gambling or adult content, nothing misleading, and I have the rights to the picture.</span></label>
+        </div>
+      </form>
+      <aside class="pay" aria-label="Your booking"><h3>Your booking</h3><div class="sum"><span id="what">No boards chosen yet</span></div><p class="dim" id="reach"></p><div id="minus"></div><div class="sum total"><span>Total</span><b class="num" id="total">$0</b></div>
+        <button class="go" id="next" type="button">Choose where</button><button class="go" id="pay" type="submit" form="form" hidden>Continue to payment</button><p class="err" id="err" role="alert"></p>
+        <small>You pay on Stripe's page, and we never see your card. A person checks every ad. Your card is charged only once yours is approved.</small></aside>
+    </div></div>
+  </section>
+
+  <section class="band pale">
+    <div class="wrap"><h2>What happens after you book</h2>
+      <ol class="after"><li><b>We look at your ad.</b> Until then the amount is only held on your card. If we say no, or do not answer within six days, you pay nothing.</li><li><b>It goes up.</b> Your boards change in the game as soon as we approve, and your weeks start counting.</li><li><b>You follow it.</b> A private page shows how often your ad was seen, for how long, and how many players opened your link, by day and by board.</li></ol></div>
+  </section>
+
+  <section class="band" id="questions">
+    <div class="wrap ask"><h2>Questions advertisers ask</h2><div>
+      <details><summary>What kind of game is it?</summary><p>You walk and drive through a 3D Beirut built from real maps. You can cruise the Corniche, order a matcha in Saifi, race for the airport, or take a side in a five-minute street standoff. It runs in the browser on phones and computers, with nothing to install. <a href="/">Try it</a>, it is the quickest way to judge.</p></details>
+      <details><summary>There are protests in it. Will my brand be next to something political?</summary><p>The standoff missions were inspired by the protests of December 2026. Their people, battles and outcome are invented, players can join either side, and there is no blood. The missions take place downtown, at the Grand Serail and on the airport road. If you would rather keep away from them, choose neighborhoods such as Raouche, Hamra or Gemmayzeh.</p></details>
+      <details><summary>What counts as a view?</summary><p>Your board has to be on a player's screen for at least one full second, large enough to notice, facing them, with no building in the way. If the same player looks again within 30 seconds, it does not count twice. The game counts this itself. No outside company audits it.</p></details>
+      <details><summary>How many views will I get?</summary><p>We cannot promise a number, because the game is only days old. The price list shows how often the boards in each neighborhood were seen in the last seven days, so you can judge from that.</p></details>
+      <details><summary>Will other ads share my board?</summary><p>No. A board you rent shows only your ad, to every player, until your time is over.</p></details>
+      <details><summary>Can players click my ad?</summary><p>Yes. When a player stops in front of your board, the game offers to open your page in a new tab. Your private page counts how often that happens. Add a tracking tag to your link if you want to see those visits in your own statistics.</p></details>
+      <details><summary>Can I cancel or change my picture?</summary><p>Write to us before your ad is approved, and we release the booking without a charge. The picture cannot be changed from the page once you have booked, so write to us if something is wrong with it.</p></details>
+      <details><summary>Do I need an account?</summary><p>No. After you book you get a private link to your page. Save it, because we cannot send it again.</p></details>
+      <details><summary>Who runs this?</summary><p>One developer, <a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih</a>, who built the game and reviews the ads.</p></details>
+      <p id="help" hidden>Something else, or a bigger idea? Write to <a id="mail"></a>.</p></div></div>
+  </section>
 </main>
+<footer class="foot"><span><b>Beirut Standoff</b></span><span id="foot-links"></span><a href="/">Play the game</a><a href="https://x.com/kalo_nazih" target="_blank" rel="noopener">@kalo_nazih on X</a></footer>
 <script type="module" src="/ads/shop.js"></script></body></html>

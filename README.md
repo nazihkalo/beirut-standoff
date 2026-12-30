@@ -167,11 +167,19 @@ Differences: missions are the built-in ones (the writer needs a Claude login on 
 
 Players see rented ads on the big billboards and the street panels, and can open the advertiser's page from the pavement. About one free board in four says "Your ad here" and leads to the shop. The pages:
 
-- `/ads/`: the shop. Pick boards on the map or take a whole area, upload a picture, pay.
+- `/ads/`: the shop. It says who plays, shows an uploaded picture on a real board, and takes the booking in three steps: the ad, where and how long, details.
 - `/ads/my`: what an advertiser sees: where the ad hangs, views, time in view, page openings. It opens with a private link, there are no accounts. A lost link cannot be sent again.
 - `/ads/review`: yours. Approve, refuse or take down ads. You get an email for every new booking, and a reminder two days before it lapses: one that waits six days is dropped, and nobody is charged.
 
-Prices, discounts, the contact address and what counts as a view are in `public/ads/rules.js`. The anchor is $100 a week for a whole neighborhood of the dearest kind (`TIERS`); single boards and deals follow from it. The server is `cloudflare/ads.mjs` (a Durable Object), the boards in the game are `public/ads/boards.js`.
+Prices, discounts, the contact address and what counts as a view are in `public/ads/rules.js`. Launch prices are $5 to $15 a week for a whole neighborhood (`TIERS`); single boards, deals and the ready-made choices (`PACKS`) follow from them. To raise them later, compare them with the views per neighborhood that the shop shows. The server is `cloudflare/ads.mjs` (a Durable Object), the boards in the game are `public/ads/boards.js`.
+
+**Players and comments in the shop** are in `public/ads/audience.js` and are edited by hand. The board views on the page are live, the rest is not. For fresh numbers, run this in PostHog's SQL editor and change the dates with them:
+
+    SELECT uniq(distinct_id) AS visitors, uniqIf(distinct_id, event = 'game_chosen') AS players, countIf(event = 'game_chosen') AS games,
+      uniqIf(properties.$geoip_country_code, properties.$geoip_country_code != '') AS countries, uniqIf(distinct_id, properties.$device_type = 'Mobile') AS phones
+    FROM events WHERE properties.$host = 'beirutstandoff.app'
+
+The preview pictures are in `public/assets/ads`, with the corners of their boards in `public/ads/scene.js`.
 
 **Try it:** `npm start`, then open `/ads/`. A local copy runs in practice mode: nobody pays, and the password of `/ads/review` is `practice`. To try the payment page, start it with a Stripe test key in `STRIPE_SECRET_KEY`; live keys are refused.
 

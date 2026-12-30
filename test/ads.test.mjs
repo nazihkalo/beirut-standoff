@@ -4,10 +4,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHmac } from 'node:crypto';
 import { Desk, Stripe, PATIENCE, readPicture } from '../cloudflare/ads.mjs';
 import worker from '../cloudflare/worker.mjs';
-import { quote, whole, priceOf, cleanLink, KINDS, LEAST, TIERS, WEEK, VIEW } from '../public/ads/rules.js';
+import { quote, whole, priceOf, cleanLink, KINDS, LEAST, PACKS, TIERS, WEEK, VIEW } from '../public/ads/rules.js';
 import { SPOTS, SPOT } from '../public/ads/spots.js';
 import { Counter, shareOf } from '../public/ads/boards.js';
 import { idOf } from '../public/ads/standing.js';
+import { warp, CORNERS } from '../public/ads/scene.js';
+import { AUDIENCE, COMMENTS, LINKS } from '../public/ads/audience.js';
 
 const jpeg = (w, h) => Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0, 0xff, 0xd9]).toString('base64');
 const ART = { big: jpeg(1024, 512), street: jpeg(512, 880) }, BIG = SPOTS.filter((s) => s.kind === 'big').slice(0, 4).map((s) => s.id);
@@ -27,15 +29,15 @@ function setup(over = {}) {
   return { desk, clock, calls, pay, call, book, tell, authorise, decide, mine };
 }
 
-test('a whole neighborhood of the dearest kind costs $100 a week, and nothing costs more', () => {
-  const of = (a) => SPOTS.filter((s) => s.area === a), cost = (l, w = 1) => quote(l, w, SPOTS).total; assert.equal(cost(of('Downtown')), 1e4); assert.equal(cost(of('Beirut Airport')), 1e4);
-  for (const a of new Set(SPOTS.map((s) => s.area))) { const w = whole(a, SPOTS), l = of(a); if (w) assert.ok(w.price <= 1e4 && w.price < w.apart * 0.6, a); for (let i = 1; i <= l.length; i++) { const q = quote(l.slice(0, i), 1, SPOTS); if (w) assert.ok(q.total <= Math.max(LEAST, w.price), `${a}: part of it costs more than all of it`); assert.equal(q.full - q.lines.reduce((c, x) => c + x.cents, 0) + q.least, q.total, 'the lines add up'); } }
-  for (const t of TIERS) for (const a of t.areas) assert.ok(of(a).length, `${a} is spelled as in spots.js`);
+test('a whole neighborhood of the dearest kind costs $15 a week, and nothing costs more', () => {
+  const of = (a) => SPOTS.filter((s) => s.area === a), cost = (l, w = 1) => quote(l, w, SPOTS).total; assert.equal(cost(of('Downtown')), 1500); assert.equal(cost(of('Beirut Airport')), 1500);
+  for (const a of new Set(SPOTS.map((s) => s.area))) { const w = whole(a, SPOTS), l = of(a); if (w) assert.ok(w.price <= 1500 && w.price <= w.apart * 0.6, a); for (let i = 1; i <= l.length; i++) { const q = quote(l.slice(0, i), 1, SPOTS); if (w) assert.ok(q.total <= Math.max(LEAST, w.price), `${a}: part of it costs more than all of it`); assert.equal(q.full - q.lines.reduce((c, x) => c + x.cents, 0) + q.least, q.total, 'the lines add up'); } }
+  for (const t of [...TIERS, ...PACKS]) for (const a of t.areas) assert.ok(of(a).length, `${a} is spelled as in spots.js`);
 });
 test('the more boards, weeks and whole neighborhoods, the cheaper', () => {
-  const d = SPOTS.filter((s) => s.area === 'Downtown' && s.kind === 'street'), P = 500, all = (...l) => SPOTS.filter((s) => l.includes(s.area)), cost = (l, w = 1, taken) => quote(l, w, SPOTS, taken).total;
-  assert.equal(cost(d.slice(0, 1)), P); assert.equal(cost(d.slice(0, 3)), 3 * P * 0.9); assert.equal(cost(d.slice(0, 10)), 10 * P * 0.8); assert.equal(cost(d.slice(0, 1), 4), 3 * P, 'four weeks for the price of three');
-  assert.equal(cost(all('Downtown', 'Beirut Airport')), 2e4 * 0.9); assert.equal(quote(d, 1, SPOTS).near.area, 'Downtown'); assert.equal(cost([]), 0); const cheap = SPOTS.find((s) => priceOf(s, SPOTS) === 100); assert.equal(cost([cheap]), LEAST, 'the smallest booking');
+  const d = SPOTS.filter((s) => s.area === 'Downtown' && s.kind === 'street'), P = 100, all = (...l) => SPOTS.filter((s) => l.includes(s.area)), cost = (l, w = 1, taken) => quote(l, w, SPOTS, taken).total;
+  assert.equal(cost(d.slice(0, 1)), LEAST); assert.equal(cost(d.slice(0, 6)), 6 * P * 0.9); assert.equal(cost(d.slice(0, 10)), 10 * P * 0.8); assert.equal(cost(d.slice(0, 26)), 1500, 'part of downtown never costs more than all of it'); assert.equal(cost(d.slice(0, 6), 4), 3 * 6 * P * 0.9, 'four weeks for the price of three');
+  assert.equal(cost(all('Downtown', 'Beirut Airport')), 3e3 * 0.9); assert.equal(quote(d, 1, SPOTS).near.area, 'Downtown'); assert.equal(cost([]), 0); const cheap = SPOTS.find((s) => priceOf(s, SPOTS) === 100); assert.equal(cost([cheap]), LEAST, 'the smallest booking');
   const gone = new Set(d.slice(0, 5).map((s) => s.id)); assert.deepEqual(quote(all('Downtown').filter((s) => !gone.has(s.id)), 1, SPOTS, gone).areas, ['Downtown'], 'rented boards are not needed for a whole neighborhood');
 });
 test('links lead to ordinary secure pages only', () => {
@@ -45,7 +47,7 @@ test('only real pictures of the right size are taken', () => {
   assert.equal(readPicture(ART.big, [1024, 512]).type, 'image/jpeg'); for (const bad of [jpeg(10, 10), btoa('<svg onload=alert(1)>'), '%%', undefined, btoa('GIF89a')]) assert.throws(() => readPicture(bad, [1024, 512]), { status: 400 });
 });
 test('a booking is authorised, approved, charged once, shown, and ends', async () => {
-  const s = setup(), o = await s.book(BIG.slice(0, 2)); assert.match(o.pay, /^https:\/\/checkout\.stripe\.com/); const f = s.calls[0].form; assert.equal(f['payment_intent_data[capture_method]'], 'manual'); assert.equal(f['allowed_payment_method_types[0]'], 'card'); assert.equal(f['managed_payments[enabled]'], 'false'); assert.equal(f['line_items[0][price_data][unit_amount]'], '600');
+  const s = setup(), o = await s.book(BIG.slice(0, 2)); assert.match(o.pay, /^https:\/\/checkout\.stripe\.com/); const f = s.calls[0].form; assert.equal(f['payment_intent_data[capture_method]'], 'manual'); assert.equal(f['allowed_payment_method_types[0]'], 'card'); assert.equal(f['managed_payments[enabled]'], 'false'); assert.equal(f['line_items[0][price_data][unit_amount]'], '500');
   assert.equal((await s.mine(o)).state, 'draft'); assert.equal((await s.call('live')).ads.length, 0); assert.equal((await s.call('market')).taken.length, 0, 'unpaid bookings block nothing');
   await s.authorise(1); assert.equal((await s.mine(o)).state, 'review'); assert.equal((await s.call('market')).taken.length, 2); assert.equal((await s.call('live')).ads.length, 0, 'nothing shows before approval');
   assert.equal((await s.decide(o.order, 'approve')).status, 200); assert.equal(s.calls.filter((c) => c.path === 'payment_intents/pi_1/capture').length, 1); assert.equal((await s.decide(o.order, 'approve')).status, 409);
@@ -88,8 +90,18 @@ test('online, Stripe may knock from outside, everybody else only from the game',
 test('the owner gets one email per booking and one reminder, and a broken post never breaks a booking', async () => {
   const sent = [], alarms = []; let broken = true; const s = setup({ mail: async (m) => { if (broken) throw new Error('down'); sent.push(m); }, wake: (t) => alarms.push(t) }), o = await s.book(BIG.slice(0, 2), { name: 'Shop\r\nBcc: x@y.z' }); assert.equal(alarms.length, 0, 'nothing for a draft');
   assert.equal((await s.authorise(1)).status, 200); assert.equal((await s.mine(o)).state, 'review'); assert.equal(alarms.at(-1), s.clock.t, 'at once'); await s.desk.post(); assert.equal(sent.length, 0); assert.equal(alarms.at(-1), s.clock.t + 6e5, 'again later');
-  broken = false; s.clock.t += 6e5; await s.desk.post(); await s.desk.post(); assert.equal(sent.length, 1); assert.match(sent[0].subject, /^New ad booking: Shop Bcc: x@y\.z, \$6$/); assert.match(sent[0].text, /ads\/review/); assert.ok(!sent[0].text.includes(o.key)); assert.equal(alarms.at(-1), s.clock.t - 6e5 + 4 * 864e5);
+  broken = false; s.clock.t += 6e5; await s.desk.post(); await s.desk.post(); assert.equal(sent.length, 1); assert.match(sent[0].subject, /^New ad booking: Shop Bcc: x@y\.z, \$5$/); assert.match(sent[0].text, /ads\/review/); assert.ok(!sent[0].text.includes(o.key)); assert.equal(alarms.at(-1), s.clock.t - 6e5 + 4 * 864e5);
   s.clock.t = alarms.at(-1); await s.desk.post(); await s.desk.post(); assert.equal(sent.length, 2); assert.match(sent[1].subject, /^2 days left/);
   await s.book(BIG.slice(2, 3)); await s.authorise(2); await s.desk.post(); assert.equal(sent.length, 3); const p = await s.book(BIG.slice(3, 4)); await s.authorise(3); await s.decide(p.order, 'refuse'); await s.desk.post(); assert.equal(sent.length, 3, 'already decided');
   assert.equal((await s.call('hello', {})).status, 403); assert.equal((await s.call('hello', {}, { 'X-Ads-Admin': 'pw' })).status, 200); assert.equal(sent.length, 4);
+});
+test('the preview puts the corners of an ad on the corners of the board', () => {
+  for (const [kind, c] of Object.entries(CORNERS)) {
+    const [w, h] = KINDS[kind].art, p = c.map(([x, y]) => [x * 1600, y * 900]), m = warp(w, h, p);
+    [[0, 0], [w, 0], [w, h], [0, h]].forEach(([x, y], i) => { const d = m[3] * x + m[7] * y + m[15]; assert.ok(Math.hypot((m[0] * x + m[4] * y + m[12]) / d - p[i][0], (m[1] * x + m[5] * y + m[13]) / d - p[i][1]) < 1e-6, `${kind} ${i}`); });
+  }
+});
+test('what the shop says about the players adds up, and its links are safe', () => {
+  const A = AUDIENCE; assert.ok(A.players <= A.visitors && A.phones <= A.visitors && A.top.length < A.countries && A.top.reduce((c, [, n]) => c + n, 0) < A.visitors); assert.ok(Date.parse(A.from) <= Date.parse(A.to));
+  for (const l of [...LINKS.map((q) => q[1]), ...COMMENTS.map((q) => q.link)]) assert.match(l, /^https:\/\/(www\.)?(reddit|instagram|x|tiktok)\.com\//); for (const c of COMMENTS) assert.ok(c.text && c.by);
 });

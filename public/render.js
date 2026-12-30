@@ -225,6 +225,8 @@ const LEVELS = LITE ? [ // phones: no ambient shading or street reflections, and
   { k: 0.75, cap: 0.9, ao: 0, msaa: 4, street: 0, detail: 0.6, mid: 0 }, { k: 0.65, cap: 0.75, ao: 0, msaa: 2, street: 0, detail: 0.5, mid: 0 }]; // the last one is "Low"
 /** Pictures drawn after the game stops: enough for the wide shadow map (every 90 frames), a new street reflection (72) and everything that is steadied over several frames. */
 const SETTLE = 90;
+/** Then one turn in 15, until about half a minute has passed. A graphics chip that has slept needs three or four times as long for its first pictures, and most pauses are short. */
+const DOZE = 15, SLEEP = 1800;
 /** Where Automatic starts, and as far up as it goes. On computers the level above it is "Ultra", which has to be chosen. */
 export const BEST = LITE ? 0 : 1;
 const pixels = (q) => Math.min(devicePixelRatio * q.k, q.cap);
@@ -279,10 +281,11 @@ export class View {
   follow(x, z, y = 0) { this.focus.set(x, y, z); this.wake(); }
   /** Something in the picture is new: the next pictures have to be drawn, also while the game is paused. */
   wake() { this.still = 0; }
-  /** One turn of the game loop. Behind a dialog nothing moves, so after SETTLE more pictures the last one simply stays on the screen. */
+  /** One turn of the game loop. Behind a dialog nothing moves, so after SETTLE more pictures the last one stays on the screen, renewed now and then at first. */
   beat(paused, dt) {
     if (!paused) this.wake();
-    if (this.still < SETTLE) { this.still++; this.render(dt); } else this.slow.last = 0; // a rest is no slow frame, see measure()
+    const n = this.still++;
+    if (n < SETTLE || (n < SLEEP && n % DOZE === 0)) this.render(dt); else this.slow.last = 0; // a rest is no slow frame, see measure()
   }
 
   /** Centres each shadow map in front of the camera, moving in whole texels so that shadow edges do not swim. */

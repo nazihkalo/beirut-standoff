@@ -97,8 +97,12 @@ export class Crowd {
       const s = this.spots.find((q) => q.on && Math.hypot(q.x - m.x, q.z - m.z) > 32 && !g.onScreen(q)); if (s) this.clear(s); const w = g.peds.find((p) => !p.stay && !p.fear && away(p) > 32 && !g.onScreen(p)); if (w) g.spawnPed(w, null, true);
     }
     if (this.sea > 2) { let by = 0, off = null; for (const p of g.peds) if (!p.stay && !p.lost && !p.keep) { if (p.strand) by++; else { by -= 1.5; if (!off && !p.fear && away(p) > 12 && !g.onScreen(p)) off = p; } } if (by < 0 && off) g.spawnPed(off, null, true); } // who walks behind the houses comes to the sea instead
-    this.gather(); const walk = g.peds.filter((p) => !p.stay), extra = walk.length - Math.round(WALKERS * this.busy) + (this.sea > 2 ? g.peds.filter((p) => p.keep).length : 0); // by the sea those who stop there are part of the usual number
-    if (extra > 0) { const p = walk.find((q) => q.lost || (away(q) > 45 && !g.onScreen(q))); if (p) this.drop(p); } else if (extra < 0) g.spawnPed(null, null, true);
+    this.gather(); if (this.thin(1) < 0) g.spawnPed(null, null, true);
+  }
+  /** Takes up to `most` people out of the street when there are more than belong here, only where nobody sees it. Returns how many too many there were; below zero there are too few. */
+  thin(most) {
+    const g = this.g, m = g.me, away = (p) => Math.hypot(p.x - m.x, p.z - m.z), walk = g.peds.filter((p) => !p.stay), extra = walk.length - Math.round(WALKERS * this.busy) + (this.sea > 2 ? g.peds.filter((p) => p.keep).length : 0); // by the sea those who stop there are part of the usual number
+    for (let n = Math.min(most, extra); n > 0; n--) { const i = walk.findIndex((q) => q.lost || (away(q) > 45 && !g.onScreen(q))); if (i < 0) break; this.drop(walk.splice(i, 1)[0]); } return extra;
   }
   /** Once for each piece of the way: if a barrier lies across it, take the other side, another street, or go back. */
   course(p) {

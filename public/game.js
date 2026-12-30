@@ -20,6 +20,7 @@ import { wave } from './together.js';
 import { settle, sendWaiting } from './device.js';
 import { buildBare } from './wide/bare.js';
 
+const SETTLE = 0.5; // seconds of play behind a black screen once a new place stands: crowds, traffic and the switches between near and far detail look around two to four times a second
 const LOW = 1.5; // parked cars and street furniture are lower than this: people see over them, but nothing walks or drives through
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const LEFT_HAND = new Set('gb ie au nz jp in pk bd lk np th my sg id hk mo za ke tz ug zm zw mz na bw mt cy jm bb tt bs gy bn fj pg mu'.split(' '));
@@ -137,7 +138,9 @@ export class Game {
   backOnRoad() { if (this.me.state !== 'car') return; if (Math.abs(this.car.f) > 3) return this.ui.toast('Slow down first'); this.blink(() => { if (this.car && this.toRoad(this.car, this.targetNode)) { this.reroute(true); this.ui.toast('Back on the road'); } }); }
   /** Fade to black, do something the player should not see, fade back. */
   blink(fn) { if (!this.dark) this.dark = { t: 0, fn }; }
-  stepBlink(dt) { const d = this.dark; if (!d) return; d.t += dt; if (d.t > 0.35 && d.fn) { d.fn(); d.fn = null; } if (d.t > 0.45 && this.world.wide && !this.world.wide.ready(this.me.x, this.me.z, 120)) d.t = 0.45; /* stay dark until the new place stands */ this.screens.fade(d.t < 0.35 ? d.t / 0.35 : clamp(1 - (d.t - 0.5) / 0.4, 0, 1)); if (d.t > 0.9) { this.dark = null; this.screens.fade(0); } }
+  /** While the screen is black nothing has to look smooth: build with all the time there is, and let the game stand nearly still meanwhile. Once the place stands, half a second of the game goes by at once. Returns the seconds this frame should play. */
+  hurry(dt) { const W = this.world.wide, { x, z } = this.me; if (W.ready(x, z, 120)) return 0.1; return W.rush(x, z) ? Math.min(dt, 1 / 60) : dt; }
+  stepBlink(dt) { const d = this.dark; if (!d) return; d.t += dt; if (d.t > 0.35 && d.fn) { d.fn(); d.fn = null; } if (!d.fn && this.world.wide && !this.world.wide.ready(this.me.x, this.me.z, 120)) d.wait = SETTLE; else if (d.wait > 0) d.wait -= dt; if (d.wait > 0) d.t = 0.45; /* stay dark until the new place stands and its people and cars have found their places */ this.screens.fade(d.t < 0.35 ? d.t / 0.35 : clamp(1 - (d.t - 0.5) / 0.4, 0, 1)); if (d.t > 0.9) { this.dark = null; this.screens.fade(0); } }
 
   // ---------- garage: somewhere to spend the money ----------
   placeGarage() {
@@ -790,8 +793,11 @@ export class Game {
     const loop = (now) => {
       if (this.dead) return; requestAnimationFrame(loop);
       let dt = Math.min(0.1, (now - last) / 1000); last = now;
+      if (!this.paused && this.dark?.wait > 0) dt = this.hurry(dt);
       if (!this.paused && dt > 0) { const n = Math.ceil(dt / 0.0168); for (let i = 0; i < n; i++) this.step(dt / n); this.ui.frame(this); }
-      this.view.beat(this.paused, 1 / 60);
+      if (!this.paused && this.dark?.wait > 0) { this.unseen = true; return; } // black: nobody would see this picture
+      const fresh = this.unseen && !this.paused; if (fresh) { this.crowd.thin(12); this.view.arrive(); }
+      this.view.beat(this.paused, 1 / 60); if (fresh) { this.unseen = false; last = performance.now(); } // the first picture of a new place takes long, and the fade must not skip that time
     };
     requestAnimationFrame(loop);
   }

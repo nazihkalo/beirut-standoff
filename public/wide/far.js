@@ -1,4 +1,4 @@
-// The view into the distance: the land with its roads, every building of the city as a plain block with windows, and Mount Lebanon behind it all.
+// The view into the distance: the land with its roads, every building of the city as a plain block with windows, and in Beirut Mount Lebanon behind it all.
 // Squares that are built in full take over from their blocks: a small picture says which squares stand (red: ground, green: buildings), and the shaders read it.
 // There the land sinks out of sight instead of vanishing, so that no crack ever shows the sky.
 import { texture } from '../grab.js';
@@ -9,14 +9,22 @@ import { SUN_DIR } from '../sky.js';
 import { middle } from './buildings.js';
 import { layer as decks } from './decks.js';
 import { Core } from './core.js';
-import { PAINT, paintOf, styleOf } from './far-style.js';
+import { PAINT, ownPaint, paintOf, styleOf } from './far-style.js';
+import { standIn } from './landmarks/index.js';
 import { buildRidge, clearAir } from './far-ridge.js';
-const LAND = new URL(LITE ? './far-land-s.webp' : './far-land.webp', import.meta.url).href; // painted by tools/city/farland.mjs, 4 m a pixel (8 m on phones)
+import { onCity } from '../cities/here.js';
+const LAND = LITE ? 'far-land-s.webp' : 'far-land.webp'; // painted by tools/city/farland.mjs, 4 m a pixel (8 m on phones). Beirut's lies next to this file, the others with their city
 const COLS = [...PAINT, '#c9ab78', '#cdb68a'], STONE = PAINT.length, GLASS = COLS.length, SHED = GLASS + 1, TILED = GLASS + 2; COLS.push('#8fa0a6', '#c4c3bd', '#cdbb9b');
 const CELL = 60, BIG = 5, U = 8; // metres between ground points, squares per block mesh, steps per metre in the packed numbers
 const DROP = LITE ? 450 : 1000, END = LITE ? 4200 : 7000; // from DROP metres on, small buildings are left to the painted ground
 
-let picture = null;
+let picture = null; onCity(() => { picture = null; });
+const show = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('The picture of the land did not load.')); i.src = src; });
+/** Nobody has painted this city yet: one plain colour with the big streets on it, sea left out. */
+function plain({ city: c, place }) {
+  const e = document.createElement('canvas'); e.width = c.sw; e.height = c.sd; const x = e.getContext('2d'), im = x.createImageData(c.sw, c.sd), l = new THREE.Color(place.look.far?.land || '#8f8674').getHex(), d = im.data; for (let i = 0; i < c.sw * c.sd; i++) if (!(c.seaBits[i >> 3] >> (i & 7) & 1)) { d[i * 4] = l >> 16; d[i * 4 + 1] = l >> 8 & 255; d[i * 4 + 2] = l & 255; d[i * 4 + 3] = 255; }
+  x.putImageData(im, 0, 0); x.globalCompositeOperation = 'source-atop'; x.setTransform(1 / c.sea, 0, 0, 1 / c.sea, -c.x0 / c.sea, -c.z0 / c.sea); x.strokeStyle = '#55524c'; for (const r of c.roads) if (r.drivable && !r.tunnel && r.width > 6) { x.lineWidth = r.width; x.beginPath(); for (const p of r.pts) x.lineTo(p[0], p[1]); x.stroke(); } return e;
+}
 const NEAR = /* glsl */`uniform sampler2D uDone; uniform vec2 uTiles; vec2 stands(float n) { return texture2D(uDone, (vec2(mod(n, uTiles.x), floor(n / uTiles.x)) + 0.5) / uTiles).rg; }`;
 
 /** Written out here on purpose: a function made next to the lists it was built from would keep those alive for good. */
@@ -95,22 +103,22 @@ function ground(wide, scene, mat) {
 
 /** Downtown's buildings in the same form as the list of the far view. Hand-made ones only where core.js has no lean mesh of them, and never the great mosque. */
 function downtown(wide, whole) {
-  const c = wide.city, C = c.core + 60, n = (c.i1 - c.i0 + 1) * (c.j1 - c.j0 + 1), out = []; for (const b of wide.world.buildings) { if (b.hidden || b.kind === 'roof' || b.h < 3.5 || b.area < 25 || b.pts.length > 60 || (b.custom && (whole || /أمين|Amin/i.test(b.name))) || !b.pts.every((p) => Math.abs(p[0]) < C && Math.abs(p[1]) < C)) continue;
+  const c = wide.city, C = c.core + 60; if (!c.core) return []; const n = (c.i1 - c.i0 + 1) * (c.j1 - c.j0 + 1), out = []; for (const b of wide.world.buildings) { if (b.hidden || b.kind === 'roof' || b.h < 3.5 || b.area < 25 || b.pts.length > 60 || (b.custom && (whole || /أمين|Amin/i.test(b.name))) || !b.pts.every((p) => Math.abs(p[0]) < C && Math.abs(p[1]) < C)) continue;
     let s = 0; b.pts.forEach((p, i) => { const q = b.pts[(i + 1) % b.pts.length]; s += p[0] * q[1] - q[0] * p[1]; }); const pts = s > 0 ? b.pts : [...b.pts].reverse(); out.push([n, [b.id % 32749, Math.round(b.minH * 2), Math.round(b.h * 2), pts.length, ...pts.flatMap((p) => [Math.round(p[0] * 2), Math.round(p[1] * 2)])]]); }
   return out;
 }
 
 /** A little at a time, and each mesh appears as soon as it is finished: the ones close to `from` first, because the player is waiting. */
 function* blocks(wide, scene, mat, whole, out, from) {
-  const c = wide.city, core = downtown(wide, whole), a = new Int16Array(c.far.length + core.reduce((t, q) => t + q[1].length, 0)), n = c.far[0], S = c.tile, nx = c.i1 - c.i0 + 1, chunks = new Map(); let at = c.far.length; a.set(c.far); chunks.set('core', core.map(([tile, q]) => { a.set(q, at); at += q.length; return [at - q.length, tile, Math.sqrt(Math.abs(q[2] - q[1])) * 20]; })); at = 1 + n * 3;
+  const c = wide.city, core = downtown(wide, whole), a = new Int16Array(c.far.length + core.reduce((t, q) => t + q[1].length, 0)), n = c.far[0], S = c.tile, nx = c.i1 - c.i0 + 1, chunks = new Map(); let at = c.far.length; a.set(c.far); if (core.length) chunks.set('core', core.map(([tile, q]) => { a.set(q, at); at += q.length; return [at - q.length, tile, Math.sqrt(Math.abs(q[2] - q[1])) * 20]; })); at = 1 + n * 3;
   for (let k = 0; k < n; k++) { const i = a[1 + k * 3] - c.i0, j = a[2 + k * 3] - c.j0, m = a[3 + k * 3], key = Math.floor(i / BIG) + '_' + Math.floor(j / BIG); if (!chunks.has(key)) chunks.set(key, []); const list = chunks.get(key);
     for (let q = 0; q < m; q++) { const e = a[at + 3]; let s = 0; for (let v = 0; v < e; v++) { const w = (v + 1) % e; s += a[at + 4 + v * 2] * a[at + 5 + w * 2] - a[at + 4 + w * 2] * a[at + 5 + v * 2]; } list.push([at, j * nx + i, Math.sqrt(Math.abs(s) / 8) * (a[at + 2] - a[at + 1])]); at += 4 + e * 2; } }
   const middleOf = (key) => { if (key === 'core') return [0, 0]; const [I, J] = key.split('_').map(Number); return [c.x0 + (I + 0.5) * BIG * S, c.z0 + (J + 0.5) * BIG * S]; }, far = ([key]) => { const [x, z] = middleOf(key); return Math.hypot(x - from.x, z - from.z); };
   let clock = performance.now(); for (const [key, list] of [...chunks].sort((p, q) => far(p) - far(q))) {
     list.sort((p, q) => q[2] - p[2]); const [ox, oz] = middleOf(key), v = [], idx = [], share = [0];
     for (let nth = 0; nth < list.length; nth++) { const [o, tile] = list[nth]; if (performance.now() - clock > 1.5) { yield false; clock = performance.now(); }
-      const id = a[o], y0 = a[o + 1] / 2, h = a[o + 2] / 2, e = a[o + 3], r = []; for (let q = 0; q < e; q++) r.push([a[o + 4 + q * 2] / 2, a[o + 5 + q * 2] / 2]);
-      const y = middle(r, wide.terrain), low = Math.min(...r.map((p) => wide.terrain.at(p[0], p[1]))), rnd = (id * 0.6180339887) % 1, area = Math.abs(THREE.ShapeUtils.area(r.map((p) => ({ x: p[0], y: p[1] })))), shed = h < 14 && area > 1400, style = styleOf(id, r[0][0], r[0][1], h, area), look = shed ? SHED : style === 'modern-glass' ? GLASS : style === 'ottoman-old' ? TILED : style === 'solidere-stone' ? STONE + id % 2 : style === 'modern-white' ? id % 3 : paintOf(hash(id + 57), r[0][0], r[0][1]), base = y0 ? y + y0 : low - 5, from = v.length / 8; let u = 0;
+      const id = a[o], y0 = a[o + 1] / 2, h = a[o + 2] / 2, e = a[o + 3], r = []; for (let q = 0; q < e; q++) r.push([a[o + 4 + q * 2] / 2, a[o + 5 + q * 2] / 2]); if (standIn(id, r[0][0], r[0][1])) { while (share.length <= 16 && (nth + 1) / list.length >= share.length / 16) share.push(idx.length); continue; }
+      const y = middle(r, wide.terrain), low = Math.min(...r.map((p) => wide.terrain.at(p[0], p[1]))), rnd = (id * 0.6180339887) % 1, area = Math.abs(THREE.ShapeUtils.area(r.map((p) => ({ x: p[0], y: p[1] })))), shed = h < 14 && area > 1400, style = styleOf(id, r[0][0], r[0][1], h, area), look = shed ? SHED : style === 'modern-glass' ? GLASS : style === 'ottoman-old' ? TILED : style === 'solidere-stone' ? STONE + id % 2 : ownPaint(id, h) ?? (style === 'modern-white' ? id % 3 : paintOf(hash(id + 57), r[0][0], r[0][1])), base = y0 ? y + y0 : low - 5, from = v.length / 8; let u = 0;
       for (let q = 0; q <= e; q++) { const p = r[q % e], w = r[(q + 1) % e]; for (const h2 of [base, y + h]) v.push((p[0] - ox) * U, h2 * U, (p[1] - oz) * U, u * U, (y + y0) * U, tile, look, rnd * 1000); u += Math.hypot(w[0] - p[0], w[1] - p[1]); }
       for (let q = 0; q < e; q++) { const b = from + q * 2; idx.push(b, b + 1, b + 3, b, b + 3, b + 2); } for (const f of THREE.ShapeUtils.triangulateShape(r.map((p) => new THREE.Vector2(p[0], p[1])), [])) idx.push(from + f[0] * 2 + 1, from + f[2] * 2 + 1, from + f[1] * 2 + 1);
       while (share.length <= 16 && (nth + 1) / list.length >= share.length / 16) share.push(idx.length);
@@ -122,15 +130,18 @@ function* blocks(wide, scene, mat, whole, out, from) {
 
 export const layer = {
   name: 'far', casts: false,
-  async preload() { picture ||= await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('The picture of the land did not load.')); i.src = LAND; }).catch(() => texture({ loadAsync: async (u) => { const i = new Image(); i.src = u; await i.decode(); return i; } }, LAND)); },
+  async preload(wide) {
+    if (picture) return; if (wide.place.id !== 'beirut') return void (picture = await show(wide.place.data + LAND).catch(() => plain(wide)));
+    const src = new URL('./' + LAND, import.meta.url).href; picture = await show(src).catch(() => texture({ loadAsync: async (u) => { const i = new Image(); i.src = u; await i.decode(); return i; } }, src));
+  },
   start(wide, scene) {
     const c = wide.city, nx = c.i1 - c.i0 + 1, nz = c.j1 - c.j0 + 1, done = new THREE.DataTexture(new Uint8Array(nx * (nz + 1) * 4), nx, nz + 1); done.needsUpdate = true; this.done = done; this.stood = new Set();
     const shared = { uDone: { value: done }, uTiles: { value: new THREE.Vector2(nx, nz + 1) }, uMap: { value: new THREE.Vector4(c.x0, c.z0, c.sw * c.sea, c.sd * c.sea) }, uCols: { value: COLS.map((q) => new THREE.Color(q)) } };
-    this.core = new Core(wide, scene); buildRidge(scene); ground(wide, scene, groundMaterial(shared, painted())); this.chunks = []; this.next = 0; const g = wide.world.graph.nodes[wide.world.spawn] || { x: 0, z: 0 }, work = blocks(wide, scene, blockMaterial(shared), !!this.core.stand, this.chunks, g); while (!work.next().value); /* one mesh now, so that its shader is ready with the others */ wide.later.push(work); // city.far stays: ground-field.js reads it too
+    this.core = c.core ? new Core(wide, scene) : null; this.town = undefined; buildRidge(scene, wide.place.map.ridge); ground(wide, scene, groundMaterial(shared, painted())); this.chunks = []; this.next = 0; const g = wide.world.graph.nodes[wide.world.spawn] || { x: 0, z: 0 }, work = blocks(wide, scene, blockMaterial(shared), !!this.core?.stand, this.chunks, g); while (!work.next().value); /* one mesh now, so that its shader is ready with the others */ wide.later.push(work); // city.far stays: ground-field.js reads it too
   },
   /** Swaps downtown's own ground and buildings for the far ones, or back. */
   downtown(wide, e) {
-    const on = this.core.step(e), c = wide.city, nx = c.i1 - c.i0 + 1, n = nx * (c.j1 - c.j0 + 1) * 4, d = this.done.image.data, v = on ? 255 : 0; if (this.town === on) return; this.town = on; d[n + 1] = v; this.done.needsUpdate = true;
+    if (!this.core) return; const on = this.core.step(e), c = wide.city, nx = c.i1 - c.i0 + 1, n = nx * (c.j1 - c.j0 + 1) * 4, d = this.done.image.data, v = on ? 255 : 0; if (this.town === on) return; this.town = on; d[n + 1] = v; this.done.needsUpdate = true;
     for (let a = -c.core; a < c.core; a += c.tile) for (let b = -c.core; b < c.core; b += c.tile) d[((b / c.tile - c.j0) * nx + a / c.tile - c.i0) * 4] = v;
   },
   step(dt, wide, game) {

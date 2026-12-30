@@ -2,6 +2,8 @@
 // and a quad builder. Everything on ordinary buildings and storefronts shares this single material, so draw calls stay low.
 import * as THREE from 'three';
 import { LITE, handOver } from './device.js';
+import { here, onCity } from './cities/here.js';
+import { look } from './cities/gulf.js';
 
 const S = 512, WALL = 0.9; // pixels per bay; height of the wall plane (trim stands proud of it, openings sink below it)
 export const L = {}; // layer name -> index
@@ -51,6 +53,8 @@ class Brush {
   }
   shutters(x, y, w, h, sw, c) { for (const x0 of [x - sw - 2, x + w + 2]) { this.rect(x0, y, sw, h, { c, r: 0.6, h: 0.96 }); for (let k = y + 10; k < y + h - 8; k += 10) if (Math.abs(k - y - h / 2) > 10) this.rect(x0 + 6, k, sw - 12, 4, { c: 'rgba(0,0,0,.45)', r: 0.7, h: 0.92 }); this.grad(x0, y + h, sw + 5, 12, 'rgba(40,30,20,.4)', 'rgba(40,30,20,0)'); } }
 }
+/** The brush, and what the painters of bays share. A city's own bays (look.layers) are painted with the same. */
+export const paints = { S, rnd: () => rnd(), css };
 const add = (name, fn) => { L[name] = PAINT.length; PAINT.push(fn); };
 const RED = '#6b3a2c', GREEN = '#48604e', ALU = '#a9adae', DARK = '#3a3b3d', WHITE = '#e9e6de';
 // --- deep openings (1.5 m): arcades and shops ---
@@ -160,10 +164,32 @@ const RAIL = PAINT.length;
 const bars = (ornate) => (b) => { const o = { c: '#26262a', r: 0.5, h: 1 }; b.rect(0, 0, S, S, { ...o, h: 0 }); for (const y of [0, 482]) b.rect(0, y, S, 28, o); const n = ornate ? 10 : 14; for (let k = 0; k < n; k++) b.rect((k + 0.5) * S / n - 5, 0, 10, S, o);
   if (ornate) for (let k = 0; k < 5; k++) { const x = (k + 0.5) * S / 5; for (const y of [130, 380]) b.shape((c) => { c.arc(x, y, 46, 0, 7); c.arc(x, y, 34, 0, 7, true); }, o); b.rect(0, 246, S, 14, o); } };
 add('ironOrnate', bars(1)); add('ironPlain', bars(0));
+// --- the Gulf: only painted when another city than Beirut is played, behind all the others, so that nothing of Beirut's changes ---
+// First bays with real depth, whose wall takes the house's colour; then curtain walls, where the colour tints the glass. One quad may span any number of bays and floors.
+const G0 = PAINT.length, BRONZE = '#4b3d30', MULL = '#9ba2a5';
+const GULF = {
+  gfPunch: (b) => { b.base('plaster'); for (const x of [64, 296]) b.window(x, 120, 152, 236, { frame: BRONZE, nx: 1, bars: [0.3], sill: 1, fw: 8, curtain: x > 200 ? 1 : 0, deep: 0.45 }); b.rect(0, 0, S, 10, { c: '#cfcac0', t: 1, h: 0.86 }); }, // apartment block: two windows a bay
+  gfBalc: (b) => { b.base('plaster'); b.window(36, 56, 440, 456, { frame: BRONZE, nx: 3, bars: [], deep: 0.05, curtain: 1, fw: 8 }); b.rect(36, 366, 440, 130, { c: '#8fa3a1', r: 0.13, h: 0.86 }); b.rect(36, 360, 440, 9, { c: '#c9ccca', r: 0.3, h: 0.92 }); for (const x of [36, 180, 326, 468]) b.rect(x, 360, 7, 150, { c: '#b9bdbb', r: 0.3, h: 0.92 }); b.rect(0, 492, S, 20, { c: '#f4f1ea', t: 1, h: 1 }); }, // recessed balcony with a glass balustrade
+  gfDeep: (b) => { b.base('concrete'); for (const x of [38, 166, 294, 422]) { b.window(x, 60, 62, 300, { frame: '#5b5a55', deep: 0.05, nx: 1, bars: [0.35], fw: 6 }); b.rect(x, 360, 62, 152, { c: '#bdb6a8', t: 1, h: 0.45 }); b.rect(x, 0, 62, 60, { c: '#aaa396', t: 1, h: 0.45 }); b.grad(x, 0, 62, 60, 'rgba(20,16,10,.35)', 'rgba(20,16,10,.1)'); b.grad(x, 60, 24, 452, 'rgba(20,16,10,.35)', 'rgba(20,16,10,0)', true); } }, // the deep upright fins of the 1970s
+  gfArch: (b) => { b.base('concrete'); b.window(66, 40, 380, 472, { arch: 1, frame: '#c9c0ad', deep: 0.06, nx: 3, bars: [0.42, 0.74], fw: 9 }); b.rect(66, 400, 380, 112, { c: '#ddd6c7', t: 1, h: 0.4 }); }, // a round arch before each window, one of the period's favourites
+  gfSmall: (b) => { b.base('plaster'); b.window(176, 150, 160, 176, { frame: '#b9b4a8', nx: 2, bars: [], deep: 0.55, fw: 9, curtain: 1 }); for (let x = 184; x < 336; x += 19) b.rect(x, 150, 4, 176, { c: '#55504a', r: 0.5, h: 0.86 }); for (const y of [196, 258]) b.rect(176, y, 160, 4, { c: '#55504a', r: 0.5, h: 0.86 }); b.rect(166, 140, 180, 9, { c: '#f3eee3', t: 1, h: 0.97 }); }, // small barred window of a low house
+  gfScreen: (b) => { b.base('plaster'); b.rect(40, 40, 432, 432, { c: '#f1ece1', t: 0.7, h: 0.98 }); b.rect(56, 56, 400, 400, { c: '#4d443a', r: 0.9, h: 0.5 }); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const X = 81 + x * 50, Y = 81 + y * 50; for (const k of [0, Math.PI / 4]) b.shape((c) => { for (let q = 0; q < 4; q++) c.lineTo(X + Math.cos(q * Math.PI / 2 + k) * 26, Y + Math.sin(q * Math.PI / 2 + k) * 26); c.closePath(); for (let q = 3; q >= 0; q--) c.lineTo(X + Math.cos(q * Math.PI / 2 + k) * 19, Y + Math.sin(q * Math.PI / 2 + k) * 19); c.closePath(); }, { c: '#e6dfd0', t: 0.8, h: 0.95 }); } }, // pierced screen of eight-pointed stars
+  gfPlant: (b) => { b.rect(0, 0, S, S, { c: '#8d8c88', t: 1, r: 0.6, h: 0.5 }); for (let y = 0; y < S; y += 32) { b.rect(0, y, S, 18, { c: '#cfcdc7', t: 1, r: 0.55, h: 0.9 }); b.grad(0, y + 18, S, 14, 'rgba(8,8,10,.75)', 'rgba(8,8,10,.3)'); } for (const x of [0, 256]) b.rect(x, 0, 10, S, { c: '#d9d7d1', t: 1, r: 0.5, h: 1 }); }, // louvres before the machines of a tower
+  gfGate: (b) => { b.base('plaster'); b.rect(104, 92, 304, 420, { c: '#efe8da', t: 0.7, h: 0.98 }); b.rect(120, 112, 272, 400, { c: '#6d5138', r: 0.45, h: 0.72 }); for (const x of [128, 262]) for (const [y, h] of [[124, 120], [256, 120], [388, 112]]) { b.rect(x, y, 122, h, { c: '#83643f', r: 0.4, h: 0.8 }); b.rect(x + 14, y + 14, 94, h - 28, { c: '#6a4d30', r: 0.45, h: 0.72 }); } b.rect(253, 112, 6, 400, { c: '#2c2118', r: 0.6, h: 0.6 }); b.rect(244, 300, 8, 34, { c: '#c9ab62', r: 0.25, h: 0.88 }); b.grad(120, 112, 272, 40, 'rgba(8,8,10,.5)', 'rgba(8,8,10,0)'); }, // double door of a house, sheet iron with panels
+  gfWind: (b) => { b.base('plaster'); for (const x of [40, 160, 280, 400]) { b.rect(x, 30, 72, 452, { c: '#4a3f33', r: 0.95, h: 0.05 }); b.grad(x, 30, 72, 200, 'rgba(10,8,5,.8)', 'rgba(10,8,5,.2)'); } b.rect(0, 240, S, 14, { c: '#efe6d3', t: 1, h: 0.95 }); }, // open top of a wind tower
+};
+/** curtain walls: colour tints the glass, frames stay metal */
+const pane = (b, foot = 92) => { b.rect(0, 0, S, S, { c: '#63717a', r: 0.05, h: 0.8 }); if (foot) b.rect(0, S - foot, S, foot, { c: '#56636b', r: 0.09, h: 0.8 }); }, bar = (b, x, y, w, h, c = MULL, d = 1) => b.rect(x, y, w, h, { c, r: 0.35, h: d });
+const GULFGLASS = {
+  gfGrid: (b) => { pane(b); for (const x of [0, 171, 341]) bar(b, x, 0, 8, S); for (const y of [0, S - 96]) bar(b, 0, y, S, 8, MULL, 0.96); },
+  gfFine: (b) => { pane(b, 60); for (let x = 0; x < S; x += 128) { bar(b, x, 0, 16, S, '#a9b0b3'); b.grad(x + 16, 0, 16, S, 'rgba(8,10,14,.45)', 'rgba(8,10,14,0)', true); } bar(b, 0, S - 64, S, 6, '#7d8588', 0.9); },
+  gfPlain: (b) => { pane(b, 0); for (const x of [0, 256]) bar(b, x, 0, 3, S, '#2d3438', 0.76); for (const y of [0, 330]) bar(b, 0, y, S, 3, '#2d3438', 0.76); },
+  gfLine: (b) => { pane(b, 110); for (const y of [0, 24, S - 112]) { bar(b, 0, y, S, 15, '#c3c7c8'); b.grad(0, y + 15, S, 12, 'rgba(8,10,14,.5)', 'rgba(8,10,14,0)'); } bar(b, 0, 0, 4, S, '#7d8588', 0.88); },
+};
 
 // What glass shows. roomAt: the room behind a bay, found by following the view ray to walls, floor and ceiling (no triangles).
 // streetAt: what the glass mirrors: a row of buildings and trees across the street, the ground, or (negative) the sky.
-const GLASS = `
+const glassCode = (g) => `
 #define DEEPN ${DEEP}.
 #define POMN ${NPOM}.
 vec3 lodTex(float l, vec2 q, float lod) { return textureLod(tA, vec3(q, l), lod).rgb; }
@@ -180,27 +206,34 @@ vec3 roomAt(vec2 p, vec2 size, vec3 d, float a, bool shop, float dist) {
   if (shop && ta < t && room < ${HOME0}.) { vec3 q = o + d * ta; vec4 m = textureLod(tA, vec3(q.x / W, q.y / H, ${CUT0}. + kind), max(0., lod - .3)); if (m.a > .5) c = m.rgb * .85; }
   return c * (shop ? 1.05 : .4);
 }
-vec3 streetAt(vec3 P, vec3 r, vec3 T, vec3 N, float dist) {
-  if (r.y < -.001 && P.y / -r.y < 13. / max(dot(r, N), .02)) { vec3 g = P + r * (P.y / -r.y); return vec3(.17, .165, .155) * (.8 + .5 * texture2D(tN, g.xz * .07).r) * (length(g.xz - P.xz) < 3. ? 1.7 : 1.); }
+${g ? 'float gFar = 0.;\n' : ''}vec3 streetAt(vec3 P, vec3 r, vec3 T, vec3 N, float dist) {
+${g ? '  if (P.y > 26.) { if (r.y > -.001) return vec3(-1.); float m = P.y / -r.y; gFar = smoothstep(60., 1100., m); return vec3(.34, .32, .28) * (.7 + .6 * texture2D(tN, (P.xz + r.xz * m) * .004).r); } /* high up the glass sees over the street: the plain, which fades into the sky without a line */\n' : ''}  if (r.y < -.001 && P.y / -r.y < 13. / max(dot(r, N), .02)) { vec3 g = P + r * (P.y / -r.y); return vec3(.17, .165, .155) * (.8 + .5 * texture2D(tN, g.xz * .07).r) * (length(g.xz - P.xz) < 3. ? 1.7 : 1.); }
   float s = 13. / max(dot(r, N), .02); vec3 h = P + r * s; float x = dot(h, T), b = floor(x / 17.), n = fract(sin(b * 12.9898 + 4.1) * 4375.85), top = 11. + 12. * n;
   if (s > 220.) return vec3(-1.);
   float leaf = texture2D(tN, vec2(x * .035, h.y * .06)).r, tree = smoothstep(.52, .56, leaf + .12 - abs(h.y - 4.6) * .055); if (tree > .5) return vec3(.045, .07, .025) * (.7 + leaf);
   if (h.y > top) return vec3(-1.);
-  float l = h.y < 4.2 ? ${L.arcade}. : n < .3 ? ${L.stoneShut}. : n < .55 ? ${L.stoneWin}. : n < .8 ? ${L.slideCurt}. : ${L.modBig}.;
+  float l = h.y < 4.2 ? ${g ? L.modShop : L.arcade}. : n < .3 ? ${g ? L.gfPunch : L.stoneShut}. : n < .55 ? ${g ? L.ribbon : L.stoneWin}. : n < .8 ? ${g ? L.gfBalc : L.slideCurt}. : ${L.modBig}.;
   vec4 f = textureLod(tA, vec3(x / 3.4, h.y < 4.2 ? h.y / 4.2 : (h.y - 4.2) / 3.4, l), log2(max(1., (dist + s) * .22)));
-  return f.rgb * mix(vec3(1.), mix(vec3(.62, .46, .27), vec3(.6, .55, .46), fract(n * 7.)), f.a) * .62;
+  return f.rgb * mix(vec3(1.), mix(${g ? 'vec3(.66, .56, .42)' : 'vec3(.62, .46, .27)'}, vec3(.6, .55, .46), fract(n * 7.)), f.a) * .62;
 }`;
-let mats = null;
+let mats = null; const forget = () => { if (mats) for (const t of mats.pics) t.dispose(); mats = null; }; onCity(forget);
+/** The pictures of the walls are 200 MB. Elsewhere than in Beirut a computer keeps them on the graphics card only, as phones always do. A new game has a new graphics context, so the end of a game calls `facadesOver` and the next one paints them again. */
+const once = (t) => { if (LITE) return handOver(t); if (here.loaded && !here.place.core) t.onUpdate = () => { t.onUpdate = null; t.image.data = null; }; return t; };
+export function facadesOver() { if (!here.place.core && mats?.pics.some((t) => !t.image.data)) forget(); }
 /** Shared materials: [solid, see-through ironwork]. */
 export function facadeMaterials() {
   if (mats) return mats;
+  // Another city than Beirut: its bays come behind Beirut's.
+  const more = []; let g0 = 0, g1 = 0; if (here.loaded && here.place.id !== 'beirut') { const own = Object.entries(look().layers || {}).map(([k, f]) => (typeof f === 'function' ? [k, f, false] : [k, f.draw, !!f.glass])), put = ([k, f]) => { L[k] = G0 + more.length; more.push(f); };
+    g0 = G0; Object.entries(GULF).forEach(put); own.filter((o) => !o[2]).forEach(put); g1 = G0 + more.length; Object.entries(GULFGLASS).forEach(put); own.filter((o) => o[2]).forEach(put); }
+  const gulf = !!more.length, GLASS = glassCode(gulf), rnd0 = 'fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453)';
   // Painted at S; phones keep it at half that.
   const Q = LITE ? S / 2 : S, tiny = Q < S ? [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = Q; return c.getContext('2d', { willReadFrequently: true }); }) : null;
   const small = (...xs) => xs.map((x, i) => { if (tiny) { tiny[i].drawImage(x.canvas, 0, 0, Q, Q); x = tiny[i]; } return x.getImageData(0, 0, Q, Q).data; });
-  const n = PAINT.length, b = new Brush(); let A = new Uint8ClampedArray(n * Q * Q * 4), B = new Uint8Array(n * Q * Q * 4); seed = 42;
+  const n = PAINT.length + more.length, b = new Brush(); let A = new Uint8ClampedArray(n * Q * Q * 4), B = new Uint8Array(n * Q * Q * 4); seed = 42;
   const grain = new Float32Array(Q * Q); for (let i = 0; i < grain.length; i++) grain[i] = rnd() - 0.5;
-  PAINT.forEach((fn, k) => {
-    fn(b); const [a, m] = small(b.a, b.m), o0 = k * Q * Q * 4, rail = k >= RAIL;
+  let was = 0; [...PAINT, ...more].forEach((fn, k) => {
+    if (k === G0) { was = seed; seed = 4711; } fn(b); const [a, m] = small(b.a, b.m), o0 = k * Q * Q * 4, rail = k >= RAIL && k < G0;
     for (let y = 0; y < Q; y++) { const row = y * Q, over = ((y + Q - 1) % Q) * Q, under = ((y + 1) % Q) * Q, out = o0 + (Q - 1 - y) * Q * 4; for (let x = 0; x < Q; x++) {
       const i = (row + x) * 4, o = out + x * 4, g = m[i] > 128 ? grain[row + x] * 9 : 0, H = m[i + 2];
       const dx = m[(row + (x + 1 === Q ? 0 : x + 1)) * 4 + 2] - m[(row + (x ? x - 1 : Q - 1)) * 4 + 2], dy = m[(over + x) * 4 + 2] - m[(under + x) * 4 + 2];
@@ -208,26 +241,26 @@ export function facadeMaterials() {
       A[o] = a[i] + g; A[o + 1] = a[i + 1] + g; A[o + 2] = a[i + 2] + g; A[o + 3] = m[i];
       B[o] = 127.5 + 127 * nx * q; B[o + 1] = 127.5 + 127 * ny * q; B[o + 2] = rail && H > 40 ? 255 : H; B[o + 3] = m[i + 1];
     } }
-  });
-  const [tA, tB] = [A, B].map((d, i) => { const t = new THREE.DataArrayTexture(new Uint8Array(d.buffer), Q, Q, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (!i) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return handOver(t); });
+  }); if (was) seed = was;
+  const [tA, tB] = [A, B].map((d, i) => { const t = new THREE.DataArrayTexture(new Uint8Array(d.buffer), Q, Q, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (!i) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return once(t); });
   A = B = null; // the shaders below keep this scope alive
   const N = 256, nd = new Uint8Array(N * N * 4), lat = (P) => { const g = Array.from({ length: P * P }, rnd), s = (t) => t * t * (3 - 2 * t); return (x, y) => { const X = x * P / N, Y = y * P / N, i = X | 0, j = Y | 0, u = s(X - i), v = s(Y - j), q = (a, c) => g[(c % P) * P + a % P]; return (q(i, j) * (1 - u) + q(i + 1, j) * u) * (1 - v) + (q(i, j + 1) * (1 - u) + q(i + 1, j + 1) * u) * v; }; };
   const o1 = lat(6), o2 = lat(14), o3 = lat(34), o4 = lat(80); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 4; nd[i] = 255 * (o1(x, y) * 0.45 + o2(x, y) * 0.3 + o3(x, y) * 0.25); nd[i + 1] = 255 * (o3(x, y) * 0.4 + o4(x, y) * 0.4 + rnd() * 0.2); nd[i + 3] = 255; }
   const tN = new THREE.DataTexture(nd, N, N); tN.wrapS = tN.wrapT = THREE.RepeatWrapping; tN.magFilter = THREE.LinearFilter; tN.minFilter = THREE.LinearMipmapLinearFilter; tN.generateMipmaps = true; tN.anisotropy = 4; tN.needsUpdate = true;
   mats = [0, 1, 2].map((mode) => { const iron = mode === 1, pane = mode === 2;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, transparent: pane, depthWrite: !pane }); mat.customProgramCacheKey = () => 'facade' + mode;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, transparent: pane, depthWrite: !pane }); mat.customProgramCacheKey = () => 'facade' + mode + (gulf ? `g${n}_${g1}` : '');
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { tA: { value: tA }, tB: { value: tB }, tN: { value: tN } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 fuv; attribute vec3 cell; attribute vec4 tint; varying vec2 vF; varying vec3 vCell; varying vec4 vTint; varying vec3 vWP; varying vec3 vWN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = fuv; vCell = cell; vTint = tint; vWP = (modelMatrix * vec4(position, 1.)).xyz; vWN = normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        uniform sampler2DArray tA, tB; uniform sampler2D tN; varying vec2 vF; varying vec3 vCell; varying vec4 vTint; varying vec3 vWP; varying vec3 vWN; vec4 fB; vec3 fT, fBi, fN; float fGlass, fDeep = 0., gF = 0.; vec3 gIn = vec3(0.), gRef = vec3(0.), gSide = vec3(0.); vec3 gN;
+        uniform sampler2DArray tA, tB; uniform sampler2D tN; varying vec2 vF; varying vec3 vCell; varying vec4 vTint; varying vec3 vWP; varying vec3 vWN; vec4 fB; vec3 fT, fBi, fN; float fGlass, fDeep = 0., gF = 0.; ${gulf ? 'vec3 gTint = vec3(1.); ' : ''}vec3 gIn = vec3(0.), gRef = vec3(0.), gSide = vec3(0.); vec3 gN;
 ${GLASS}`)
         .replace('#include <map_fragment>', `
         fN = normalize(vWN); fT = abs(fN.y) < .7 ? normalize(vec3(fN.z, 0., -fN.x)) : vec3(1., 0., 0.); fBi = cross(fN, fT);
         float lay = floor(vCell.x + .5); vec2 p = vF, gx = dFdx(vF), gy = dFdy(vF); vec3 toEye = cameraPosition - vWP; float dist = length(toEye);
         ${iron ? '' : `bool arc = lay == ${L.arcade}. || lay == ${L.arcadeP}.;
-        if (!arc && lay < ${NPOM}.5 - 1. && dist < 90.) {
+        if (!arc && (lay < ${NPOM}.5 - 1.${gulf ? ` || (lay > ${g0}.5 - 1. && lay < ${g1}.5 - 1.)` : ''}) && dist < 90.) {
           vec3 e = toEye / dist; float ez = max(dot(e, fN), .16), depth = (lay < ${DEEP}.5 - 1. ? 1.5 : .5) * (1. - smoothstep(60., 90., dist));
           vec2 dp = -vec2(dot(e, fT), dot(e, fBi)) / ez * depth / vCell.yz; int N = lay < ${DEEP}.5 - 1. ? 56 : 22; float st = 1. / float(N), h = 1., prev = 1., t = textureGrad(tB, vec3(p, lay), gx, gy).b, was = t; dp *= st;
           for (int i = 0; i < N; i++) { if (t >= h) break; p += dp; prev = h; h -= st; was = t; t = textureGrad(tB, vec3(p, lay), gx, gy).b; }
@@ -261,34 +294,34 @@ ${GLASS}`)
           if (q.x > at.x && q.y > at.y && q.x < at.z && q.y < at.w) { float u = fract(dot(vTint, vec4(13.1, 37.7, 71.3, 97.9)) + k * .37); if (u < .55) { fGlass = 1.; diffuseColor.rgb = vec3(.1); fA.rgb = vec3(.17); } else diffuseColor.rgb *= .55 + .6 * vec3(fract(u * 17.), fract(u * 29.), fract(u * 43.)); }
         }`}
         ${iron ? '' : `if (fGlass > .01) {
-          vec3 e2 = toEye / dist; float a = vTint.w; bool shop = lay < DEEPN || ${['stoneShop', 'flatShop', 'modShop', 'stoneDoorShop', 'modDoorShop', 'flatDoorShop', 'flatPaper', 'whitewash'].map((k) => `lay == ${L[k]}.`).join(' || ')};
-          ${pane ? '' : `if (!shop && lay < POMN && lay != ${L.lattice}. && lay != ${L.bands}. && fract(a * 7.3) < (lay >= ${L.glassA}. && lay <= ${L.glassB}. ? .1 : .4)) { // blinds let down by different amounts
-            float line = mix(.72, .3, fract(a * 13.7)); if (p.y > line) { vec3 bc = mix(vec3(.5, .46, .38), vec3(.3, .33, .32), step(.5, fract(a * 29.)));
-              diffuseColor.rgb = bc * (.72 + .28 * step(.25, fract(p.y * vCell.z * 14.))) * clamp(dot(fA.rgb, vec3(.33)) / .17, .3, 1.); fGlass *= .22; } }
-          gIn = roomAt(p, vCell.yz, vec3(-dot(e2, fT), -dot(e2, fBi), max(dot(e2, fN), .04)), a, shop, dist) * clamp(dot(fA.rgb, vec3(.33)) / .17, .22, 1.);
-          if (lay >= ${L.glassA}. && lay <= ${L.glassB}.) gIn = gIn * tc * vec3(1., 1.15, 1.2) + tc * .1;`}
-          vec2 wob = (texture2D(tN, vec2(dot(vWP, fT), vWP.y) * .05).rg - .5) * .035 + (fract(vec2(a * 17., a * 31.)) - .5) * .012;
-          gN = normalize(fN + fT * wob.x + fBi * wob.y); gF = .12 + .88 * pow(1. - clamp(dot(e2, gN), 0., 1.), 5.); gRef = streetAt(vWP, reflect(-e2, gN), fT, fN, dist);
+          vec3 e2 = toEye / dist; float a = vTint.w; ${gulf ? `vec2 pc = p; float vary = 1.; bool gulf = lay > ${g0}.5 - 1., clad = lay > ${g1}.5 - 1.; if (gulf) { /* one quad, many rooms: each bay of each floor gets its own number, until they are too small to tell apart */ vary = 1. - smoothstep(.12, .45, max(length(gx), length(gy))); a = fract(a + ${rnd0}); pc = fract(p); }` : ''} bool shop = lay < DEEPN || ${['stoneShop', 'flatShop', 'modShop', 'stoneDoorShop', 'modDoorShop', 'flatDoorShop', 'flatPaper', 'whitewash'].map((k) => `lay == ${L[k]}.`).join(' || ')};
+          ${pane ? '' : `if (!shop && ${gulf ? '(lay < POMN || gulf)' : 'lay < POMN'} && lay != ${L.lattice}. && lay != ${L.bands}. && fract(a * 7.3) < (lay >= ${L.glassA}. && lay <= ${L.glassB}. ? .1 : ${gulf ? 'clad ? .035 * step(.5, vary) : gulf ? .3 * step(.5, vary) :' : ''} .4)) { // blinds let down by different amounts
+            float line = mix(.72, .3, fract(a * 13.7)); if (${gulf ? 'pc' : 'p'}.y > line) { vec3 bc = mix(vec3(.5, .46, .38), vec3(.3, .33, .32), step(.5, fract(a * 29.)));
+              diffuseColor.rgb = bc * (.72 + .28 * step(.25, fract(${gulf ? 'pc' : 'p'}.y * vCell.z * 14.))) * clamp(dot(fA.rgb, vec3(.33)) / .17, .3, 1.)${gulf ? ' * (clad ? .55 : 1.)' : ''}; fGlass *= ${gulf ? 'clad ? .6 : ' : ''}.22; } }
+          gIn = roomAt(${gulf ? 'pc' : 'p'}, vCell.yz, vec3(-dot(e2, fT), -dot(e2, fBi), max(dot(e2, fN), .04)), a, shop, dist) * clamp(dot(fA.rgb, vec3(.33)) / .17, .22, 1.);
+          if (lay >= ${L.glassA}. && lay <= ${L.glassB}.) gIn = gIn * tc * vec3(1., 1.15, 1.2) + tc * .1;${gulf ? ' if (clad) gIn = mix(vec3(.05), gIn, vary) * tc * .55 + tc * .07;' : ''}`}
+          vec2 wob = (texture2D(tN, vec2(dot(vWP, fT), vWP.y) * .05).rg - .5) * .035 + (fract(vec2(a * 17., a * 31.)) - .5) * .012${gulf ? ' * vary' : ''};
+          gN = normalize(fN + fT * wob.x + fBi * wob.y); gF = .12 + .88 * pow(1. - clamp(dot(e2, gN), 0., 1.), 5.); gRef = streetAt(vWP, reflect(-e2, gN), fT, fN, dist);${gulf ? ' if (clad) { gF = .30 + .70 * gF; gTint = mix(vec3(1.), tc * 1.7 + .08, .75); }' : ''}
         }`}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(clamp(fB.a, .06, 1.), fGlass * .12);')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.;')
-        .replace('#include <normal_fragment_maps>', `vec3 tn = vec3(fB.rg * 2. - 1., 0.); tn.z = sqrt(max(.05, 1. - dot(tn.xy, tn.xy)));
+        .replace('#include <normal_fragment_maps>', `vec3 tn = vec3(${gulf ? `(fB.rg * 2. - 1.) * (vCell.x > ${g0}.5 - 1. ? 1. - smoothstep(.02, .12, max(length(gx), length(gy))) : 1.)` : 'fB.rg * 2. - 1.'}, 0.); tn.z = sqrt(max(.05, 1. - dot(tn.xy, tn.xy)));
         ${iron ? '' : 'if (fDeep > .03 && fA.a > .5 && dot(tn.xy, tn.xy) > .08) tn = vec3(normalize(tn.xy) * .97, .24);'}
         normal = normalize((viewMatrix * vec4(dot(gSide, gSide) > .2 ? normalize(gSide + fN * .04) : fT * tn.x + fBi * tn.y + fN * tn.z, 0.)).xyz);`)
         .replace('#include <opaque_fragment>', `${iron ? '' : `if (vTint.w < .002) outgoingLight += diffuseColor.rgb * vec3(.5, .45, .37); // lamps inside a shop
         if (fGlass > .01) {
           vec3 sky = vec3(.5, .62, .8);
           #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_PMREM)
-            sky = getIBLRadiance(geometryViewDir, normalize((viewMatrix * vec4(gN, 0.)).xyz), .05); // near the player this holds a picture of the real street
+            sky = getIBLRadiance(geometryViewDir, normalize((viewMatrix * vec4(gN, 0.)).xyz), ${gulf ? 'mix(.05, .42, smoothstep(16., 34., vWP.y))' : '.05'}); // near the player this holds a picture of the real street
           #endif
-          vec3 refl = gRef.r < 0. ? sky : mix(sky, gRef, smoothstep(8., 26., length(cameraPosition - vWP)));
+          vec3 refl = gRef.r < 0. ? sky : mix(sky, gRef, smoothstep(8., 26., length(cameraPosition - vWP)));${gulf ? ' refl = mix(refl, sky, gFar) * gTint;' : ''}
           ${pane ? 'outgoingLight = refl + reflectedLight.directSpecular; diffuseColor.a = clamp(gF + .04, 0., 1.);' : 'outgoingLight = mix(outgoingLight, gIn * (1. - gF) + refl * gF + reflectedLight.directSpecular * .6, fGlass);'}
         }`}
         #include <opaque_fragment>`);
     };
     return mat;
   });
-  return mats;
+  mats.pics = [tA, tB, tN]; return mats;
 }
 
 export const hex = (c) => { const n = typeof c === 'number' ? c : new THREE.Color(c).getHex(); return [n >> 16, n >> 8 & 255, n & 255]; };

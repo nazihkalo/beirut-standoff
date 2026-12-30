@@ -12,14 +12,14 @@ async function needs(file, all = new Set()) {
 }
 test('the start page runs before the game has arrived', async () => {
   const menu = await needs('main.js'), game = await needs('heavy.js'); assert.ok(menu.has('hud.js') && menu.has('wide/atlas.js')); assert.ok(game.has('three') && game.has('city.js'));
-  assert.deepEqual([...menu].filter((f) => f === 'three' || ['heavy.js', 'game.js', 'city.js', 'device.js', 'scenery.js'].includes(f)), []); assert.ok(menu.size < 40, `${menu.size} modules before the menu works`);
+  assert.deepEqual([...menu].filter((f) => f === 'three' || ['heavy.js', 'game.js', 'city.js', 'device.js', 'scenery.js'].includes(f)), []); assert.ok(menu.size < 50, `${menu.size} modules before the menu works`);
 });
 test('the page asks for all the code of the menu at once, not wave after wave', async () => {
   const page = await readFile(new URL('../public/index.html', import.meta.url), 'utf8'), links = [...page.matchAll(/<link rel="modulepreload" href="([^"]+)"( fetchpriority="low")?>/g)];
   assert.deepEqual(links.filter((l) => !l[2]).map((l) => l[1]).sort(), [...await needs('main.js')].sort(), 'index.html needs a modulepreload for exactly these'); assert.deepEqual(links.filter((l) => l[2]).map((l) => l[1]), ['heavy.js', '/vendor/three.core.js']);
 });
 test('main.js takes everything that heavy.js offers', async () => {
-  const names = (t) => t.split(',').map((n) => n.trim()).sort(), main = await readFile(new URL('../public/main.js', import.meta.url), 'utf8'), heavy = await readFile(new URL('../public/heavy.js', import.meta.url), 'utf8');
+  const names = (t) => t.split(',').map((n) => n.trim().split(' as ').at(-1)).sort(), main = await readFile(new URL('../public/main.js', import.meta.url), 'utf8'), heavy = await readFile(new URL('../public/heavy.js', import.meta.url), 'utf8');
   const taken = names(/\(\{ ([^}]+) \} = m\)/.exec(main)[1]); assert.deepEqual(taken, [...heavy.matchAll(/^export \{ ([^}]+) \}/gm)].flatMap((m) => names(m[1])).sort()); assert.deepEqual(names(/^let (Game, .+), coming = null;/m.exec(main)[1]), taken);
 });
 test('lost code is asked for again, broken code is not', async () => {

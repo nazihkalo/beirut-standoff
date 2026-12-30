@@ -6,6 +6,7 @@
   "routes": [{ "pattern": "beirutstandoff.app", "custom_domain": true }, { "pattern": "www.beirutstandoff.app", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false,
+  "vars": { "CITIES": "beirut" }, // whose players may meet here, see cloudflare/sites.mjs
   "assets": { "directory": "cloudflare/dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "kv_namespaces": [{ "binding": "MAPS", "id": "7a8de176af4f4a69829ab1f8abab3e09" }],
   // STREET: the live player count and the shared daily score, see cloudflare/street.mjs. ROAM: players seeing each other in the open city, see cloudflare/roam.mjs. ADS: rented billboards and how often they are seen, see cloudflare/ads.mjs

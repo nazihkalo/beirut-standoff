@@ -5,6 +5,7 @@ import { ROOMS } from './roam.mjs';
 export { Street } from './street.mjs';
 export { Roam } from './roam.mjs';
 export { Ads } from './ads.mjs';
+export { Friends } from './friends.mjs';
 
 const json = (v, status = 200) => new Response(typeof v === 'string' ? v : JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
@@ -39,13 +40,13 @@ const ask = (path, env, what) => {
 
 async function handle(req, env, ctx) {
   const url = new URL(req.url), q = url.searchParams, path = url.pathname;
-  const live = path === '/api/live' ? env.STREET : path === '/api/roam' ? env.ROAM : null;
-  if (path === '/api/live' || path === '/api/roam') { // not every browser says where a WebSocket comes from in Sec-Fetch-Site, but all of them send Origin
+  const live = path === '/api/live' ? env.STREET : path === '/api/roam' ? env.ROAM : path === '/api/friends/live' ? env.FRIENDS : null;
+  if (['/api/live', '/api/roam', '/api/friends/live'].includes(path)) { // not every browser says where a WebSocket comes from in Sec-Fetch-Site, but all of them send Origin
     if (req.headers.get('Origin') !== url.origin) throw new HttpError(403, 'This address only works from inside the game.');
     if (req.headers.get('Upgrade') !== 'websocket' || !live) throw new HttpError(404, 'Not found.');
     if (env.LIVE_LIMIT && !(await env.LIVE_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'local' })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
     const join = (name, at) => live.get(live.idFromName(name)).fetch(new Request(at, { headers: { Upgrade: 'websocket' } })); // the visitor's address stays here
-    if (path === '/api/live') return join('beirut', url);
+    if (path !== '/api/roam') return join('beirut', url);
     for (let k = 0; k < ROOMS; k++) { const r = await join(`room-${k}`, `${url.origin}/api/roam?room=${k}`); if (r.status !== 409) return r; } // the first room with space, so that people meet
     throw new HttpError(503, 'Too many players right now.');
   }
@@ -53,10 +54,11 @@ async function handle(req, env, ctx) {
   if (path === '/api/ads/stripe' && req.method === 'POST') return ads(); // Stripe reports payments here, and proves with a signature that it is Stripe
   // Only the game itself may use these addresses, so nobody borrows the photo key or the map servers for another site.
   if ((req.headers.get('Sec-Fetch-Site') || 'none') !== 'same-origin') throw new HttpError(403, 'This address only works from inside the game.');
-  const who = req.headers.get('CF-Connecting-IP') || 'local', guess = ['/api/ads/order', '/api/ads/queue', '/api/ads/decide', '/api/ads/hello'].includes(path), limit = guess ? env.ADS_LIMIT : path.startsWith('/api/photo') || path.startsWith('/api/ads/art/') ? env.PHOTO_LIMIT : env.MAP_LIMIT; // the few that cost storage or ask for a password get a tight limit of their own
+  const who = req.headers.get('CF-Connecting-IP') || 'local', guess = ['/api/ads/order', '/api/ads/queue', '/api/ads/decide', '/api/ads/hello', '/api/friends/pic'].includes(path), limit = guess ? env.ADS_LIMIT : path.startsWith('/api/photo') || path.startsWith('/api/ads/art/') || path.startsWith('/api/friends/pic/') ? env.PHOTO_LIMIT : env.MAP_LIMIT; // the few that cost storage or ask for a password get a tight limit of their own
   if (limit && !(await limit.limit({ key: who })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
 
   if (path.startsWith('/api/ads/')) return ads();
+  if (path.startsWith('/api/friends/')) { if (!env.FRIENDS) throw new HttpError(404, 'Not found.'); const h = new Headers(); for (const k of ['Content-Length', 'X-Friend', 'X-Friend-Key']) if (req.headers.has(k)) h.set(k, req.headers.get(k)); return env.FRIENDS.get(env.FRIENDS.idFromName('beirut')).fetch(new Request(url, { method: req.method, headers: h, ...(req.method === 'POST' && { body: await req.text() }) })); } // the visitor's address stays here
   if (path === '/api/mission' && req.method === 'POST') return json({ off: true }); // missions are written on the owner's computer only
   if (req.method !== 'GET') throw new HttpError(405, 'Not found.');
   if (path === '/api/geocode') {

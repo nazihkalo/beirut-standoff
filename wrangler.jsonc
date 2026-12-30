@@ -8,11 +8,11 @@
   "preview_urls": false,
   "assets": { "directory": "cloudflare/dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "kv_namespaces": [{ "binding": "MAPS", "id": "7a8de176af4f4a69829ab1f8abab3e09" }],
-  // STREET: the live player count and the shared daily score, see cloudflare/street.mjs. ROAM: players seeing each other in the open city, see cloudflare/roam.mjs. ADS: rented billboards and how often they are seen, see cloudflare/ads.mjs
-  "durable_objects": { "bindings": [{ "name": "STREET", "class_name": "Street" }, { "name": "ROAM", "class_name": "Roam" }, { "name": "ADS", "class_name": "Ads" }] },
+  // STREET: the live player count and the shared daily score, see cloudflare/street.mjs. ROAM: players seeing each other in the open city, see cloudflare/roam.mjs. ADS: rented billboards and how often they are seen, see cloudflare/ads.mjs. FRIENDS: profiles, friends and who is online, see cloudflare/friends.mjs
+  "durable_objects": { "bindings": [{ "name": "STREET", "class_name": "Street" }, { "name": "ROAM", "class_name": "Roam" }, { "name": "ADS", "class_name": "Ads" }, { "name": "FRIENDS", "class_name": "Friends" }] },
   // Emails about new ad bookings. They go to the address in the secret ADS_NOTIFY, which must be a confirmed destination address in Cloudflare
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["bookings@beirutstandoff.app"] }],
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Street"] }, { "tag": "v2", "new_sqlite_classes": ["Roam"] }, { "tag": "v3", "new_sqlite_classes": ["Ads"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Street"] }, { "tag": "v2", "new_sqlite_classes": ["Roam"] }, { "tag": "v3", "new_sqlite_classes": ["Ads"] }, { "tag": "v4", "new_sqlite_classes": ["Friends"] }],
   "ratelimits": [
     { "name": "MAP_LIMIT", "namespace_id": "4101", "simple": { "limit": 30, "period": 60 } },
     { "name": "PHOTO_LIMIT", "namespace_id": "4102", "simple": { "limit": 150, "period": 60 } },

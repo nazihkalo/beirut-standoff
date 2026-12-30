@@ -9,6 +9,8 @@ export function makeRegular(keep, count, stats, renamed) {
   put(get()); // so that someone who only looks around today does not pass for an old player tomorrow
   const me = {
     name,
+    /** Has this browser never played before? */
+    fresh: () => look(get(), dayOf()).state === 'new',
     /** A game has started. The first one of the day counts. */
     played() { const { r, day } = play(get(), dayOf()); put(r); if (day) { count('day_played', forCounts(r)); if (day.cash) me.news = day; } me.draw(); return day; },
     finished(won) { me.played(); if (won) { const r = get(); put({ ...r, won: r.won + 1 }); } },

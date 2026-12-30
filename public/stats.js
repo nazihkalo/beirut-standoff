@@ -17,6 +17,11 @@ export function country(trace) {
   let name = code; try { name = new Intl.DisplayNames(['en'], { type: 'region' }).of(code); } catch {}
   return { $geoip_country_code: code, $geoip_country_name: name };
 }
+/** Takes the codes of friends out of every address that is about to be counted, so that no event points at a person. */
+export function hideRefs(v) {
+  if (typeof v === 'string') return v.replace(/([?&])ref=[^&#]*&?/g, '$1').replace(/[?&](?=#|$)/, ''); if (!v || typeof v !== 'object' || v instanceof Date) return v;
+  for (const k of Object.keys(v)) v[k] = hideRefs(v[k]); return v;
+}
 /** Loads PostHog once the page has settled, so it never slows the start. */
 let begun = false;
 export async function startStats() {
@@ -27,7 +32,7 @@ export async function startStats() {
       api_host: HOST, cookieless_mode: 'always', person_profiles: 'identified_only', capture_pageview: true, capture_pageleave: true,
       autocapture: false, rageclick: false, capture_heatmaps: false, capture_dead_clicks: false, capture_exceptions: false, capture_performance: false,
       disable_session_recording: true, disable_surveys: true, advanced_disable_flags: true, disable_external_dependency_loading: true,
-      before_send: (e) => { if (e) Object.assign(e.properties, from); return e; },
+      before_send: (e) => { if (e) { Object.assign(e.properties, from); for (const k of ['properties', '$set', '$set_once']) hideRefs(e[k]); } return e; },
     });
     send = (name, props, leaving, at) => posthog.capture(name, props, { ...(at && { timestamp: at }), ...(leaving && { transport: 'sendBeacon', send_instantly: true }) });
     for (const [name, props, leaving, at] of waiting.splice(0)) send(name, props, leaving, at);

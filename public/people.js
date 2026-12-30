@@ -3,15 +3,25 @@ import * as THREE from 'three';
 import { asset, handOver, LITE, once } from './device.js';
 import { grab } from './grab.js';
 import { unpack } from './pack.js';
+import { robe, ROBES } from './people-robes.js';
+import { onCity } from './cities/here.js';
+import { streets } from './cities/gulf.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), clamp = THREE.MathUtils.clamp;
 const SKIN = [0xf2e6da, 0xeadac9, 0xdcc6b0, 0xc8ab91], HAIR = [0x2a211c, 0x1d1815, 0x3a2a20, 0x4a382b], WHITE = 0xffffff;
 const TOP = [0xd8d4ca, 0x34373c, 0x7f8b93, 0x47586c, 0x66705a, 0x7d4a42, 0xb3a58c, 0x9aa9b5, 0x55525a], JEAN = [WHITE, 0xc4c4c4, 0x9a9a9e, 0xd8cfc0], VEIL = [0x2a2a2e, 0xcfc4b4, 0x66707a, 0x8f776d, 0x9fb0bd, 0x4a544c], GOWN = [0x1b1b1f, 0x26282e, 0x3a3036];
 const HAIR_F = [0x2a211c, 0x1d1815, 0x3a2a20, 0x5a4030, 0x6e5138, 0x7a5f45], GREY = [0x6b6864, 0x8d8a85, 0xb0ada8], SKIRT = [WHITE, 0xc9b9a4, 0x8a8f9c];
 const PLAIN = 0x9c9c9c, BASE = [PLAIN, PLAIN, 0x8790b4, 0xb09a84, 0x8fa08a, 0xc4c4c8], STRIPE = [0xc9ccd2, 0x6f8fb8, 0xb58f4a, 0xa8505a, 0x7fa08a, 0xe0d8c8];
-export const STREET = ['suit', 'tee', 'long', 'white', 'elder', 'denim', 'jacket', 'long2', 'tee2', 'f_tee', 'f_pony', 'f_shirt', 'f_bob', 'f_lady', 'hijab', 'hijab', 'abaya']; let bag = [];
+let bag = []; onCity(() => { bag = []; });
+/** Outfits made from the bodies above by colour, headgear and cut. The city's streets.people.outfits adds to them or changes them. from: a look, or robe_ghutra, robe_cap, robe_bare (people-robes.js); gown, scarf, top, legs, hair: colours to draw from; red: checks on the ghutra; suit 4: work clothes in one plain colour. */
+export const OUTFITS = {
+  kandura: { from: 'robe_ghutra', gown: [0xe9e8e4, 0xe9e8e4, 0xe4e1d8, 0xdfe1e2], scarf: [0xe6e5e1], beard: [0.8, 1, 1.4] }, kandura_red: { from: 'robe_ghutra', gown: [0xe9e8e4, 0xe4e1d8], red: true, beard: [0.8, 1, 1.4] }, kandura_old: { from: 'robe_ghutra', gown: [0xe4e1d8, 0xd9d2c2], scarf: [0xe2e0da], hair: [0x8d8a85, 0xb0ada8], beard: [1.2, 1.6] },
+  kandura_cap: { from: 'robe_cap', gown: [0xe9e8e4, 0xd8cdb6, 0xb9b4a8, 0x8e8f8c], scarf: [0xe6e4dd] }, kameez: { from: 'robe_bare', gown: [0x9aa7a8, 0xb7a98d, 0x7c8794, 0x8a7f6c, 0xc9c3b4, 0x6d7a70] },
+  worker: { from: 'long', suit: 4, both: [0x24407a, 0x24407a, 0x4a5058, 0x6b7076, 0x39527a] }, worker2: { from: 'tee2', suit: 4, top: [0xc85a14, 0xa9b21c, 0x2d5c86], legs: [0x2a3444, 0x3b4048] },
+};
+const made = (name) => { const o = { ...OUTFITS[name], ...streets().people.outfits?.[name] }, robes = /^robe_(\w+)/.exec(o.from), base = !robes ? LOOKS[o.from] : LOOKS[o.from] ||= { ...robe(robes[1], LOOKS.white, LOOKS.abaya), name: o.from, robe: robes[1] }; return { L: base, o }; };
 /** Every outfit comes up once before any repeats, so neighbours differ. */
-const nextLook = () => { if (!bag.length) bag = STREET.map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]); return bag.pop(); };
+const nextLook = () => { if (!bag.length) bag = (streets().people.bag || streets().people.looks).map((v) => [Math.random(), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]); return bag.pop(); };
 const J_LAYERS = 20, J_NLAYERS = 9; // pictures per file, known beforehand so that everything downloads at once
 let D = null, LOOKS = {}, CLIPS = {}, maps = null;
 
@@ -52,7 +62,7 @@ export const preload = once(async () => {
 // Part numbers in the data: 0 skin, 1 tinted top, 2 trousers or skirt, 3 shoes, 4 hair and brows, 5 top as drawn, 6 eyes, 7 scarf, 8 gown, 9 lashes, 10 hat, 11 visor
 function makeMaterial(look, pal, body) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), d = look.dims;
-  const U = { pal: { value: pal.map((h) => new THREE.Color(h)) }, dims: { value: new THREE.Vector4(d.eye, d.eyez, d.neck, d.hip) }, bumpLayer: { value: look.nlayer }, wrist: { value: d.wrist }, skirt: { value: look.name === 'f_shirt' || look.name === 'f_lady' ? 1 : 0 }, face: { value: new THREE.Vector4(...body.face) }, build: { value: new THREE.Vector2(...body.build) }, beard: { value: body.beard }, suit: { value: body.suit || 0 }, cover: { value: 0 }, coverC: { value: new THREE.Color(0x111214) }, cloth: { value: maps.cloth }, colours: { value: maps.colour }, bumps: { value: maps.bump } };
+  const U = { pal: { value: pal.map((h) => new THREE.Color(h)) }, dims: { value: new THREE.Vector4(d.eye, d.eyez, d.neck, d.hip) }, bumpLayer: { value: look.nlayer }, wrist: { value: d.wrist }, ...(look.robe && { robe: { value: body.robe } }), skirt: { value: look.name === 'f_shirt' || look.name === 'f_lady' ? 1 : 0 }, face: { value: new THREE.Vector4(...body.face) }, build: { value: new THREE.Vector2(...body.build) }, beard: { value: body.beard }, suit: { value: body.suit || 0 }, cover: { value: 0 }, coverC: { value: new THREE.Color(0x111214) }, cloth: { value: maps.cloth }, colours: { value: maps.colour }, bumps: { value: maps.bump } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 slot; uniform vec4 dims; uniform vec4 face; uniform vec2 build; uniform float suit; varying vec4 vSlot; varying vec3 vR; varying vec3 vRN; varying vec2 vU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nif (suit > 0.5 && suit < 1.5 && (slot.x == 1.0 || slot.x == 2.0 || slot.x == 5.0)) transformed += objectNormal * 0.016; // overalls hang loose\nif (slot.x < 0.5 && position.y > dims.x + 0.02) { vec3 c = position - vec3(0.0, dims.x + 0.02, dims.y - 0.085); transformed -= normalize(c) * 0.016 * smoothstep(0.02, 0.075, c.y - 0.3 * c.z); } /* scalp sits well under the hair */\nif (slot.x < 0.5) transformed -= normalize(normal) * 0.013 * slot.w / 255.0; /* skin tucked under cloth */\n{ vec3 h = position - vec3(0.0, dims.x, dims.y); float up = smoothstep(dims.z - 0.01, dims.z + 0.07, position.y), low = 1.0 - smoothstep(-0.09, 0.0, h.y), nose = exp(-pow(h.x / 0.017, 2.0) - pow((h.y + 0.035) / 0.026, 2.0)) * step(0.0, h.z + 0.02);\ntransformed.x *= 1.0 + up * (face.x + face.y * low); transformed.y += up * face.z * min(h.y + 0.01, 0.0); transformed.z += nose * face.w;\nfloat trunk = (1.0 - up) * (1.0 - smoothstep(0.2, 0.3, abs(position.x))) * smoothstep(0.25, 0.7, position.y); transformed.xz += normal.xz * trunk * build.x; transformed.z += max(normal.z, 0.0) * trunk * build.y * exp(-pow((position.y - dims.w - 0.13) / 0.14, 2.0)); }\nif (suit > 4.5) { // the Matcha Girl, see girl.js: a doll\'s proportions, bigger eyes, fuller lips, a sleeveless top and wide jeans\n  float ax = abs(position.x), sx = sign(position.x); vec3 h = position - vec3(0.0, dims.x, dims.y);\n  if (position.y > dims.z + 0.02) {\n    vec2 e = vec2(ax - 0.0285, h.y); float k = exp(-dot(e, e) / 0.00042) * step(-0.03, h.z); transformed.x += sx * e.x * 0.16 * k; transformed.y += e.y * 0.13 * k;\n    vec2 l = vec2(h.x, h.y + 0.060); float m = exp(-pow(l.x / 0.021, 2.0) - pow(l.y / 0.0115, 2.0)) * step(-0.02, h.z); transformed.y += l.y * 0.42 * m; transformed.z += 0.0038 * m;\n    if (slot.x < 0.5) { transformed.x *= 1.0 - 0.26 * exp(-pow(h.x / 0.017, 2.0) - pow((h.y + 0.033) / 0.02, 2.0)) * step(0.0, h.z + 0.02); }\n  }\n  if (slot.x == 4.0 && slot.y < 9.5) { float f = smoothstep(0.0, -0.22, h.y); transformed.x += (sin(position.y * 46.0 + position.x * 12.0) * 0.012 + sx * 0.012) * f; transformed.z += cos(position.y * 46.0 + position.x * 20.0) * 0.012 * f; transformed.x *= 1.0 + 0.10 * smoothstep(0.04, 0.10, h.y); transformed.y -= 0.18 * max(h.y - 0.09, 0.0); }\n  if (ax < 0.24 && position.y < dims.z && position.y > dims.w - 0.05) { float w = exp(-pow((position.y - dims.w - 0.15) / 0.10, 2.0)); transformed.x *= 1.0 - 0.20 * w; transformed.z = mix(transformed.z, 0.02, 0.17 * w); }\n  if (ax > 0.17 && position.y > dims.z - 0.25) transformed -= normalize(normal) * (slot.x == 1.0 ? 0.0 : 0.005 * smoothstep(0.27, 0.38, ax) * (1.0 - smoothstep(0.55, 0.62, ax))); if (slot.x == 1.0 && ax > 0.150 && position.y > dims.z - 0.24) { vec2 c = vec2(dims.z - 0.093, 0.017), q = transformed.yz - c; float n = length(q), m = mix(0.105, 0.0385, smoothstep(0.150, 0.235, ax)); if (n > m) transformed.yz = c + q * m / n; }\n  if (slot.x == 2.0) { float f = smoothstep(dims.w - 0.06, 0.58, position.y), g = smoothstep(0.60, 0.12, position.y); vec2 c = vec2(sx * 0.104, 0.017), q = transformed.xz - c; float n = max(length(q), 0.001); transformed.xz = c + mix(q, q / n * vec2(0.092 + 0.010 * g, 0.098 + 0.020 * g), f); transformed.y -= 0.045 * g; }\n}\nvSlot = slot; vR = position; vRN = normal; vU = uv;').replace('#include <uv_vertex>', '#include <uv_vertex>').replace('#include <common>', '#include <common>');
@@ -127,17 +137,22 @@ if (suit > 0.5 && (S == 1 || S == 2 || S == 5)) { // creases of a thin overall, 
 if (S == 7 || S == 8 || S == 0) { vec2 u = clothUv() * (S == 0 ? 9.0 : 1.0); float g = S == 8 ? 1.0 : 0.0, k = S == 0 ? (suit > 4.5 ? 0.0 : 0.03) : S == 8 && abs(vR.x) > 0.19 ? 0.3 : 1.0, h = clothH(u, g); vec2 dh = k * vec2(clothH(u + dFdx(u), g) - h, clothH(u + dFdy(u), g) - h);
   vec3 r1 = cross(py, normal), r2 = cross(normal, px); float dt = dot(px, r1) * faceDirection; if (abs(dt) > 1e-12) normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * r1 + dh.y * r2)); }`);
   };
-  m.customProgramCacheKey = () => 'person17'; m.userData.U = U; return m;
+  const base = m.onBeforeCompile; if (look.robe) m.onBeforeCompile = (s) => { base(s); s.vertexShader = s.vertexShader.replace('uniform float suit;', 'uniform float suit; uniform float robe;').replace('vSlot = slot;', ROBES.vertex + '\nvSlot = slot;'); s.fragmentShader = s.fragmentShader.replace('uniform float suit;', 'uniform float suit; uniform float robe;').replace('else if (S == 7)', 'else ' + ROBES.scarf + 'if (S == 7)'); };
+  m.customProgramCacheKey = () => (look.robe ? 'person17 robe' : 'person17'); m.userData.U = U; return m;
 }
 
 const PHONE = new THREE.BoxGeometry(0.072, 0.012, 0.148), PHONE_MAT = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.25 });
 /** A person facing +z. Everything private lives in `rig` because the game copies its own fields onto the object. `look` picks an outfit. */
 export function makePerson(o = {}) {
-  const name = o.look || (o.cap ? 'cop' : o.shirt === 0xe4572e || o.hero ? 'hero' : nextLook()), L = LOOKS[name], root = new THREE.Group(), hero = name === 'hero', cop = name === 'cop';
+  const name = o.look || (o.cap ? 'cop' : o.shirt === 0xe4572e || o.hero ? 'hero' : nextLook()), { L, o: worn } = LOOKS[name] ? { L: LOOKS[name], o: null } : made(OUTFITS[name] ? name : 'tee'), root = new THREE.Group(), hero = name === 'hero', cop = name === 'cop';
   const pal = Array(12).fill(WHITE); pal[0] = hero ? 0xe6d2bf : pick(SKIN); pal[1] = cop ? 0x66717f : pick(TOP); pal[2] = cop ? 0x3b4250 : hero ? 0xb8b8bc : name === 'f_shirt' || name === 'f_lady' ? pick(SKIRT) : pick(JEAN); pal[7] = pick(name === 'abaya' ? VEIL.filter((h) => h !== 0xcfc4b4) : VEIL); pal[8] = name === 'abaya' ? pick(GOWN) : pick(TOP); pal[10] = 0x1a2230; pal[11] = 0x0d0e11;
   pal[4] = hero ? 0x211a16 : name === 'elder' ? pick(GREY) : name === 'long2' ? pick([...GREY, 0x2a211c]) : pick(name[0] === 'f' ? HAIR_F : HAIR); pal[5] = hero ? 0x8e99a6 : pick(STRIPE); pal[6] = hero ? PLAIN : pick(BASE); if (name === 'suit') pal[2] = pal[6] === PLAIN ? WHITE : pal[6];
   const r = (a) => (Math.random() * 2 - 1) * a, body = hero || cop ? { face: [0, 0, 0, 0], build: [0, 0], beard: hero ? 0.95 : 0.35 } : { face: [r(0.045), r(0.07), r(0.09), r(0.005)], build: [r(0.012) + 0.003, Math.max(0, r(0.07))], beard: pick([0, 0.25, 0.5, 0.8, 1, 1.6]) };
   if (o.suit) { body.suit = o.suit; if (o.suit === 5) { body.face = [-0.02, -0.10, -0.05, -0.004]; body.build = [0, 0]; pal[0] = o.skin; pal[4] = o.hair; } if (o.top !== undefined) pal[1] = o.top; if (o.legs !== undefined) pal[2] = o.legs; }
+  if (worn) { // an outfit from the list above, or the city's own
+    if (worn.suit) body.suit = worn.suit; if (worn.both) pal[1] = pal[2] = pick(worn.both); if (worn.top) pal[1] = pick(worn.top); if (worn.legs) pal[2] = pick(worn.legs); if (worn.gown) pal[8] = pick(worn.gown); if (worn.scarf) pal[7] = pick(worn.scarf); if (worn.hair) pal[4] = pick(worn.hair); if (worn.beard) body.beard = pick(worn.beard); if (worn.skin) pal[0] = pick(worn.skin);
+    if (L.robe) { body.robe = L.robe === 'cap' ? 3 : worn.red ? 2 : 1; body.build = [0, 0]; }
+  }
   const mat = makeMaterial(L, pal, body), bones = L.skeleton.map((b) => { const n = new THREE.Bone(); n.position.set(b[0], b[1], b[2]); n.quaternion.set(b[3], b[4], b[5], b[6]); return n; }); D.parents.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
   const mesh = new THREE.SkinnedMesh(L.geo[0], mat), view = { d: 0 }; mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones, L.inv), new THREE.Matrix4());
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.35); mesh.castShadow = mesh.receiveShadow = true;
@@ -145,7 +160,7 @@ export function makePerson(o = {}) {
   if (!hero && !cop) { const h = 0.945 + Math.random() * 0.115, g = h * (0.96 + Math.random() * 0.09); mesh.scale.set(g, h, g); }
   if (o.suit === 5) mesh.scale.set(0.97, 1.075, 0.97);
   root.add(mesh);
-  const p = { root, rig: { mesh, bones, look: L, hero, view, phase: Math.random(), t: Math.random() * 9, w: { idle: 1 }, wait: 0, size: mesh.scale.y * L.leg, clock: {}, turn: 0, first: true, x: NaN, z: NaN, real: 0, phone: null } };
+  const p = { root, rig: { mesh, bones, look: L, outfit: name, hero, view, phase: Math.random(), t: Math.random() * 9, w: { idle: 1 }, wait: 0, size: mesh.scale.y * L.leg, clock: {}, turn: 0, first: true, x: NaN, z: NaN, real: 0, phone: null } };
   animatePerson(p, 0, { speed: hero ? 0 : 1.4, treadmill: true }); p.rig.first = true; return p; // never show the bind pose, even far away
 }
 

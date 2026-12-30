@@ -1,7 +1,8 @@
 // Sharing: a link that drops a friend into the same mission, a message, and a picture of the game as it looks right now.
 import { clock } from './today.js';
 import { isCode } from './friends-rules.js';
-const SITE = 'https://beirutstandoff.app', ROLES = ['protest', 'forces', 'driver', 'landed', 'flight', 'drive', 'girl'], PLACES = ['downtown', 'serail', 'airport'], NAME = { protest: 'a protester', forces: 'the security forces', driver: 'a driver stuck in traffic', landed: 'a traveller with a suitcase', flight: 'a traveller late for a flight' };
+import { SITE as OURS } from './site.js';
+const SITE = OURS.home, ROLES = ['protest', 'forces', 'driver', 'landed', 'flight', 'drive', 'girl'], PLACES = ['downtown', 'serail', 'airport'], NAME = { protest: 'a protester', forces: 'the security forces', driver: 'a driver stuck in traffic', landed: 'a traveller with a suitcase', flight: 'a traveller late for a flight' };
 const SIDE = { protest: 'the protesters', forces: 'the security forces', valet: 'the Valets' };
 
 /** The address to share. A copy on somebody's own computer still shares the real site. */

@@ -6,6 +6,8 @@ import { facadeMaterials, L } from '../facadekit.js';
 import { dress, undress } from './far-style.js';
 import { restyle, strips, furnish, railing, lists as added } from './buildings-life.js';
 import { LITE } from '../device.js';
+import { look } from '../cities/gulf.js';
+import { here, onCity } from '../cities/here.js';
 import { inRing, hash } from '../world.js';
 
 const NEAR = LITE ? 48 : 95, FINE = LITE ? 30 : 60, SLACK = 12, HIGH = LITE ? 13 : 23; // metres: full buildings, small clutter, room before switching back, and how high up a house small clutter goes
@@ -57,8 +59,8 @@ function thin(s, q) { const P = s.p, i = q * 12, flat = Math.abs(s.n[i + 1]) > 6
 function small(s, q, b) { if (thin(s, q)) return true; const P = s.p, i = q * 12; if (Math.abs(s.n[i + 1]) > 20) return false; const w = Math.hypot(P[i + 3] - P[i], P[i + 5] - P[i + 2]), h = P[i + 10] - P[i + 1]; if (h > 1.3) return false; return w * h < 0.12 || inRing((P[i] + P[i + 3]) / 2 + s.n[i] / 90, (P[i + 2] + P[i + 5]) / 2 + s.n[i + 2] / 90, b.pts); }
 
 /** Ironwork that takes paint and rust: the grammar's is black. `tint` is the paint, its last number the rust; plain white leaves it as it was. */
-let rusty = null; function railings(iron) {
-  if (rusty) return rusty; rusty = iron.clone(); rusty.customProgramCacheKey = () => 'facadeRail'; rusty.onBeforeCompile = (s, r) => { iron.onBeforeCompile(s, r);
+let rusty = null; onCity(() => { rusty?.dispose(); rusty = null; }); function railings(iron) {
+  if (rusty?.userData.of === iron) return rusty; rusty?.dispose(); rusty = iron.clone(); rusty.userData = { of: iron }; rusty.customProgramCacheKey = () => 'facadeRail' + here.place.id; rusty.onBeforeCompile = (s, r) => { iron.onBeforeCompile(s, r);
     s.fragmentShader = s.fragmentShader.replace('float roughnessFactor =', `if (vTint.r < .99) { float eaten = smoothstep(1. - vTint.w * .85, 1.15 - vTint.w * .85, texture2D(tN, vec2(dot(vWP, fT), vWP.y) * .9).g * .6 + texture2D(tN, vec2(dot(vWP, fT), vWP.y) * .23).r * .55); diffuseColor.rgb = mix(pow(vTint.rgb, vec3(2.2)), mix(vec3(.21, .075, .03), vec3(.09, .035, .02), fine), eaten) * (.75 + .5 * mid); }
       float roughnessFactor =`); }; return rusty;
 }
@@ -136,7 +138,7 @@ const nothing = () => {}, sentNow = function () { this.onAfterRender = nothing; 
 export const layer = {
   name: 'buildings', near: new Set(),
   *build(t, wide) {
-    for (const b of t.buildings) { b.doors = b.shops = null; dress(b); } for (const f of t.fronts) if (f.at.host) (f.at.host.shops ||= []).push(f); yield; const blind = yield* partyWalls(t), make = tileBuilder({ ...wide.world, buildings: [...t.buildings, ...blind], parts: t.parts, roads: t.roads }), [solid, iron] = facadeMaterials(), g = new THREE.Group(), half_ = t.size / 2, cx = t.x + half_, cz = t.z + half_, oy = wide.terrain.at(cx, cz), pack = () => new Pack(cx, oy, cz);
+    for (const b of t.buildings) { b.doors = b.shops = null; dress(b); } for (const f of t.fronts) if (f.at.host) (f.at.host.shops ||= []).push(f); yield; const blind = look().bareSides ? yield* partyWalls(t) : [], make = tileBuilder({ ...wide.world, buildings: [...t.buildings, ...blind], parts: t.parts, roads: t.roads }), [solid, iron] = facadeMaterials(), g = new THREE.Group(), half_ = t.size / 2, cx = t.x + half_, cz = t.z + half_, oy = wide.terrain.at(cx, cz), pack = () => new Pack(cx, oy, cz);
     const parts = Array.from({ length: 4 }, () => ({ base: pack(), fine: pack(), iron: pack(), far: [] })), all = pack(), boxes = [], copy = function* (s, to, trim, b, top = Infinity) { for (let q = 0; q < s.q; q++) { if (q % 250 === 249) yield; const into = trim && small(s, q, b) ? trim : to; if ((into === trim || !trim) && s.p[q * 12 + 1] > top) continue; into.add(s, q); } };
     for (const b of [...t.buildings.filter((q) => !q.hidden), ...t.parts]) {
       if (b.custom || b.host?.custom) continue; const y = baseOf(b, wide), [x, z] = b.pts[0], part = parts[(x > cx ? 1 : 0) + (z > cz ? 2 : 0)];

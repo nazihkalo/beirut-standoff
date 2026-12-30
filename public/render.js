@@ -335,6 +335,8 @@ export class View {
   }
   /** Makes all three shadow maps redraw with the next frame. */
   redraw() { for (const s of this.suns) s.a = undefined; }
+  /** The next picture shows a place that was built unseen: its shadows, and eyes that are already used to its light. */
+  arrive() { this.sortCasters(); this.redraw(); this.fresh = true; }
   /** Small things cast no shadow into the coarser maps, where they would be under a pixel or two. */
   sortCasters() {
     const small = new THREE.Vector3(); this.scene.traverse((o) => {

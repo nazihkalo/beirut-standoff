@@ -108,6 +108,8 @@ export class Wide {
   ready(x, z, r = 200) { const T = this.city.tile, a = (v) => Math.floor(v / T); for (let i = a(x - r); i <= a(x + r); i++) for (let j = a(z - r); j <= a(z + r); j++) { const k = i + '_' + j; if (this.known.has(k) && this.tiles.get(k)?.state !== 'ready' && this.away(k, x, z) < r) return false; } return true; }
   /** Waits until the surroundings stand, for the loading screen and after a jump across town. */
   async settle(x, z, r = 260, rest = () => new Promise((d) => setTimeout(d)), most = 30000) { const end = performance.now() + most; while (!this.ready(x, z, r) && !this.dead && performance.now() < end) { this.plan(x, z); this.work(40); await rest(); } this.around(x, z, true); }
+  /** The same one frame at a time, while a blink keeps the screen black. Returns how much is still to be built: 0 means that everything left is on its way over the network. */
+  rush(x, z) { this.plan(x, z); this.around(x, z); const left = this.work(80); this.worked = performance.now(); return left; }
   /** Roads and road pieces close to the player, so that traffic does not have to search the whole city. */
   around(x, z, now) {
     if (!now && this.at && Math.hypot(this.at.x - x, this.at.z - z) < 50) return; this.at = { x, z }; const g = this.world.graph; if (!g.cells) { g.cells = new Map(); for (const e of g.edges) { const a = g.nodes[e.a], k = Math.floor(a.x / 100) + ',' + Math.floor(a.z / 100); if (!g.cells.has(k)) g.cells.set(k, []); g.cells.get(k).push(e); } }

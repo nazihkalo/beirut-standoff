@@ -7,7 +7,8 @@ const SIDE = { protest: 'the protesters', forces: 'the security forces', valet: 
 /** The address to share. A copy on somebody's own computer still shares the real site. */
 /** The pictures to choose from. Each has its own address, /c/<id>, because chat apps show the picture of the page a link leads to. */
 export const CARDS = [
-  { id: 'barricade', name: 'The barricade', line: 'Pick a side in Beirut, or just steal the tank. It runs in your browser.' },
+  { id: 'guard', name: 'Guarding the mosque', line: 'Pick a side in Beirut, or just steal the tank. It runs in your browser.' }, // the first one is what a plain link shows
+  { id: 'barricade', name: 'The barricade', line: 'I am at the barricade. Bring tires.' },
   { id: 'forces', name: 'Security forces', line: 'I am with the security forces. Come and clear the road with me.' },
   { id: 'car', name: 'On the road', line: 'Every car in Beirut is unlocked. Come for a drive.' },
   { id: 'mosque', name: 'Al-Amin Mosque', line: 'Meet me at the Al-Amin Mosque, and bring a car.' },
@@ -18,9 +19,9 @@ export const CARDS = [
   { id: 'serail', name: 'Grand Serail', line: 'Meet me outside the Grand Serail. Expect traffic.' },
   { id: 'airport', name: 'Airport Road', line: 'My flight leaves in five minutes and the airport road is closed. Help.' },
 ];
-export const cardFile = (id) => (id === 'barricade' ? '/assets/ui/share.jpg' : `/assets/cards/${id}.jpg`);
+export const cardFile = (id) => (id === CARDS[0].id ? '/assets/ui/share.jpg' : `/assets/cards/${id}.jpg`);
 export function shareLink({ side, place, ms, card } = {}, home = SITE) {
-  const u = new URL(card !== 'barricade' && CARDS.some((c) => c.id === card) ? `/c/${card}` : '/', /^https:\/\//.test(home) ? home : SITE); if (!ROLES.includes(side)) return u.href; u.searchParams.set('side', side); if (side === 'drive' || side === 'girl') return u.href;
+  const u = new URL(card !== CARDS[0].id && CARDS.some((c) => c.id === card) ? `/c/${card}` : '/', /^https:\/\//.test(home) ? home : SITE); if (!ROLES.includes(side)) return u.href; u.searchParams.set('side', side); if (side === 'drive' || side === 'girl') return u.href;
   if (PLACES.includes(place)) u.searchParams.set('place', place); if (Number.isInteger(ms) && ms > 0) u.searchParams.set('beat', ms); return u.href;
 }
 export function shareText({ side, ms, who, corners, card } = {}) {
@@ -49,7 +50,7 @@ export function makeShare(el, show, said = () => {}) {
   $('h-copy').onclick = async () => { try { await navigator.clipboard.writeText(`${now.text} ${now.link}`); note('Copied. Paste it anywhere.'); } catch { $('h-url').select(); note('Press Ctrl or Cmd and C to copy the link.'); } said('copy'); };
   $('h-native').onclick = async () => { const files = now.file && navigator.canShare?.({ files: [now.file] }) ? { files: [now.file] } : {}; try { await navigator.share({ title: 'Beirut Standoff', text: now.text, url: now.link, ...files }); said('device'); } catch (e) { if (e.name !== 'AbortError') note('That did not work. Copy the link instead.'); } };
   for (const k of ['whatsapp', 'telegram', 'x', 'save']) $('h-' + k).addEventListener('click', () => said(k));
-  let what = null, own = null, card = 'barricade', list = []; // own: the game as it looked when the dialog opened
+  let what = null, own = null, card = CARDS[0].id, list = []; // own: the game as it looked when the dialog opened
   const step = (d) => pick(list[(list.findIndex((c) => c.id === card) + d + list.length) % list.length].id);
   $('h-prev').onclick = () => step(-1); $('h-next').onclick = () => step(1); el.addEventListener('keydown', (e) => { if (e.target === $('h-url') || !['ArrowLeft', 'ArrowRight'].includes(e.code)) return; e.preventDefault(); step(e.code === 'ArrowLeft' ? -1 : 1); if (e.target.parentNode === $('h-cards')) $('h-cards').querySelector('[aria-checked=true]').focus(); });
   /** Changes the picture, and with it the message and the link. */
@@ -62,6 +63,6 @@ export function makeShare(el, show, said = () => {}) {
   return { close, open(w) {
     back = document.activeElement; what = w; const live = w.shot?.(); own = live ? crop(live) : null; list = own ? [{ id: 'now', name: 'Your game right now' }, ...CARDS] : CARDS; $('h-title').textContent = w.ms ? 'Challenge a friend' : 'Share with friends'; $('h-native').hidden = !navigator.share; $('h-save').hidden = true; $('h-shot').style.visibility = 'hidden';
     $('h-cards').replaceChildren(...list.map((c) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.id = c.id; b.title = c.name; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', c.name); let pic; if (c.id === 'now') { pic = document.createElement('canvas'); pic.width = 192; pic.height = 101; pic.getContext('2d').drawImage(own, 0, 0, 192, 101); } else { pic = new Image(); pic.alt = ''; pic.src = `/assets/cards/${c.id}-s.jpg`; } b.append(pic); b.onclick = () => pick(c.id); return b; }));
-    show(true); (navigator.share ? $('h-native') : $('h-copy')).focus({ preventScroll: true }); pick(own ? 'now' : card === 'now' ? 'barricade' : card);
+    show(true); (navigator.share ? $('h-native') : $('h-copy')).focus({ preventScroll: true }); pick(own ? 'now' : card === 'now' ? CARDS[0].id : card);
   } };
 }

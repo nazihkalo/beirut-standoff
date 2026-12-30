@@ -1,4 +1,4 @@
-// Counts visits and matches with PostHog, on the live site only: no cookies, nothing stored on the device, no recordings.
+// Counts visits and matches with PostHog, on the live site only: no cookies, no ID on the device, no recordings.
 import { SITE } from './site.js';
 const KEY = 'phc_CrDUVx3oHMGeZ2JnzwfKeCqBEQmMMgWN4pQwDYxNtxQj', HOST = 'https://us.i.posthog.com'; // the key is public by design: it can only send events
 export const live = (host) => SITE.hosts.includes(host);
@@ -33,6 +33,12 @@ export async function startStats() {
     send = (name, props, leaving, at) => posthog.capture(name, props, { ...(at && { timestamp: at }), ...(leaving && { transport: 'sendBeacon', send_instantly: true }) });
     for (const [name, props, leaving, at] of waiting.splice(0)) send(name, props, leaving, at);
   } catch { off = true; waiting.length = 0; } // an ad blocker, most likely
+}
+
+/** Follows one drive through an open city, from the first picture to the way out. Reported once, with the seconds that were really played. */
+export function driveLog(say = count) {
+  let now = null;
+  return { begin(what) { now = what; }, end(at, leaving = false) { if (!now) return; const p = { ...now, seconds: Math.round(at.seconds), landmarks: at.landmarks }; now = null; say('drive_ended', p, leaving); } };
 }
 
 /** Follows one match from start to end, and notices when someone walks away from it. */

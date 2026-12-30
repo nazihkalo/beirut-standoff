@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { count, country, declined, live, matchLog, startStats } from '../public/stats.js';
+import { count, country, declined, driveLog, live, matchLog, startStats } from '../public/stats.js';
 
 test('only the live site is counted', async () => {
   for (const h of ['beirutstandoff.app', 'www.beirutstandoff.app']) assert.ok(live(h));
@@ -15,6 +15,11 @@ test('a match is reported once: finished or quit, never both', () => {
   assert.deepEqual(got.map((g) => g[0]), ['match_started', 'match_finished', 'match_started', 'match_quit']);
   assert.deepEqual(got[1][1], { role: 'protest', place: 'serail', replay: false, won: true, seconds: 61, goals_done: 2, goals_total: 4 });
   assert.equal(got[3][2], true);
+});
+test('a drive is reported once, with the city and the seconds played', () => {
+  const got = [], log = driveLog((name, p, leaving) => got.push([name, p, !!leaving])); log.end({ seconds: 5, landmarks: 0 }); assert.equal(got.length, 0);
+  log.begin({ city: 'dubai' }); log.end({ seconds: 90.6, landmarks: 3 }, true); log.end({ seconds: 95, landmarks: 3 });
+  assert.deepEqual(got, [['drive_ended', { city: 'dubai', seconds: 91, landmarks: 3 }, true]]);
 });
 test('only the country is taken from the Cloudflare reply', () => {
   assert.deepEqual(country('ip=203.0.113.9\nloc=LB\ntls=TLSv1.3\n'), { $geoip_country_code: 'LB', $geoip_country_name: 'Lebanon' });

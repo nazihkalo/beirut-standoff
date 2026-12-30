@@ -12,7 +12,7 @@ import { GOALS, BRIEF, TITLE, WIN, MATCH } from './standoff-rules.js';
 import { LITE } from './device.js';
 import { PLACES } from './places/index.js';
 import { liftBridges } from './places/airport.js';
-import { count, startStats, matchLog } from './stats.js';
+import { count, startStats, matchLog, driveLog } from './stats.js';
 import { becomeGirl } from './girl-day.js';
 import { City } from './city.js';
 import { Wide } from './wide/index.js';
@@ -32,12 +32,13 @@ import { live, clock, crowdText, scoreText, warText, BOARDS, TOP } from './today
 import { count as countWar } from './war.js';
 import { FACTIONS } from './city-rules.js';
 import { Boards, fetchAds } from './ads/boards.js';
+import { makeRegular } from './regular.js';
 
 const $ = (id) => document.getElementById(id);
-const match = matchLog(); let played = 0;
+const match = matchLog(), drive = driveLog(); let played = 0;
 /** How far a match got, for the counts. */
 const score = (g) => { const s = g.standoff, list = GOALS[s.side]; return { seconds: MATCH - Math.max(0, s.left), goals: list.filter((q) => (s.tally[q.id] || 0) >= q.need).length, of: list.length }; };
-const quit = (leaving) => { if (game?.standoff?.side && GOALS[game.standoff.side]) match.quit(score(game), leaving); };
+const quit = (leaving) => { if (game?.standoff?.side && GOALS[game.standoff.side]) match.quit(score(game), leaving); if (game) drive.end({ seconds: game.t, landmarks: game.count('l:') }, leaving); };
 /** How many people are here, and the score everyone shares. Only the online version has them. */
 let mine = false, best = null, time = null, shown = 'protest'; // time: the player's last win before the clock ran out, { r, ms, rank }
 let war = null, ahead = 0; // the shared war for the corners, and how far the server's clock is ahead of ours
@@ -92,7 +93,7 @@ const TAB_WAS = document.title, tabName = (id) => { document.title = BEIRUT && i
 async function load(standoff = null, picked = null, as = null) { // the side to play, or nothing for the open city. `picked`: the spot chosen on the start page's map. `as`: the side the player walks around as, or null for nobody's
   const girl = standoff === 'girl'; if (girl) standoff = null; // her day happens in the open city
   const p = PLACES[(standoff && spot) || 'downtown'] || PLACES.downtown, town = standoff || girl ? CITIES.beirut : CITIES[choice.id], bare = !town.core; let TIPS = bare ? CITY_TIPS : AWAY.includes(standoff) ? TRAVEL_TIPS : standoff === 'driver' ? STUCK_TIPS : standoff ? RIOT_TIPS : girl ? GIRL_TIPS : town.sides ? ROAM_TIPS : CITY_TIPS;
-  tabName(town.id); const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: bare ? town.id : p.id, light: LITE }; count('game_chosen', what); let got = 0; reached('loading', { role: what.role });
+  tabName(town.id); const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: bare ? town.id : p.id, city: town.id, light: LITE }; count('game_chosen', what); let got = 0; reached('loading', { role: what.role });
   $('l-place').textContent = standoff ? p.id === 'airport' ? 'Airport Road' : 'Beirut Standoff' : town.name; let tip = Math.floor(Math.random() * TIPS.length); $('l-tip').textContent = words(TIPS[tip]); clearInterval(tipT); tipT = setInterval(() => { $('l-tip').textContent = words(TIPS[++tip % TIPS.length]); }, 4500);
   loading(0.12, 'Unfolding the map'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
   try {
@@ -112,22 +113,28 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     canvas.addEventListener('webglcontextlost', () => { if (canvas === $('view') && game) { count('graphics_lost', what, true); quit(true); restart('Your device ran low on graphics memory, so the game had to stop. Close other tabs, then pick a side to go again.'); } }, { signal: g.abort.signal }); // goes with its game: a listener left behind kept the whole old city in memory
     if (wide) { loading(0.85, here.place.map.words.load); wide.join(g); await wide.settle(g.me.x, g.me.z); if (id !== loadNo) return; if (bare) g.crowd.fill(); } if (settings.quality !== 'auto') g.setQuality(settings.quality);
     g.found = new Set(keep.get(place, [])); g.onFound = () => keep.set(place, [...g.found]); const first = g.cars[0].color; g.restore(standoff || girl ? null : keep.get(place + ':money', null)); let saved = ''; g.persist = () => { if (standoff || girl) return; const now = JSON.stringify(g.save()); if (now !== saved) { saved = now; keep.set(place + ':money', g.save()); } if (g.city) keep.set(place + ':city', g.city.save()); }; const t = setInterval(() => (g.dead ? clearInterval(t) : g.persist()), 1500);
-    if (standoff) { loading(0.88, 'Filling the street'); await paint(); g.standoff = new Standoff(g); if (!g.standoff.at) throw new Error('No street here is wide enough for the standoff.'); g.standoff.done = (won) => { const sc = score(g), ms = Math.round(sc.seconds * 1000); match.finish(sc, won); time = won && g.standoff.left > 0 ? { r: g.standoff.side, ms } : null; crowd?.finish(won, time?.ms); setTimeout(() => { if (g === game) { const s = g.standoff, list = GOALS[s.side], n = list.filter((q) => (s.tally[q.id] || 0) >= q.need).length; const again = `You finished ${n} of ${list.length} goals. Stay as long as you like.`; if (s.side === 'landed') return sides(won ? 'Welcome home' : 'Still at the airport', `${won ? 'You are out, and so is your suitcase. Lunch is getting cold.' : 'Five minutes, and your cousin had to move the car.'} ${again}`); if (s.side === 'flight') return sides(won ? 'You made it' : 'You missed your flight', `${won ? 'You are at the airport on time. The flight is delayed, of course.' : 'The gate has closed. There is another flight tomorrow, inshallah.'} ${again}`); if (s.side === 'driver') return sides(won ? 'You made it' : 'Still stuck', `${won ? p.id === 'airport' ? 'You are through, and only a little late. The plane is even later.' : 'You are through. The bakery closed ten minutes ago.' : 'Five minutes, and you can still see where you started.'} ${again}`); sides(won ? 'Mission complete' : 'Mission failed', `${s.over === 'protest' ? 'The protesters hold the street.' : 'The security forces have reopened the road.'} ${again}`); } }, 1800); }; }
+    if (standoff) { loading(0.88, 'Filling the street'); await paint(); g.standoff = new Standoff(g); if (!g.standoff.at) throw new Error('No street here is wide enough for the standoff.'); g.standoff.done = (won) => { const sc = score(g), ms = Math.round(sc.seconds * 1000); match.finish(sc, won); regular.finished(won); time = won && g.standoff.left > 0 ? { r: g.standoff.side, ms } : null; crowd?.finish(won, time?.ms); setTimeout(() => { if (g === game) { const s = g.standoff, list = GOALS[s.side], n = list.filter((q) => (s.tally[q.id] || 0) >= q.need).length; const again = `You finished ${n} of ${list.length} goals. Stay as long as you like.`; if (s.side === 'landed') return sides(won ? 'Welcome home' : 'Still at the airport', `${won ? 'You are out, and so is your suitcase. Lunch is getting cold.' : 'Five minutes, and your cousin had to move the car.'} ${again}`); if (s.side === 'flight') return sides(won ? 'You made it' : 'You missed your flight', `${won ? 'You are at the airport on time. The flight is delayed, of course.' : 'The gate has closed. There is another flight tomorrow, inshallah.'} ${again}`); if (s.side === 'driver') return sides(won ? 'You made it' : 'Still stuck', `${won ? p.id === 'airport' ? 'You are through, and only a little late. The plane is even later.' : 'You are through. The bakery closed ten minutes ago.' : 'Five minutes, and you can still see where you started.'} ${again}`); sides(won ? 'Mission complete' : 'Mission failed', `${s.over === 'protest' ? 'The protesters hold the street.' : 'The security forces have reopened the road.'} ${again}`); } }, 1800); }; }
     else { loading(0.88, 'Filling the streets'); await paint(); if (girl) becomeGirl(g); g.city = new City(g, girl ? null : keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, raised: (c, f) => crowd?.flag(c, f), war: warNow, changed: () => g.persist() }); if (picked && !girl) g.city.become(as); if (war && town.sides) g.city.sync(war); }
     if (p.id === 'downtown' && town.sides) { const l = await ads; if (id !== loadNo) return; if (l) g.boards = new Boards(g, l, (to) => { document.exitPointerLock?.(); window.open(to, '_blank', 'noopener'); count('billboard_opened', { shop: to.startsWith('/') }); }); } // boards are named after their place downtown, and the other two streets have a middle of their own
     loading(0.92, 'Polishing the light'); await paint(); try { await g.view.warm?.(); } catch (e) { console.warn('warm-up skipped:', e.message); }
     show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; if (!standoff && (girl || picked)) g.city.arrive(!picked || picked.usual ? null : !picked.place && g.city.town?.start(picked.id) || { x: picked.x, z: picked.z, node: atlas.nearest(g, picked.x, picked.z) }); if (wide && (girl || picked)) await wide.settle(g.me.x, g.me.z); if (g !== game) return; if (picked?.board) g.boards?.visit(picked.board); const chosenSpot = standoff || picked || girl ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
     status(''); reached('playing'); count('game_loaded', { ...what, download: Math.round(got / 100) / 10, seconds: Math.round((performance.now() - from) / 100) / 10 });
+    regular.played(); if (!standoff) drive.begin(what);
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
     if (town.sides) crowd?.enter(girl ? 'girl' : 'drive'); if (crowd && $('n-others').checked) { const asked = $('n-name').value.trim(); g.others = new Together(g, asked, (n) => { if (asked && n.startsWith('Guest ') && n !== asked) ui.toast(`That name cannot be used here. The others see you as ${n}`); g.others.hinted = performance.now() + 6e3; }); } window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
     if (!girl) ui.toast((home === first ? 'Your ride is the orange one' : 'Your car is parked nearby') + '. Press N for the map' + (shopNote ? `. ${shopNote}` : ''));
-    hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction; if (!side) ui.moment('begin', here.place.map.words.open, here.place.map.words.opened, here.place.map.words.welcome, 6500); else if (as) ui.moment('begin', here.place.map.words.open, `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
+    hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction, open = here.place.map.words.open, hello = regular.name() ? `${open}, ${regular.name()}` : open; payday(g); if (!side) ui.moment('begin', hello, here.place.map.words.opened, here.place.map.words.welcome, 6500); else if (as) ui.moment('begin', hello, `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
   } catch (err) { if (id === loadNo) { loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); count('load_failed', { ...what, ...describe(err), reason: String(err?.message || err?.type || err).slice(0, 160) }); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
   if (id === loadNo) busy(false);
 }
 
+/** The money for coming back, paid out in the open city, where it can be spent. */
+function payday(g) {
+  const got = regular.collect(); if (!got) return; g.cash += got.cash; g.persist(); ui.reward(got.cash); const d = got.news, sum = `$${got.cash.toLocaleString('en')}`;
+  ui.moment('place', !d ? 'Waiting for you' : d.run > 1 ? `Day ${d.run} in a row` : 'Welcome back', d?.title || sum, d?.title ? `Your new name around here, and ${sum}` : 'Come back tomorrow and it is more', 5200);
+}
 /** Choose a side, before the standoff and again after it. */
-function sides(title, text) { modal('pause', false); $('v-title').textContent = title; $('v-text').textContent = text; show('v-away', game.world.place.id === 'airport'); drawTime(); game.paused = true; game.keys.clear(); document.exitPointerLock?.(); audio.engine(-1, 0, false); modal('sides', true); $('sides').scrollTop = 0; $('v-keep').focus({ preventScroll: true }); }
+function sides(title, text) { modal('pause', false); $('v-title').textContent = title; $('v-text').textContent = text; const more = regular.line(); $('v-streak').textContent = more; show('v-streak', !!more); show('v-away', game.world.place.id === 'airport'); drawTime(); game.paused = true; game.keys.clear(); document.exitPointerLock?.(); audio.engine(-1, 0, false); modal('sides', true); $('sides').scrollTop = 0; $('v-keep').focus({ preventScroll: true }); }
 /** Puts the end screen away and leaves the player in the street, without the clock and the goals. */
 function keepPlaying() {
   const s = game.standoff, first = !s.free; if (!s.carryOn()) return; modal('sides', false); for (const i of ['front', 'goals']) show(i, false); game.paused = false; document.activeElement?.blur();
@@ -180,10 +187,12 @@ $('v-leave').addEventListener('click', () => { modal('sides', false); $('leave')
 const DAYS = { drive: ['Free roam', 'Go anywhere and take any car. Work for three sides, switch when it suits you, and hold the corners.'], driver: ['Stuck in traffic', 'You only went out for bread. Honk, yell, and squeeze through.'], landed: ['Just landed', 'Get your suitcase out of the airport and into town.'], flight: ['Catch your flight', 'Get your suitcase through the protest to the airport.'],
   protest: ['The mission', 'Block the road with burning tires and push the soldiers back.'], forces: ['The mission', 'Push the crowd back and open the road.'], girl: ['A very busy day', 'Pilates, matcha, then gossip with the girls in Saifi Village. Your nails are done and nobody rushes you.'] };
 const ROAM = { protest: 'Go anywhere as one of the protesters. The crowd hides you from the patrol, and there is work for you downtown.', forces: 'Go anywhere in uniform. Take any vehicle you like, tanks too, and nobody reports you.' };
+/** Under which name this browser keeps what was found and earned in a city. */
+const cityKey = (id) => { const c = CITIES[id]; return `found:${(+c.home.lat).toFixed(3)},${(+c.home.lon).toFixed(3)}`; };
 const HOME = `found:${(+PLACES.downtown.lat).toFixed(3)},${(+PLACES.downtown.lon).toFixed(3)}:city`, saved = () => keep.get(HOME, null);
 let who = 'walk', day = 'drive', place = MISSIONS.find((m) => m.place === spot); if (['protest', 'forces'].includes(saved()?.faction)) who = saved().faction;
 const startMap = new StartMap($('n-map'), (p) => { place = p; if (p.place) keep.set('place', p.place); spot = p.place || 'downtown'; day = ''; lineup(); step('who'); }, () => { const at = saved()?.at; return Array.isArray(at) && at.length === 2 && at.every(Number.isFinite) && Math.hypot(...at) > 150 ? at : null; });
-function step(name) { for (const i of ['home', 'map', 'who']) show('n-' + i, i === name); $('start').dataset.step = name; $('start').scrollTop = 0; status(''); if (name === 'map') startMap.open(); if (name === 'home') $('n-play').focus({ preventScroll: true }); else $('n-' + name).querySelector('h2').focus({ preventScroll: true }); }
+function step(name) { if (name === 'home') regular.draw(), again(); for (const i of ['home', 'map', 'who']) show('n-' + i, i === name); $('start').dataset.step = name; $('start').scrollTop = 0; status(''); if (name === 'map') startMap.open(); if (name === 'home') $('n-play').focus({ preventScroll: true }); else $('n-' + name).querySelector('h2').focus({ preventScroll: true }); }
 /** What this character can do at this place. The first one is the suggestion. */
 const waysFor = () => (who === 'girl' ? ['girl'] : who !== 'walk' ? place.place ? [who, 'drive'] : ['drive'] : place.place === 'airport' ? ['landed', 'flight', 'driver', 'drive'] : place.place ? ['driver', 'drive'] : ['drive']);
 function lineup() {
@@ -194,15 +203,22 @@ function lineup() {
 }
 $('n-play').addEventListener('click', () => (choice.other ? load() : step('map'))); for (const b of document.querySelectorAll('#start .back')) b.addEventListener('click', () => step(b.closest('#n-who') ? 'map' : 'home'));
 for (const b of $('n-line').children) b.addEventListener('click', () => { who = b.dataset.who; day = ''; lineup(); });
-$('n-go').addEventListener('click', () => load(day === 'drive' ? null : day, place, who === 'walk' ? null : who));
+$('n-go').addEventListener('click', () => { const { id, name, x, z, place: p, pic, usual } = place; keep.set('again', { who, day, at: { id, name, x, z, place: p, pic, usual } }); load(day === 'drive' ? null : day, place, who === 'walk' ? null : who); });
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && !$('start').hidden && $('loading').hidden && ['credits', 'board', 'share'].every((i) => $(i).hidden) && $('start').dataset.step !== 'home') step($('start').dataset.step === 'who' ? 'map' : 'home'); });
 /** Playing with others in the open city. Only the online version has them. */
 $('n-others').checked = keep.get('others', true); $('n-name').value = keep.get('name', ''); const named = () => show('n-named', $('n-others').checked); named();
 $('n-others').addEventListener('change', (e) => { keep.set('others', e.target.checked); named(); }); $('n-name').addEventListener('change', (e) => { const n = e.target.value.trim(); keep.set('name', n); $('v-name').value = n; });
 $('n-together').addEventListener('submit', (e) => { e.preventDefault(); $('n-name').blur(); $(choice.other ? 'n-play' : 'n-go').click(); });
 lineup();
+let regular = null;
 /** Which city. In one without sides there is nobody to be but yourself, so the steps with the map of the missions and the characters are left out. */
-const asked = new URLSearchParams(location.search).get('side'), direct = BEIRUT || asked === 'drive' ? asked : null, choice = new CityChoice([...ALL, 'girl'].includes(direct) ? 'beirut' : cityId(), (id) => { status(''); tabName(id); if (BEIRUT && id === 'beirut') lineup(); else show('n-together', !!crowd); });
+const asked = new URLSearchParams(location.search).get('side'), direct = BEIRUT || asked === 'drive' ? asked : null, choice = new CityChoice([...ALL, 'girl'].includes(direct) ? 'beirut' : cityId(), (id) => { status(''); tabName(id); if (BEIRUT && id === 'beirut') lineup(); else show('n-together', !!crowd); if (regular) regular.draw(), again(); });
+/** What this browser remembers of the player: days in a row, and the last game they picked. */
+regular = makeRegular(keep, count, () => { const at = cityKey(choice.id), f = keep.get(at, []), n = Array.isArray(f) ? f.filter((i) => String(i).startsWith('l:')).length : 0, cash = keep.get(at + ':money', null)?.cash | 0; return [n && `${n} ${n === 1 ? 'landmark' : 'landmarks'} found`, cash > 0 && `$${cash.toLocaleString('en')} in your pocket`]; }, (n) => { $('n-name').value = $('v-name').value = n; }, () => BEIRUT && choice.other);
+function last() { const l = keep.get('again', null), a = l?.at, m = a?.place ? MISSIONS.find((q) => q.place === a.place) : a && Number.isFinite(a.x) && Number.isFinite(a.z) && typeof a.name === 'string' ? a : null, b = m && [...$('n-line').children].find((q) => q.dataset.who === l.who); return b && Object.hasOwn(DAYS, l.day) ? { who: l.who, day: l.day, at: m, as: b.getAttribute('aria-label') || b.textContent.trim() } : null; }
+function again() { const l = last(); show('n-again', !!l && !choice.other); if (l) $('n-again').lastElementChild.textContent = `${l.as}, ${l.at.name}`; }
+$('n-again').addEventListener('click', () => { const l = last(); if (!l) return; who = l.who; day = l.day; place = l.at; spot = place.place || 'downtown'; lineup(); $('n-go').click(); });
+regular.draw(); again();
 
 /** A job that is still being written, or waiting for a yes, is off the table once the player starts another. */
 function noOffer() { ++missionNo; talk = null; show('phone', false); show('job', false); }

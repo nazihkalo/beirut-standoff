@@ -53,7 +53,7 @@ The map (N, or click the small one) shows all of it. Set a marker there, or pay 
 On the live site the eight corners are shared by everyone. A flag one player raises changes the city for all of them, each corner earns its side a point a minute, and at midnight in Beirut the side with the most points wins the day. Flags stay up overnight; points start over.
 When one side holds five corners or more, its rivals sometimes send a street crew, which is not a player, and the game says so. A local copy has no shared war: there the game itself plays the other sides.
 `public/war.js` has the rules, used by both the page and the server. To try it on your own computer: `node cloudflare/build.mjs && npx wrangler dev --local --host localhost:8787`.
-The share window offers ten pictures (`public/share.js`, `public/assets/cards/`). Each has its own link, such as `/c/mosque`, so WhatsApp or X shows the chosen picture; `cloudflare/build.mjs` makes those pages.
+The share window offers eleven pictures (`public/share.js`, `public/assets/cards/`). Each has its own link, such as `/c/mosque`, so WhatsApp or X shows the chosen picture; `cloudflare/build.mjs` makes those pages.
 On foot, press I for an IQOS break (`public/iqos.js`): load the stick, wait for the lights, two puffs. It is only a joke and changes nothing in the game. Drivers and travellers can do it too; protesters and security forces in a standoff cannot.
 
 The start page also has a Matcha Girl. She plays in the open city, but with a day of her own (`public/girl-rules.js` for the words and places, `public/girl-day.js` for the scenes): hold a pose at Pilates, order a matcha, then gossip with two friends at a table in Saifi Village. Her looks are in `public/girl.js`, and her make-up and clothes are painted in the shader of `public/people.js` (suit 5). She is invented, and so are the studio and the matcha bar. Her bag carries no brand. Her visits save no money or standing, so they never touch your own game.
@@ -86,8 +86,9 @@ The address goes to OpenStreetMap's Nominatim search, and its coordinates to pub
 Business names are read from Overture's public files, which only sees which part of the file was read.
 Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordinates in the file names; delete that folder to clear them.
 
-The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, which share button was used, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
-It runs without cookies or anything stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
+The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, which share button was used, how long a drive through an open city lasted and how many landmarks it found, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
+Once a day it also counts the date this browser first played, how many days it has played, and how many in a row (`public/streak.js`), to see how many people come back. Those dates are kept in the browser, where they also run the streak on the start page. No name or ID goes with them.
+It runs without cookies or an ID stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.
 `cloudflare/street.mjs` (a Durable Object) keeps the date, that day's totals for protesters, security forces and travellers, the leaderboard, and which side holds each corner. It never stores who raised a flag. `public/today.js` is the part in the page.

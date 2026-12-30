@@ -56,6 +56,8 @@ When one side holds five corners or more, its rivals sometimes send a street cre
 The share window offers eleven pictures (`public/share.js`, `public/assets/cards/`). Each has its own link, such as `/c/mosque`, so WhatsApp or X shows the chosen picture; `cloudflare/build.mjs` makes those pages.
 On foot, press I for an IQOS break (`public/iqos.js`): load the stick, wait for the lights, two puffs. It is only a joke and changes nothing in the game. Drivers and travellers can do it too; protesters and security forces in a standoff cannot.
 
+Behind the menu, landmarks of the city take turns (`public/backdrop.js`, pictures in `public/assets/title`). Visitors who ask for less motion or save data see one still picture. To add one, take it with `tools/city/shot.mjs`, with the landmark right of the middle, and add it to `VIEWS`.
+
 The start page also has a Matcha Girl. She plays in the open city, but with a day of her own (`public/girl-rules.js` for the words and places, `public/girl-day.js` for the scenes): hold a pose at Pilates, order a matcha, then gossip with two friends at a table in Saifi Village. Her looks are in `public/girl.js`, and her make-up and clothes are painted in the shader of `public/people.js` (suit 5). She is invented, and so are the studio and the matcha bar. Her bag carries no brand. Her visits save no money or standing, so they never touch your own game.
 `city-rules.js` has the rules and the jobs, `city.js` runs them, and `atlas.js` is the map.
 
@@ -70,6 +72,25 @@ To bake the map again: `node tools/city/fetch.mjs` downloads the sources into `.
 The start screen, the pause menu and the end of a mission can share a link with a picture of the game. After a mission the link carries your time (`/?side=protest&place=downtown&beat=95000`), and your friend sees it as the time to beat.
 The time in a link is not checked, so anybody can edit it. It never reaches the leaderboard. See `public/share.js`.
 
+## Friends
+
+Every shared link carries the code of whoever shares it (`?ref=`). Opening it makes the two people friends. The Friends window (start page and pause menu) shows who is online and what they are playing, and a friend can be invited: Join leads to the same mission, or to the same street corner in the open city. An invitation to somebody who is away waits for a day. Each player can have a name and a picture.
+There are no accounts to sign up for. The first time somebody shares, opens Friends or comes through a friend's link, `cloudflare/friends.mjs` (a Durable Object with its own database) makes them a profile, and their browser keeps the secret key to it. Somebody who clears their browser, or plays on another device, starts with a new one.
+`public/friends-rules.js` has the rules and the words, `public/friends.js` the page. Like the leaderboard, friends exist only online; to try them on your own computer: `node cloudflare/build.mjs && npx wrangler@4 dev --local --port 8787`, then open `localhost:8787` and `127.0.0.1:8787` as two different players. A link shared from a local copy leads to the real site, so copy only its `?ref=` part.
+
+What PostHog counts about it, never with a code or a name:
+
+| Event | When | Details |
+| --- | --- | --- |
+| `share_opened` | the share window opens | `from` (start, pause, mission_end, friends), `role` |
+| `shared` | a share button is used | `via` (copy, device, whatsapp, telegram, x, save), `card`, `from`, `role`, `challenge`, `has_ref` |
+| `referral_opened` | somebody arrives through a friend's link | `new_here`: never played before |
+| `friend_added` | that made a new friendship | `new_here` |
+| `referral_played` | they start their first game after it | `new_here`, `role` |
+| `friends_opened`, `friend_invited`, `invite_answered`, `friend_removed`, `profile_picture`, `profile_deleted` | what the names say | |
+
+`shared` counts a tap on WhatsApp, Telegram or X, not whether the message was sent.
+
 ## Where things are
 - `server.mjs`, `fetchkit.mjs`: address search, map download, mission writer. Only reachable from this computer.
 - `shops.mjs`, `public/shops.js`, `public/storefronts.js`: real business names, which wall each goes on, and how it looks.
@@ -78,6 +99,7 @@ The time in a link is not checked, so anybody can edit it. It never reaches the 
 - `public/landmarks/`: hand-built models of real Beirut landmarks (the Mohammad Al-Amin Mosque, cathedrals, Martyrs' Square, the Egg and more).
 - `public/places/beirut.js`: what real photos show about 250 Beirut buildings: style, colour, floors.
 - `public/people.js`, `cars.js`, `crowd.js`: people, cars, and what they do. `public/render.js`: shadows, bounced light, sunlight in the air, reflections on wet ground, eye adaptation, quality levels. `public/sky.js`: the sun and the clouds.
+- `public/main.js`: the start page, and everything that starts, pauses or ends a game. It works before the game itself (`public/heavy.js`, with three.js) has arrived, so it may not import anything that needs three.js.
 - `public/game.js`, `play.js`, `mission.js`, `screens.js`, `hud.js`: driving, walking, traffic, patrols, jobs, garage, screens.
 - `tools/`: scripts that made some of the assets, kept for reference. Paths starting with BUILD/ and the source downloads are not included; the CREDITS.md files say where from.
 
@@ -88,7 +110,7 @@ Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordin
 
 Each live site counts visits and matches in its own PostHog project (`public/stats.js`, keys in `cloudflare/sites.mjs`): which mission and place, how long it took to load, how the match ended, which share button was used, how long a drive through an open city lasted and how many landmarks it found, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
 Once a day it also counts the date this browser first played, how many days it has played, and how many in a row (`public/streak.js`), to see how many people come back. Those dates are kept in the browser, where they also run the streak on the start page. No name or ID goes with them.
-It runs without cookies or an ID stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
+It counts shares and arrivals through shared links, but takes the friend's code out of every address first. It runs without cookies or an ID of its own, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.
 `cloudflare/street.mjs` (a Durable Object) keeps the date, that day's totals for protesters, security forces and travellers, the leaderboard, and which side holds each corner. It never stores who raised a flag. `public/today.js` is the part in the page.
@@ -98,6 +120,8 @@ The count is hidden while fewer than five people are here. A local copy has neit
 
 In the open city, players of the live site can see each other (`public/together.js`, rules in `public/together-rules.js`). `cloudflare/roam.mjs` (a second Durable Object, one per room of 60 people) passes on each player's typed name, clothes, vehicle and position in the game, and stores none of it. Names go through the same filter as the leaderboard, and there is no chat: players can only wave (G) and honk. Traffic, walkers, jobs and money stay separate for every player. The start page has a switch for it.
 Each room takes a fixed number of messages per day (`BUDGET`), so that a busy day cannot use up the free plan and take the leaderboard down with it. After that everybody plays on alone until midnight UTC.
+
+For friends (see above), `cloudflare/friends.mjs` stores a random code, a digest of the key, the name, the picture if there is one, the list of friends, open invitations, and when somebody was last here. Only friends see these. No email and no address. Anybody can delete their profile in the Friends window; profiles without friends go after 60 days without a visit, all others after 400.
 
 ## Real street photos
 Press V (Real on a phone) for the closest real photo, from Mapillary. It needs `MAPILLARY_ACCESS_TOKEN` in `.env`, here or one folder up. The token
@@ -130,7 +154,7 @@ Three places ship with the game (`public/places/index.js`): downtown, in front o
 
 ## Phones
 
-Touch devices get a lighter game (`public/device.js`): half-size pictures from `public/assets-s`, smaller shadows, and no second copies in memory. Run `npm run small` after changing a picture. Add `?lite=1` or `?lite=0` to the address to force either version.
+Touch devices get a lighter game (`public/lite.js` decides, `public/device.js` does the work): half-size pictures from `public/assets-s`, smaller shadows, and no second copies in memory. Run `npm run small` after changing a picture. Add `?lite=1` or `?lite=0` to the address to force either version.
 
 ## Online version (Cloudflare Workers)
 

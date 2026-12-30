@@ -1,6 +1,7 @@
 // Counts visits and matches with PostHog, on the live site only: no cookies, no ID on the device, no recordings.
-const KEY = 'phc_CrDUVx3oHMGeZ2JnzwfKeCqBEQmMMgWN4pQwDYxNtxQj', HOST = 'https://us.i.posthog.com'; // the key is public by design: it can only send events
-export const live = (host) => /^(www\.)?beirutstandoff\.app$/.test(host);
+import { SITE } from './site.js';
+const KEY = SITE.stats, HOST = 'https://us.i.posthog.com'; // each site has a PostHog project of its own. The key is public by design: it can only send events
+export const live = (host) => SITE.hosts.includes(host);
 
 /** Browsers can say that their owner does not want to be counted. */
 export const declined = (nav) => nav?.doNotTrack === '1' || nav?.globalPrivacyControl === true;
@@ -32,6 +33,12 @@ export async function startStats() {
     send = (name, props, leaving, at) => posthog.capture(name, props, { ...(at && { timestamp: at }), ...(leaving && { transport: 'sendBeacon', send_instantly: true }) });
     for (const [name, props, leaving, at] of waiting.splice(0)) send(name, props, leaving, at);
   } catch { off = true; waiting.length = 0; } // an ad blocker, most likely
+}
+
+/** Follows one drive through an open city, from the first picture to the way out. Reported once, with the seconds that were really played. */
+export function driveLog(say = count) {
+  let now = null, had = 0;
+  return { begin(what, found = 0) { now = what; had = found; }, end(at, leaving = false) { if (!now) return; const p = { ...now, seconds: Math.round(at.seconds), landmarks: at.landmarks - had }; now = null; say('drive_ended', p, leaving); } };
 }
 
 /** Follows one match from start to end, and notices when someone walks away from it. */

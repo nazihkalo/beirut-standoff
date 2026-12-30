@@ -5,6 +5,7 @@ import { ROOMS } from './roam.mjs';
 export { Street } from './street.mjs';
 export { Roam } from './roam.mjs';
 export { Ads } from './ads.mjs';
+export { Wanted } from './wanted.mjs';
 
 const json = (v, status = 200) => new Response(typeof v === 'string' ? v : JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
@@ -37,6 +38,9 @@ const ask = (path, env, what) => {
   return fetch('https://graph.mapillary.com' + path, { headers: { Authorization: 'OAuth ' + env.MAPILLARY_ACCESS_TOKEN }, signal: AbortSignal.timeout(30000) }).then((r) => { if (!r.ok) throw new HttpError(502, what); return r; }, () => { throw new HttpError(502, what); });
 };
 
+/** Cities besides Beirut whose players meet in a room of their own: the same as in public/cities/index.js, which would bring the whole game along. */
+const OTHERS = ['dubai', 'manama', 'kuwait'];
+
 async function handle(req, env, ctx) {
   const url = new URL(req.url), q = url.searchParams, path = url.pathname;
   const live = path === '/api/live' ? env.STREET : path === '/api/roam' ? env.ROAM : null;
@@ -45,7 +49,10 @@ async function handle(req, env, ctx) {
     if (req.headers.get('Upgrade') !== 'websocket' || !live) throw new HttpError(404, 'Not found.');
     if (env.LIVE_LIMIT && !(await env.LIVE_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'local' })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
     const join = (name, at) => live.get(live.idFromName(name)).fetch(new Request(at, { headers: { Upgrade: 'websocket' } })); // the visitor's address stays here
+    const shown = env.CITIES?.split(','); // which cities this site has, see wrangler.cities.jsonc; without it all of them
     if (path === '/api/live') return join('beirut', url);
+    const city = q.get('city'); if (city !== null) { if (!OTHERS.includes(city) || (shown && !shown.includes(city))) throw new HttpError(404, 'Not found.'); const r = await join(`${city}-0`, `${url.origin}/api/roam?room=${ROOMS - 1}`); if (r.status !== 409) return r; throw new HttpError(503, 'Too many players right now.'); } // one room, with the smallest share of messages
+    if (shown && !shown.includes('beirut')) throw new HttpError(404, 'Not found.');
     for (let k = 0; k < ROOMS; k++) { const r = await join(`room-${k}`, `${url.origin}/api/roam?room=${k}`); if (r.status !== 409) return r; } // the first room with space, so that people meet
     throw new HttpError(503, 'Too many players right now.');
   }
@@ -57,6 +64,7 @@ async function handle(req, env, ctx) {
   if (limit && !(await limit.limit({ key: who })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
 
   if (path.startsWith('/api/ads/')) return ads();
+  if (path === '/api/wanted' && ['GET', 'POST'].includes(req.method)) { if (!env.WANTED) throw new HttpError(404, 'Not found.'); return env.WANTED.get(env.WANTED.idFromName('all')).fetch(req); } // requests for the next city, on Mishwar only
   if (path === '/api/mission' && req.method === 'POST') return json({ off: true }); // missions are written on the owner's computer only
   if (req.method !== 'GET') throw new HttpError(405, 'Not found.');
   if (path === '/api/geocode') {

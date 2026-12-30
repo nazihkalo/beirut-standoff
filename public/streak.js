@@ -1,5 +1,6 @@
 // Days in a row: the rules. One play a day counts, whatever it is. No drawing and no storage here, see regular.js for that.
-export const TITLES = [[30, 'Beirut legend', 10000], [14, 'Everybody’s cousin', 5000], [7, 'Neighbour', 2000], [3, 'Regular', 500]]; // days in a row, what the city calls you, extra money
+import { SITE } from './site.js';
+export const TITLES = [[30, SITE.standoff ? 'Beirut legend' : 'Local legend', 10000], [14, 'Everybody’s cousin', 5000], [7, 'Neighbour', 2000], [3, 'Regular', 500]]; // days in a row, what the city calls you, extra money
 const DAY = /^\d{4}-\d\d-\d\d$/, whole = (v, min = 0) => (Number.isInteger(v) && v >= min ? v : min);
 /** The player's own calendar day, not the one in Beirut: a streak ends at their midnight. */
 export const dayOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -3,17 +3,18 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setFetcher } from '../public/wide/net.js';
 import { loadCity } from '../public/wide/data.js';
+import { enter } from '../public/cities/here.js';
 import { Terrain } from '../public/wide/terrain.js';
 import { growGraph } from '../public/wide/graph.js';
 import { parseWorld, onRoad, solemn, nodesNear } from '../public/world.js';
 import { field, join } from '../public/play.js';
 import { spread, JOBS, EVENTS, CityRun } from '../public/city-rules.js';
-import { RUNS, starts, stops, sights, districts, districtAt, offLimits, around, lastSpot, stopAt } from '../public/wide/places.js';
+import { runs, starts, stops, sights, districts, districtAt, offLimits, around, lastSpot, stopAt } from '../public/wide/places.js';
 import { View, tilesIn, levelFor, wayTo, search, streets, plain, rankOf, distance, LEVELS, PX } from '../public/wide/atlas.js';
 
 const file = (u) => readFile(new URL('../public/' + u, import.meta.url));
 setFetcher(async (u) => { const b = await file(u); return { json: async () => JSON.parse(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) }; });
-const map = JSON.parse(await file('places/map/world.json')), fresh = () => parseWorld(map, 33.8953, 35.506), alone = fresh(), world = fresh(), city = await loadCity(), terrain = new Terrain(city);
+await enter('beirut'); const RUNS = runs(), map = JSON.parse(await file('places/map/world.json')), fresh = () => parseWorld(map, 33.8953, 35.506), alone = fresh(), world = fresh(), city = await loadCity(), terrain = new Terrain(city);
 world.wide = { city, terrain, closed: (x, z) => !terrain.inside(x, z, 40) || terrain.sea(x, z) }; growGraph(world.graph, city.roads, new Set(world.roads.map((r) => r.id)));
 const g = world.graph, main = new Set(g.main), seen = sights(world), all = stops(world, seen);
 

@@ -2,6 +2,8 @@
 // Neighbouring squares must agree to the last digit along their border, or cracks open. So everything here comes from data that covers
 // the whole city (roads, the far view's outlines, the coast) or from areas that every square they touch knows, never from "what is loaded now".
 import { WallGrid } from '../world.js';
+import { here } from '../cities/here.js';
+import { streets, shore } from '../cities/gulf.js';
 import { styles, FAST, PAVERS, STAIRS, TURNED } from './ground-street.js';
 
 export const CELL = 1.5, SPAN = 160, M = 16, N = SPAN + 1 + 2 * M, DIP = 0.11; // M nodes beyond each border, so that blurring and trimming see the same there
@@ -11,11 +13,10 @@ export const flat = (r) => !r.bridge && !r.tunnel;
 export const cobbled = (r) => /sett|cobble|paving_stones/.test(r.surface);
 
 /** The race track of the Hippodrome is mapped as a pitch with the lawn inside it on top. */
-export const track = (a) => a.kind === 'pitch' && /Hippodrome/.test(a.name);
-/** 0 to 1: is this stretch of shore a beach? The same two stretches as kindAt() in sea-shore.js (Ramlet el Baida and Ouzai), fading out at their ends. */
-const BEACHES = [[-2880, -2000, 1300, 2790], [-1e5, -1900, 3540, 4700]];
-export const sandy = (x, z) => { let m = 0; for (const [a, b, c, d] of BEACHES) m = Math.max(m, Math.min(x - a, b - x, z - c, d - z) / 14); return Math.min(1, m); };
-const beach = (x, z, s) => BEACHES.some(([a, b, c, d]) => x < b && x + s > a && z < d && z + s > c);
+export const track = (a) => a.kind === 'pitch' && !!streets().ground.track?.test(a.name);
+/** 0 to 1: is this stretch of shore a beach? `beaches` of the city's shore, the same stretches as kindAt() in sea-shore.js: [x from, x to, z from, z to], fading out at their ends. */
+export const sandy = (x, z) => { let m = 0; for (const [a, b, c, d] of shore().beaches) m = Math.max(m, Math.min(x - a, b - x, z - c, d - z) / 14); return Math.min(1, m); };
+const beach = (x, z, s) => shore().beaches.some(([a, b, c, d]) => x < b && x + s > a && z < d && z + s > c);
 
 /** Whole-city lookups, made once. */
 export class Town {
@@ -137,7 +138,7 @@ export class Field {
       }); if (w > 50000) { w = 0; yield; }
     }
     yield; for (const s of town.decked(X - 30, Z - 30, X + (N - 1) * CELL + 30, Z + (N - 1) * CELL + 30)) { w += this.stamp(s[0], s[1], s[2], s[3], s[4] + 14, (k, q) => { top[k] = Math.min(top[k], sm((q - s[4] - 2) / 12)); }); if (w > 60000) { w = 0; yield; } }
-    let any = false; for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { if (!ws[k]) continue; const o = Math.max(Math.abs(X + i * CELL), Math.abs(Z + j * CELL)) - 720; let e = sum[k] / ws[k] * top[k] * Math.max(0, Math.min(1, o / 12)); if (Math.abs(e) < 0.004) e = 0; sum[k] = e; if (e) any = true; }
+    let any = false; for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { if (!ws[k]) continue; const o = Math.max(Math.abs(X + i * CELL), Math.abs(Z + j * CELL)) - here.place.core; let e = sum[k] / ws[k] * top[k] * (here.place.core ? Math.max(0, Math.min(1, o / 12)) : 1); if (Math.abs(e) < 0.004) e = 0; sum[k] = e; if (e) any = true; }
     if (any) this.extra = sum; yield;
   }
   /** `water`: metres to the water's edge, positive on land; null on a square without water. `extra`: beaches slope down to the sea. */

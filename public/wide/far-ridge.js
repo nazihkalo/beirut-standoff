@@ -1,13 +1,12 @@
-// Mount Lebanon and the coast beyond the map. The crest line follows the real summits (rounded positions and heights); the spurs and valleys between are invented.
+// Mountains behind the city: in Beirut Mount Lebanon and the coast beyond the map. The crest line follows the real summits (rounded positions and heights, `ridge` in cities/<id>/map.js); the spurs and valleys between are invented. Flat cities have none.
 // It is drawn at a twelfth of its size around the camera, right after the sky, so everything else covers it, yet it stands exactly where the mountains stand.
 import * as THREE from 'three';
 import { SUN_DIR, SUN_COLOR, SUN_POWER } from '../sky.js';
 import { hash } from '../world.js';
 
-const K = 12, TALL = 1.35 /* a wide lens makes mountains look small: a little help */, LAT = 33.8953, LON = 35.506, at = (lat, lon) => [(lon - LON) * 92300, -(lat - LAT) * 110900];
-// Crest from north to south: Makmel, Mnaitra, Sannine, Knaisse, the Damascus road pass, Barouk, Niha.
-const CREST = [[34.30, 36.12, 3050], [34.12, 35.93, 2700], [33.95, 35.87, 2620], [33.86, 35.81, 2080], [33.81, 35.77, 1560], [33.70, 35.70, 1940], [33.58, 35.65, 1800], [33.45, 35.60, 1200]].map(([a, b, h]) => [...at(a, b), h]);
-const SHORE = [[34.25, 35.655], [34.12, 35.645], [34.0, 35.645], [33.975, 35.615], [33.94, 35.59], [33.915, 35.582], [33.90, 35.56], [33.86, 35.50], [33.79, 35.475], [33.73, 35.45], [33.56, 35.38], [33.45, 35.30]].map((p) => at(...p));
+const K = 12, TALL = 1.35 /* a wide lens makes mountains look small: a little help */;
+let CREST = null, SHORE = null; // crest from north to south and the shore before it, in metres
+function read(r) { const k = 111197 * Math.cos(r.home[0] * Math.PI / 180), at = (lat, lon) => [(lon - r.home[1]) * k, -(lat - r.home[0]) * 110900]; CREST = r.crest.map(([a, b, h]) => [...at(a, b), h]); SHORE = r.shore.map((p) => at(...p)); }
 const along = (line, z, k) => { if (z <= line[0][1]) return line[0][k]; for (let i = 1; i < line.length; i++) if (z <= line[i][1]) { const a = line[i - 1], b = line[i], t = (z - a[1]) / (b[1] - a[1]), s = k ? t * t * (3 - 2 * t) : t; return a[k] + (b[k] - a[k]) * s; } return line.at(-1)[k]; };
 const noise = (x, z, s) => { const i = Math.floor(x), j = Math.floor(z), f = x - i, g = z - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), q = (a, b) => hash((i + a) * 7919 + (j + b) * 104729 + s); return (q(0, 0) * (1 - u) + q(1, 0) * u) * (1 - v) + (q(0, 1) * (1 - u) + q(1, 1) * u) * v; };
 const ridged = (x, z, s) => 1 - Math.abs(noise(x, z, s) * 2 - 1);
@@ -21,7 +20,9 @@ export function height(x, z) {
 /** Clear winter air for things that are drawn beyond the streets: the haze of render.js, without the wall that hides everything after 1.1 km. */
 export function clearAir(s) { s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', THREE.ShaderChunk.fog_fragment.replace('pow(hazeF, 6.0)', '(pow(hazeD / 6500.0, 3.0) + hazeD / 24000.0)')); }
 
-export function buildRidge(scene) {
+/** `ridge` as in cities/<id>/map.js. */
+export function buildRidge(scene, ridge) {
+  if (!ridge) return null; read(ridge);
   const X0 = -13000, X1 = 60000, Z0 = -46000, Z1 = 46000, xs = [], zs = []; for (let x = X0; x < X1; x += 300 + Math.max(0, x) * 0.014) xs.push(x); for (let z = Z0; z < Z1; z += 300 + Math.abs(z - 3000) * 0.016) zs.push(z);
   const W = xs.length, H = zs.length, h = new Float32Array(W * H), p = new Float32Array(W * H * 3), c = new Float32Array(W * H * 3), idx = [], n = new THREE.Vector3(), col = new THREE.Color(), wood = new THREE.Color('#5a6340'), rock = new THREE.Color('#a3957c'), snow = new THREE.Color('#f2f4f8');
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) h[j * W + i] = height(xs[i], zs[j]);

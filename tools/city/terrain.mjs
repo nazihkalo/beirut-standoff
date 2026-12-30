@@ -26,6 +26,13 @@ export function bare({ GW, GD }, raw, V, land, share) {
     const A = blur(a, GW, GD, r), B = blur(b, GW, GD, r); S ||= new Float32Array(n); for (let k = 0; k < n; k++) { const e = B[k] > 1e-4 ? A[k] / B[k] : 0; S[k] += r > 3 ? e : e * smooth((Math.abs(e) - 1) / 3); } }
   return blur(opened(S, GW, GD, 5), GW, GD, 1, 1); // what still sticks out and is narrower than 130 m is a cluster of towers
 }
+/** The bare ground of a nearly flat city. There the measurement has more noise and towers in it than ground: several metres up and down where the land rises by a few in a kilometre.
+ *  So only its lowest part is believed (`share`, 0 to 1, of the values within `reach` metres), drawn as one soft surface that never rises above `top`. */
+export function plain({ G, GW, GD }, raw, land, { reach = 300, share = 0.3, top = 6, low = 2 }) {
+  const n = GW * GD, R = Math.round(reach / G), a = new Float32Array(n), b = new Float32Array(n);
+  for (let j = 0; j < GD; j += 4) for (let i = 0; i < GW; i += 4) { const l = []; for (let v = Math.max(0, j - R); v <= Math.min(GD - 1, j + R); v += 2) for (let u = Math.max(0, i - R); u <= Math.min(GW - 1, i + R); u += 2) if (land[v * GW + u]) l.push(raw[v * GW + u]); if (l.length < 20) continue; l.sort((p, q) => p - q); const k = j * GW + i; a[k] = clamp(l[Math.floor(l.length * share)], low, top); b[k] = 1; }
+  const A = blur(a, GW, GD, Math.max(4, Math.round(R / 2))), B = blur(b, GW, GD, Math.max(4, Math.round(R / 2))), H = new Float32Array(n); for (let k = 0; k < n; k++) H[k] = B[k] > 1e-5 ? A[k] / B[k] : low; return H;
+}
 /** Cuts off everything narrower than the window and leaves slopes and wide hills alone: the lowest value around each point, then the highest of those. */
 function opened(A, gw, gd, r) { let S = A; for (const f of [Math.min, Math.max]) for (const [n, m, si, sj] of [[gd, gw, gw, 1], [gw, gd, 1, gw]]) { const D = new Float32Array(A.length); for (let j = 0; j < n; j++) for (let i = 0; i < m; i++) { let v = S[j * si + i * sj]; for (let q = Math.max(0, i - r); q <= Math.min(m - 1, i + r); q++) v = f(v, S[j * si + q * sj]); D[j * si + i * sj] = v; } S = D; } return S; }
 

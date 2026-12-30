@@ -19,7 +19,7 @@ await cp(path.join(posthog, 'LICENSE'), path.join(out, 'vendor/posthog-LICENSE.t
 let page = await readFile(path.join(out, 'index.html'), 'utf8');
 const swap = (a, b) => { if (!page.includes(a)) throw new Error('index.html no longer says: ' + a); page = page.replace(a, b); };
 swap('<span id="s-writer"> Place names in the game go to Claude to write jobs.</span>', '');
-if (site) swap('content="/assets/ui/share.jpg"', `content="${site}/assets/ui/share.jpg"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`);
+if (site) swap('content="/assets/ui/share.jpg?v=2"', `content="${site}/assets/ui/share.jpg?v=2"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`);
 swap('Some missions are written by Claude.', '');
 swap('<section id="today"', '<section id="today" data-live');
 // The page and the code carry the same version, see public/fresh.js.

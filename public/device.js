@@ -16,7 +16,7 @@ export function handOver(t) {
   const gone = () => { waiting.delete(t); t.removeEventListener('dispose', gone); }; // drawn or thrown away: nothing may hold on to its picture, a drive across town makes hundreds
   waiting.add(t); t.addEventListener('dispose', gone); t.onUpdate = () => {
     gone(); t.onUpdate = null; const im = t.image; if (!im) return;
-    if (im.data) im.data = null; else if (im.getContext) im.width = im.height = 1; else { t.source.data = { width: im.width, height: im.height }; im.src = ''; }
+    if (im.data) im.data = null; else if (im.getContext) im.width = im.height = 1; else if (im.close) { t.source.data = { width: im.width, height: im.height }; im.close(); } else { t.source.data = { width: im.width, height: im.height }; im.src = ''; }
   };
   return t;
 }

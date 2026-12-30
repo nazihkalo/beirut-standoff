@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { Arch } from '../../landmarks/arch.js';
 import * as downtown from '../../landmarks/downtown.js';
 import { texture } from '../../grab.js';
+import { pictures } from '../../pictures.js';
 import { asset, handOver } from '../../device.js';
 import { onCity } from '../../cities/here.js';
 import { clearAir } from '../far-ridge.js';
@@ -19,7 +20,7 @@ let thin = new WeakMap(), mats = null, sites = null, replaced = new Map(); onCit
 
 /** Downtown's materials need Beirut's pictures. The same set for the other cities: `ctx.mats` has these names everywhere (there is no mural outside Beirut, it is plain there). */
 async function plainMaterials() {
-  const L = new THREE.TextureLoader(), get = async (n, srgb) => { const t = await texture(L, asset('assets/downtown/' + n + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return handOver(t); };
+  const L = pictures(), get = async (n, srgb) => { const t = await texture(L, asset('assets/downtown/' + n + '.webp')); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return handOver(t); };
   const [ashlar, ashlarN, smooth, smoothN, tiles, tilesN] = await Promise.all(['ashlar', 'smooth', 'tiles'].flatMap((n) => [get(n, true), get(n + '_n', false)])), std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o }), ns = (k) => new THREE.Vector2(k, k);
   return {
     stone: std({ map: ashlar, normalMap: ashlarN, normalScale: ns(0.8), roughness: 0.88 }), trim: std({ map: smooth, normalMap: smoothN, normalScale: ns(0.5), roughness: 0.8 }), roof: std({ map: tiles, normalMap: tilesN, roughness: 0.85 }), concrete: std({ map: smooth, normalMap: smoothN, roughness: 0.95 }), egg: std({ map: smooth, normalMap: smoothN, normalScale: ns(1.2), roughness: 0.96, side: THREE.DoubleSide }), mural: std({ roughness: 0.92 }),

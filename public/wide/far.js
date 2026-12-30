@@ -2,6 +2,7 @@
 // Squares that are built in full take over from their blocks: a small picture says which squares stand (red: ground, green: buildings), and the shaders read it.
 // There the land sinks out of sight instead of vanishing, so that no crack ever shows the sky.
 import { texture } from '../grab.js';
+import { pictures } from '../pictures.js';
 import * as THREE from 'three';
 import { hash } from '../world.js';
 import { LITE, handOver, sendMesh } from '../device.js';
@@ -18,8 +19,8 @@ const COLS = [...PAINT, '#c9ab78', '#cdb68a'], STONE = PAINT.length, GLASS = COL
 const CELL = 60, BIG = 5, U = 8; // metres between ground points, squares per block mesh, steps per metre in the packed numbers
 const DROP = LITE ? 450 : 1000, END = LITE ? 4200 : 7000; // from DROP metres on, small buildings are left to the painted ground
 
-let picture = null; onCity(() => { picture = null; });
-const show = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('The picture of the land did not load.')); i.src = src; });
+/** The land from above, one picture for each city. Its colours are multiplied by how much land there is, so that the shore stays clean when it is drawn small. */
+let land = null; onCity(() => { land = null; });
 /** Nobody has painted this city yet: one plain colour with the big streets on it, sea left out. */
 function plain({ city: c, place }) {
   const e = document.createElement('canvas'); e.width = c.sw; e.height = c.sd; const x = e.getContext('2d'), im = x.createImageData(c.sw, c.sd), l = new THREE.Color(place.look.far?.land || '#8f8674').getHex(), d = im.data; for (let i = 0; i < c.sw * c.sd; i++) if (!(c.seaBits[i >> 3] >> (i & 7) & 1)) { d[i * 4] = l >> 16; d[i * 4 + 1] = l >> 8 & 255; d[i * 4 + 2] = l & 255; d[i * 4 + 3] = 255; }
@@ -73,9 +74,6 @@ function groundMaterial(shared, map) {
         float fine = fwidth(vW.x) + fwidth(vW.z); diffuseColor.rgb = land.rgb / land.a * mix(0.88 + 0.24 * h21(floor(vW.xz / 2.0)), 1.0, smoothstep(1.0, 4.0, fine));`);
   }; return m;
 }
-
-/** The land from above. Its colours are multiplied by how much land there is, so that the shore stays clean when it is drawn small. */
-function painted() { const t = new THREE.Texture(picture); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.premultiplyAlpha = true; t.anisotropy = 8; t.needsUpdate = true; return handOver(t); }
 
 function ground(wide, scene, mat) {
   const c = wide.city, S = c.tile, nx = c.i1 - c.i0 + 1, nz = c.j1 - c.j0 + 1, n = S / CELL, W = nx * n + 1, H = nz * n + 1, T = wide.terrain, y = new Float32Array(W * H), low = new Float32Array(W * H), step = CELL / c.grid, D = 12, dug = new Float32Array(W * H).fill(Infinity);
@@ -131,13 +129,13 @@ function* blocks(wide, scene, mat, whole, out, from) {
 export const layer = {
   name: 'far', casts: false,
   async preload(wide) {
-    if (picture) return; if (wide.place.id !== 'beirut') return void (picture = await show(wide.place.data + LAND).catch(() => plain(wide)));
-    const src = new URL('./' + LAND, import.meta.url).href; picture = await show(src).catch(() => texture({ loadAsync: async (u) => { const i = new Image(); i.src = u; await i.decode(); return i; } }, src));
+    if (land) return; const from = pictures({ flip: false, multiply: true }), drawn = () => { const t = new THREE.CanvasTexture(plain(wide)); t.flipY = false; t.premultiplyAlpha = true; return t; };
+    const t = wide.place.id === 'beirut' ? await texture(from, new URL('./' + LAND, import.meta.url).href) : await from.loadAsync(wide.place.data + LAND).catch(drawn); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; land = handOver(t);
   },
   start(wide, scene) {
     const c = wide.city, nx = c.i1 - c.i0 + 1, nz = c.j1 - c.j0 + 1, done = new THREE.DataTexture(new Uint8Array(nx * (nz + 1) * 4), nx, nz + 1); done.needsUpdate = true; this.done = done; this.stood = new Set();
     const shared = { uDone: { value: done }, uTiles: { value: new THREE.Vector2(nx, nz + 1) }, uMap: { value: new THREE.Vector4(c.x0, c.z0, c.sw * c.sea, c.sd * c.sea) }, uCols: { value: COLS.map((q) => new THREE.Color(q)) } };
-    this.core = c.core ? new Core(wide, scene) : null; this.town = undefined; buildRidge(scene, wide.place.map.ridge); ground(wide, scene, groundMaterial(shared, painted())); this.chunks = []; this.next = 0; const g = wide.world.graph.nodes[wide.world.spawn] || { x: 0, z: 0 }, work = blocks(wide, scene, blockMaterial(shared), !!this.core?.stand, this.chunks, g); while (!work.next().value); /* one mesh now, so that its shader is ready with the others */ wide.later.push(work); // city.far stays: ground-field.js reads it too
+    this.core = c.core ? new Core(wide, scene) : null; this.town = undefined; buildRidge(scene, wide.place.map.ridge); ground(wide, scene, groundMaterial(shared, land)); this.chunks = []; this.next = 0; const g = wide.world.graph.nodes[wide.world.spawn] || { x: 0, z: 0 }, work = blocks(wide, scene, blockMaterial(shared), !!this.core?.stand, this.chunks, g); while (!work.next().value); /* one mesh now, so that its shader is ready with the others */ wide.later.push(work); // city.far stays: ground-field.js reads it too
   },
   /** Swaps downtown's own ground and buildings for the far ones, or back. */
   downtown(wide, e) {

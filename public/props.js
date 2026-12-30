@@ -7,6 +7,7 @@ import { EXTRA } from './places/beirut.js';
 import { hardMaterial, foliageMaterial, signMaterial, carModels, furniture, treeModels, palmTree, cypressTree, SignSheet, frontQuad, pigeonMaterial } from './props-models.js';
 import { mirrored } from './wide/props-shapes.js'; // the arm of a signal must reach over the road, on its left
 import { asset, handOver, once } from './device.js';
+import { stand, clear as unstand } from './ads/standing.js';
 import { texture } from './grab.js';
 
 let tex = null;
@@ -377,16 +378,17 @@ export function buildProps(scene, w, { bays = [], crossings = [], heightAt = () 
   field.kind([{ geo: F.booth, mat: hard, to: 220 }], booths, { radius: 2 });
 
   // ---------- advertising panels and billboards ----------
-  const panels = [], boards = [], art = letters.map((l) => ({ ...l, ex: sheet.lettering() }));
+  const panels = [], boards = [], art = letters.map((l) => ({ ...l, ex: sheet.lettering() })); unstand('core');
+  const hang = (kind, x, z, faces) => { art.push(...faces); stand('core', kind, x, z, faces); };
   kerbs(drivable, (r) => big.test(r.kind), 47, 1.9, ({ x, z, a, side, id }) => {
     if (hash(id + 3) < 0.35 || blocked(x, z) || !roomy(x, z, 0.8) || !used.free(x, z, 0.9) || atDoor(x, z, 3)) return;
     used.take(x, z, 1); panels.push({ x, z, a }); solid.push([box(x, z, a + Math.PI / 2, 1.4, 0.24), 2]);
-    for (const t of [0, Math.PI]) art.push({ x: x + Math.sin(a + t) * 0.112, z: z + Math.cos(a + t) * 0.112, y: 1.42, a: a + t, s: 1.16, sy: 1.95, ex: sheet.poster(id + (t ? 1 : 0)) });
+    hang('street', x, z, [0, Math.PI].map((t) => ({ x: x + Math.sin(a + t) * 0.112, z: z + Math.cos(a + t) * 0.112, y: 1.42, a: a + t, s: 1.16, sy: 1.95, ex: sheet.poster(id + (t ? 1 : 0)) })));
   }, 21);
   kerbs(drivable, (r) => /^(motorway|trunk|primary)$/.test(r.kind), 130, 5, ({ x, z, a, side, id }) => {
     if (blocked(x, z) || !roomy(x, z, 3) || !used.free(x, z, 1.5) || near.near(x, z, 9).some((q) => q.d < q.r.width / 2 + 1.5) || byShrine(x, z, 130)) return; // never in front of the big monuments
     const h = a + (side > 0 ? Math.PI + 0.25 : -0.25); used.take(x, z, 1.5); boards.push({ x, z, a: h }); solid.push([box(x, z, h, 0.6, 0.6), 1.4]);
-    for (const t of [0, Math.PI]) art.push({ x: x + Math.sin(h + t) * 0.2, z: z + Math.cos(h + t) * 0.2, y: 8.5, a: h + t, s: 7.6, sy: 3.7, ex: sheet.wide(id + (t ? 1 : 0)) });
+    hang('big', x, z, [0, Math.PI].map((t) => ({ x: x + Math.sin(h + t) * 0.2, z: z + Math.cos(h + t) * 0.2, y: 8.5, a: h + t, s: 7.6, sy: 3.7, ex: sheet.wide(id + (t ? 1 : 0)) })));
   }, 60);
   field.kind([{ geo: F.panel, mat: hard, to: 190 }], panels, { radius: 2 });
   field.kind([{ geo: F.billboard, mat: hard, to: 420 }], boards, { radius: 7, y: 6 });

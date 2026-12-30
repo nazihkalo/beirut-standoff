@@ -4,6 +4,7 @@ import { HttpError, RADIUS, UA, OVERPASS, firstToWork, geocode, overpassQuery, p
 import { ROOMS } from './roam.mjs';
 export { Street } from './street.mjs';
 export { Roam } from './roam.mjs';
+export { Ads } from './ads.mjs';
 
 const json = (v, status = 200) => new Response(typeof v === 'string' ? v : JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
@@ -52,11 +53,14 @@ async function handle(req, env, ctx) {
     for (let k = 0; k < ROOMS; k++) { const r = await join(`room-${k}`, `${url.origin}/api/roam?room=${k}`); if (r.status !== 409) return r; } // the first room with space, so that people meet
     throw new HttpError(503, 'Too many players right now.');
   }
+  const ads = () => { if (!env.ADS) throw new HttpError(404, 'Not found.'); return env.ADS.get(env.ADS.idFromName('beirut')).fetch(req); };
+  if (path === '/api/ads/stripe' && req.method === 'POST') return ads(); // Stripe reports payments here, and proves with a signature that it is Stripe
   // Only the game itself may use these addresses, so nobody borrows the photo key or the map servers for another site.
   if ((req.headers.get('Sec-Fetch-Site') || 'none') !== 'same-origin') throw new HttpError(403, 'This address only works from inside the game.');
-  const who = req.headers.get('CF-Connecting-IP') || 'local', limit = path.startsWith('/api/photo') ? env.PHOTO_LIMIT : env.MAP_LIMIT;
+  const who = req.headers.get('CF-Connecting-IP') || 'local', guess = ['/api/ads/order', '/api/ads/queue', '/api/ads/decide', '/api/ads/hello'].includes(path), limit = guess ? env.ADS_LIMIT : path.startsWith('/api/photo') || path.startsWith('/api/ads/art/') ? env.PHOTO_LIMIT : env.MAP_LIMIT; // the few that cost storage or ask for a password get a tight limit of their own
   if (limit && !(await limit.limit({ key: who })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
 
+  if (path.startsWith('/api/ads/')) return ads();
   if (path === '/api/mission' && req.method === 'POST') return json({ off: true }); // missions are written on the owner's computer only
   if (req.method !== 'GET') throw new HttpError(405, 'Not found.');
   if (path === '/api/geocode') {

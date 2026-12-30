@@ -18,7 +18,7 @@ import { City } from './city.js';
 import { Wide } from './wide/index.js';
 import { WideAtlas as Atlas } from './wide/atlas.js';
 import { around, offLimits } from './wide/places.js';
-import { StartMap, MISSIONS, SPOTS } from './startmap.js';
+import { StartMap, MISSIONS, SPOTS, MAP } from './startmap.js';
 import { CITIES, cityId } from './cities/index.js';
 import { enter, here } from './cities/here.js';
 import { TIPS as CITY_TIPS } from './cities/plain.js';
@@ -30,6 +30,7 @@ import { makeShare, readDare } from './share.js';
 import { live, clock, crowdText, scoreText, warText, BOARDS, TOP } from './today.js';
 import { count as countWar } from './war.js';
 import { FACTIONS } from './city-rules.js';
+import { Boards, fetchAds } from './ads/boards.js';
 
 const $ = (id) => document.getElementById(id);
 const match = matchLog(); let played = 0;
@@ -52,6 +53,7 @@ const crowd = $('today').dataset.live === undefined ? null : live((d) => {
 });
 if (crowd) $('s-war').classList.add('wait'); if (crowd) $('today').hidden = $('s-board').hidden = $('v-board').hidden = false; // its space is kept from the start, so the buttons do not move under a thumb
 const audio = new Audio();
+const ads = fetchAds(); ads.then((l) => show('s-ads', !!l?.open)); // what hangs on the billboards
 let game = null, talk = null, missionNo = 0, loadNo = 0;
 const keep = { get(k, d) { try { return JSON.parse(localStorage.getItem('turf:' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('turf:' + k, JSON.stringify(v)); } catch {} } };
 const AWAY = ['landed', 'flight']; // the two ways through the closed airport road
@@ -110,8 +112,9 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     g.found = new Set(keep.get(place, [])); g.onFound = () => keep.set(place, [...g.found]); const first = g.cars[0].color; g.restore(standoff || girl ? null : keep.get(place + ':money', null)); let saved = ''; g.persist = () => { if (standoff || girl) return; const now = JSON.stringify(g.save()); if (now !== saved) { saved = now; keep.set(place + ':money', g.save()); } if (g.city) keep.set(place + ':city', g.city.save()); }; const t = setInterval(() => (g.dead ? clearInterval(t) : g.persist()), 1500);
     if (standoff) { loading(0.88, 'Filling the street'); await paint(); g.standoff = new Standoff(g); if (!g.standoff.at) throw new Error('No street here is wide enough for the standoff.'); g.standoff.done = (won) => { const sc = score(g), ms = Math.round(sc.seconds * 1000); match.finish(sc, won); time = won && g.standoff.left > 0 ? { r: g.standoff.side, ms } : null; crowd?.finish(won, time?.ms); setTimeout(() => { if (g === game) { const s = g.standoff, list = GOALS[s.side], n = list.filter((q) => (s.tally[q.id] || 0) >= q.need).length; const again = `You finished ${n} of ${list.length} goals. Stay as long as you like.`; if (s.side === 'landed') return sides(won ? 'Welcome home' : 'Still at the airport', `${won ? 'You are out, and so is your suitcase. Lunch is getting cold.' : 'Five minutes, and your cousin had to move the car.'} ${again}`); if (s.side === 'flight') return sides(won ? 'You made it' : 'You missed your flight', `${won ? 'You are at the airport on time. The flight is delayed, of course.' : 'The gate has closed. There is another flight tomorrow, inshallah.'} ${again}`); if (s.side === 'driver') return sides(won ? 'You made it' : 'Still stuck', `${won ? p.id === 'airport' ? 'You are through, and only a little late. The plane is even later.' : 'You are through. The bakery closed ten minutes ago.' : 'Five minutes, and you can still see where you started.'} ${again}`); sides(won ? 'Mission complete' : 'Mission failed', `${s.over === 'protest' ? 'The protesters hold the street.' : 'The security forces have reopened the road.'} ${again}`); } }, 1800); }; }
     else { loading(0.88, 'Filling the streets'); await paint(); if (girl) becomeGirl(g); g.city = new City(g, girl ? null : keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, raised: (c, f) => crowd?.flag(c, f), war: warNow, changed: () => g.persist() }); if (picked && !girl) g.city.become(as); if (war) g.city.sync(war); }
+    if (p.id === 'downtown' && !bare) { const l = await ads; if (id !== loadNo) return; if (l) g.boards = new Boards(g, l, (to) => { document.exitPointerLock?.(); window.open(to, '_blank', 'noopener'); count('billboard_opened', { shop: to.startsWith('/') }); }); } // boards are named after their place downtown, and the other two streets have a middle of their own
     loading(0.92, 'Polishing the light'); await paint(); try { await g.view.warm?.(); } catch (e) { console.warn('warm-up skipped:', e.message); }
-    show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; if (!standoff && (girl || picked)) g.city.arrive(!picked || picked.usual ? null : !picked.place && g.city.town?.start(picked.id) || { x: picked.x, z: picked.z, node: atlas.nearest(g, picked.x, picked.z) }); if (wide && (girl || picked)) await wide.settle(g.me.x, g.me.z); if (g !== game) return; const chosenSpot = standoff || picked || girl ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
+    show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; if (!standoff && (girl || picked)) g.city.arrive(!picked || picked.usual ? null : !picked.place && g.city.town?.start(picked.id) || { x: picked.x, z: picked.z, node: atlas.nearest(g, picked.x, picked.z) }); if (wide && (girl || picked)) await wide.settle(g.me.x, g.me.z); if (g !== game) return; if (picked?.board) g.boards?.visit(picked.board); const chosenSpot = standoff || picked || girl ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
     status(''); reached('playing'); count('game_loaded', { ...what, download: Math.round(got / 100) / 10, seconds: Math.round((performance.now() - from) / 100) / 10 });
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }
     if (!bare) crowd?.enter(girl ? 'girl' : 'drive'); if (crowd && $('n-others').checked) { const asked = $('n-name').value.trim(); g.others = new Together(g, asked, (n) => { if (asked && n.startsWith('Guest ') && n !== asked) ui.toast(`That name cannot be used here. The others see you as ${n}`); g.others.hinted = performance.now() + 6e3; }); } window.gameReady = true; busy(false); const home = g.cars[0].color; await chosenSpot; if (g !== game) return;
@@ -221,7 +224,9 @@ function offer(m, why) {
   talk = () => { talk = null; show('job', false); audio.click(); game.startMission(m); }; show('job', true);
 }
 $('m-go').addEventListener('click', () => talk?.());
-if ([...ALL, 'drive', 'girl'].includes(direct)) setTimeout(() => { if (AWAY.includes(direct)) spot = 'airport'; load(direct === 'drive' ? null : direct); }); // a link such as /?side=forces goes straight in
+/** An advertising board in the address, as advertisers get it for each of theirs: /?side=drive&board=s63_2. Its name holds the place. */
+function linked() { const id = new URLSearchParams(location.search).get('board') || '', m = /^[bs](-?\d{1,5})_(-?\d{1,5})$/.exec(id), x = +m?.[1], z = +m?.[2], [a, b, c, d] = MAP.city; return m && x > a && x < c && z > b && z < d ? { x, z, name: 'Your board', board: id } : null; }
+if ([...ALL, 'drive', 'girl'].includes(direct)) setTimeout(() => { if (AWAY.includes(direct)) spot = 'airport'; load(direct === 'drive' ? null : direct, direct === 'drive' && !choice.other ? linked() : null); }); // a link such as /?side=forces goes straight in
 $('again').addEventListener('click', () => show('done', false));
 $('resume').addEventListener('click', () => pause(false));
 $('retry').addEventListener('click', () => { pause(false); game.heat = 0; game.beginStep(true); });

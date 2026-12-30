@@ -1,0 +1,20 @@
+// The owner's page: look at every ad before it goes up.
+import { api, make } from './plan.js';
+import { SPOT } from './spots.js';
+import { DAY, KINDS, money } from './rules.js';
+const $ = (id) => document.getElementById(id), day = (ms) => new Date(ms).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }); let pass = '';
+const NAMES = { review: 'Waiting for you', live: 'Live', ended: 'Finished', refused: 'Refused', void: 'Somebody was faster', lapsed: 'Not reviewed in time', removed: 'Taken down' };
+async function load() { const { orders, mail, test } = await api('queue', { headers: { 'X-Ads-Admin': pass } }); $('door').hidden = true; const rank = (o) => (o.state === 'review' ? 0 : o.state === 'live' ? 1 : 2); orders.sort((a, b) => rank(a) - rank(b) || (rank(a) ? b.paid - a.paid : a.paid - b.paid)); $('list').replaceChildren(...(orders.length ? orders.map(row) : [make('p', { textContent: 'No bookings yet.' })]), ...(test ? [] : [post(mail)])); }
+/** Do emails about new bookings arrive? */
+function post(on) {
+  const say = make('span', { textContent: on ? 'You get an email for every new booking.' : 'Emails about new bookings are not set up, so look here often.' }), b = make('button', { type: 'button', textContent: 'Send me a test email' });
+  b.onclick = async () => { b.disabled = true; try { await api('hello', { body: {}, headers: { 'X-Ads-Admin': pass } }); say.textContent = 'Sent. Look in your inbox, and in spam.'; } catch (e) { say.textContent = e.message; } b.disabled = false; }; return make('p', { className: 'dim', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, say, ...(on ? [b] : []));
+}
+function row(o) {
+  const spots = o.spots.map((s) => SPOT.get(s)).filter(Boolean), err = make('p', { className: 'err' }), areas = [...new Set(spots.map((s) => s.area))], big = spots.filter((s) => s.kind === 'big').length;
+  const act = (text, what, cls, ask) => { const b = make('button', { type: 'button', textContent: text, className: cls }); b.onclick = async () => { const note = ask ? prompt(ask, '') : null; if (ask && note === null) return; b.disabled = true; err.textContent = ''; try { await api('decide', { body: { order: o.id, do: what, note }, headers: { 'X-Ads-Admin': pass } }); await load(); } catch (e) { err.textContent = e.message; b.disabled = false; } }; return b; };
+  return make('article', { className: 'panel order' }, make('div', { className: 'art' }, ...['big', 'street'].filter((k) => o.art[k]).map((k) => make('a', { href: `/api/ads/art/${o.art[k]}`, target: '_blank' }, make('img', { className: k, src: `/api/ads/art/${o.art[k]}`, alt: KINDS[k].name })))),
+    make('div', {}, make('span', { className: 'state ' + o.state, textContent: NAMES[o.state] }), make('h2', { textContent: o.name, style: 'margin:8px 0' }), make('p', {}, 'Opens ', make('a', { href: o.link, target: '_blank', rel: 'noopener noreferrer', textContent: o.link })), make('p', { textContent: `${money(o.amount)} for ${o.weeks} ${o.weeks === 1 ? 'week' : 'weeks'}: ${[big && `${big} large`, spots.length - big && `${spots.length - big} street-level`].filter(Boolean).join(' and ')}, in ${areas.slice(0, 4).join(', ')}${areas.length > 4 ? ` and ${areas.length - 4} more areas` : ''}` }), make('p', { className: 'dim', textContent: [`${o.email}, booked ${day(o.paid)}`, o.begins && `up ${day(o.begins)} to ${day(o.ends)}, ${o.views.toLocaleString('en')} views`, o.state === 'review' && `${Math.max(0, Math.floor(o.left / DAY))} days left to decide`, o.note].filter(Boolean).join('. ') }), err),
+    make('div', { className: 'acts' }, ...(o.state === 'review' ? [act('Approve and charge', 'approve', 'go'), act('Refuse', 'refuse', '', 'Why? The advertiser will read this.')] : o.state === 'live' ? [act('Take down', 'remove', '', 'Why? The advertiser will read this. Money is not returned by itself: do that in Stripe.')] : [])));
+}
+$('door').addEventListener('submit', async (e) => { e.preventDefault(); pass = $('pass').value; $('err').textContent = ''; try { await load(); } catch (err) { $('err').textContent = err.message; } });

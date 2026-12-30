@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { heightAt } from './ground.js';
 import { nearestNode, nodesNear, route, onRoad, inRing, buildGraph, WORLD_R } from './world.js';
-import { addRoads } from './wide/graph.js';
+import { addRoads, pilot, furnish, houseAt, indoors } from './wide/graph.js';
 import { CityMap } from './wide/atlas.js';
 import { buildScenery, textSprite, paintMap } from './scenery.js';
 import { View, BEST } from './render.js';
@@ -18,6 +18,7 @@ import { Iqos } from './iqos.js';
 import { poseGirl } from './girl.js';
 import { wave } from './together.js';
 import { settle, sendWaiting } from './device.js';
+import { buildBare } from './wide/bare.js';
 
 const SETTLE = 0.5; // seconds of play behind a black screen once a new place stands: crowds, traffic and the switches between near and far detail look around two to four times a second
 const LOW = 1.5; // parked cars and street furniture are lower than this: people see over them, but nothing walks or drives through
@@ -31,13 +32,15 @@ export class Game {
   /** The city and its view, made before the game itself. */
   static async stage(canvas, world, rest) {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, world.wide ? 0.15 : 0.1, world.wide ? 7000 : 1400), view = new View(canvas, scene, camera, world);
-    sendWaiting(view.renderer); await rest(); const step = () => settle(view.renderer, scene, rest); await buildScenery(scene, world, step);
+    sendWaiting(view.renderer); await rest(); const step = () => settle(view.renderer, scene, rest); await (world.bare ? buildBare : buildScenery)(scene, world, step);
     buildStorefronts(scene, world.fronts || []); await step(); return { scene, camera, view };
   }
   constructor(canvas, stage, world, country, ui, audio, settings = {}) {
     Object.assign(this, { world, ui, audio, canvas });
     this.settings = Object.assign({ sens: 1, invert: false, lock: true, quality: 'auto' }, settings);
     this.pad = { x: 0, z: 0, gas: 0, hand: 0, run: 0, was: [] }; this.touch = { x: 0, z: 0, hand: 0, run: 0 };
+    this.words = world.wide?.place.map.words; this.sides = world.wide?.place.sides ?? true; this.keen = !!world.wide && (world.wide.place.map.keen ?? !world.wide.place.core); // keen: autodrive plans its way round parked cars and corners (wide/graph.js). Beirut keeps its old driver
+    // without sides there is no patrol either
     this.g = world.graph; this.lane = LEFT_HAND.has(country) ? -1 : 1; // which side of the road traffic keeps to
     this.t = 0; this.keys = new Set(); this.cash = 0; this.heat = 0; this.bust = 0; this.paused = false; this.shake = 0;
     Object.assign(this, stage); this.renderer = this.view.renderer;
@@ -57,7 +60,7 @@ export class Game {
     this.yaw = h; this.pitch = 0.22; this.lookIdle = 9; this.camDist = 5; this.camPos = new THREE.Vector3(sp.x - Math.sin(h) * 6, 3, sp.z - Math.cos(h) * 6);
     for (let i = 0; i < 24; i++) this.spawnTraffic(null, i < 14);
     this.pg = buildGraph(world.roads.map((r) => ({ ...r, drivable: true })), world.walls); // people also use streets closed to cars
-    this.crowd = new Crowd(this); this.crowd.fill();
+    this.crowd = new Crowd(this); if (!world.bare) this.crowd.fill(); // in a city that starts empty main.js does it, once the first streets stand
 
     this.homeSign = textSprite('Home', { dot: '#ff8c1e' });
     if (world.home) { // a small label at eye height on the side you start from
@@ -103,8 +106,13 @@ export class Game {
   /** A square of the wide city arrived or left: people may walk its streets, or no longer. */
   tileIn(t) {
     const W = this.world.wide, seen = this.walked ||= new Set(), roads = t.roads.filter((r) => !seen.has(r.id) && !r.tunnel); for (const r of roads) { seen.add(r.id); if (!W.coreRoads.has(r.id)) this.road.add(r); }
-    const from = this.pg.edges.length, fresh = addRoads(this.pg, roads.map((r) => ({ ...r, drivable: true, cut: null })), W.coreRoads, this.world.walls); for (const i of fresh) if (this.pg.nodes[i].adj.length) this.pg.main.push(i);
-    this.crowd.widen(this.pg.edges.slice(from), t); t.lawns = t.areas.filter((a) => /^(grass|wood|dirt|sand)$/.test(a.kind)); this.lawns.push(...t.lawns);
+    if (this.keen) this.clearHouses(t); const from = this.pg.edges.length, fresh = addRoads(this.pg, roads.map((r) => ({ ...r, drivable: true, cut: null })), W.coreRoads, this.world.walls); for (const i of fresh) if (this.pg.nodes[i].adj.length) this.pg.main.push(i);
+    if (this.keen) for (const e of this.pg.edges.slice(from)) indoors(this.pg, W, e); this.crowd.widen(this.pg.edges.slice(from), t); t.lawns = t.areas.filter((a) => /^(grass|wood|dirt|sand)$/.test(a.kind)); this.lawns.push(...t.lawns);
+  }
+  /** Outside Beirut: footways inside houses are left out, also those that were there before the house arrived. */
+  clearHouses(t) {
+    furnish(t, this.world.wide); const C = this.crowd, W = this.world.wide, shut = (q) => indoors(this.pg, W, q.e); if (!C.sorted) { C.sorted = true; const lay = C.lay.bind(C); C.lay = (l) => lay(l.filter((q) => !shut(q))); }
+    for (const [k, l] of C.near) if (l.some((q) => q.x > t.x - 60 && q.x < t.x + t.size + 60 && q.z > t.z - 60 && q.z < t.z + t.size + 60 && shut(q))) C.near.set(k, l.filter((q) => !q.e.gone));
   }
   tileOut(t) { this.crowd.narrow(t); if (t.lawns) this.lawns = this.lawns.filter((a) => !t.lawns.includes(a)); }
   /** The walls that count for something at height y: on a bridge or in a tunnel its own (wide/decks.js), else the street's. */
@@ -123,7 +131,7 @@ export class Game {
   wave() { if (this.others?.on && !this.others.wave()) this.ui.toast('No other player is close enough to see you wave'); }
   horn() { if (!this.car) return; this.audio.horn(); this.others?.horn(); for (const c of this.cars) if (c.mode === 'traffic' && Math.hypot(c.x - this.car.x, c.z - this.car.z) < 16) c.hurry = 3; for (const p of this.peds) if (Math.hypot(p.x - this.car.x, p.z - this.car.z) < 14) this.dodge(p, this.car); }
   toggleSound() { this.ui.toast(this.audio.toggle() ? 'Sound on' : 'Sound off'); }
-  toggleRadio() { this.ui.toast(this.car ? (this.audio.toggleRadio() ? 'Radio on: Mina Sound 92' : 'Radio off') : 'The radio is in the car'); }
+  toggleRadio() { this.ui.toast(this.car ? (this.audio.toggleRadio() ? `Radio on: ${this.words?.radio || 'Mina Sound 92'}` : 'Radio off') : 'The radio is in the car'); }
   retry() { if (this.run?.state !== 'failed' && !this.run?.target) return; this.heat = 0; this.beginStep(true); }
   backOnRoad() { if (this.me.state !== 'car') return; if (Math.abs(this.car.f) > 3) return this.ui.toast('Slow down first'); this.blink(() => { if (this.car && this.toRoad(this.car, this.targetNode)) { this.reroute(true); this.ui.toast('Back on the road'); } }); }
   /** Fade to black, do something the player should not see, fade back. */
@@ -147,16 +155,16 @@ export class Game {
   buy1() { if (!this.atGarage || this.cash < 300) return; this.cash -= 300; const c = this.car, all = CAR_COLORS.filter((q) => q !== c.color); this.paint(c, all[((c.paints = (c.paints || 0) + 1) * 3) % all.length]); this.own(c); this.audio.chime(); this.fx.confetti(c.x, this.y(c.x, c.z), c.z); this.shopT = 0; }
   buy2() { if (!this.atGarage || this.cash < 2000 || this.car.tuned) return; this.cash -= 2000; this.car.tuned = true; this.own(this.car); this.audio.win(); this.ui.toast('Tuned. Quicker off the line and faster on the long roads'); this.shopT = 0; }
   /** A respray swaps the car model for the same car in another colour, keeping whoever is sitting in it. */
-  paint(c, color, type) { const old = c.m, riders = [...old.seat.children]; c.m = makeCar(color, this.lane, c.cop, type || old.type); c.color = color; for (const r of riders) c.m.seat.add(r); this.scene.remove(old.root); disposeCar(old); this.scene.add(c.m.root); this.placeCar(c); }
+  paint(c, color, type) { const old = c.m, riders = [...old.seat.children]; c.m = makeCar(color, this.lane, c.cop, type || old.shape || old.type); c.color = color; for (const r of riders) c.m.seat.add(r); this.scene.remove(old.root); disposeCar(old); this.scene.add(c.m.root); this.placeCar(c); }
   stepGarage() {
     const g = this.garage; if (!g) return; g.m.tick(this.t); g.m.visible = this.near(g, 220) && !this.atGarage; this.fitText(g.sign, 130);
     const at = this.car && !this.car.cop && !this.car.m.armour && !this.car.m.slim && !this.auto && this.me.state === 'car' && Math.hypot(g.x - this.car.x, g.z - this.car.z) < 5 && Math.abs(this.car.f) < 2.5;
     if (at !== this.atGarage || (at && this.shopT === 0)) { this.atGarage = at; this.shopT = 1;  this.screens.garage(at ? this.offers() : null); }
   }
   /** What to remember between visits. */
-  own(c) { this.owned = { color: c.color, tuned: !!c.tuned, type: c.m.type }; } // money spent on a car makes it yours: it waits at the start next time
+  own(c) { this.owned = { color: c.color, tuned: !!c.tuned, type: c.m.shape || c.m.type }; } // money spent on a car makes it yours: it waits at the start next time
   save() { return { cash: this.cash, ...this.owned }; }
-  restore(d) { if (!d) return; this.cash = d.cash | 0; if (d.color === undefined) return; const c = this.cars[0]; if (d.color !== c.color || (d.type && d.type !== c.m.type)) this.paint(c, d.color, d.type); c.tuned = !!d.tuned; this.own(c); }
+  restore(d) { if (!d) return; this.cash = d.cash | 0; if (d.color === undefined) return; const c = this.cars[0]; if (d.color !== c.color || (d.type && d.type !== (c.m.shape || c.m.type))) this.paint(c, d.color, d.type); c.tuned = !!d.tuned; this.own(c); }
   down(...k) { return k.some((c) => this.keys.has(c)) ? 1 : 0; }
 
   // ---------- cars ----------
@@ -217,7 +225,7 @@ export class Game {
       const vn = c.vx * r.hit[0] + c.vz * r.hit[1];
       if (vn < 0) { c.vx -= r.hit[0] * vn * 1.25; c.vz -= r.hit[1] * vn * 1.25; c.vx *= 0.985; c.vz *= 0.985; bump = Math.max(bump, -vn); }
     }
-    const wide = this.world.wide; if (wide) { if (wide.closed(c.x, c.z)) { if (c.ox !== undefined) { c.x = c.ox; c.z = c.oz; } c.vx *= -0.2; c.vz *= -0.2; if (c === this.car && this.t > (this.edgeT || 0)) { this.edgeT = this.t + 8; this.ui.toast(wide.terrain.inside(c.x, c.z, 60) ? 'The Mediterranean starts here' : 'Beirut ends here, for now'); } } else { c.ox = c.x; c.oz = c.z; } }
+    const wide = this.world.wide; if (wide) { if (wide.closed(c.x, c.z)) { if (c.ox !== undefined) { c.x = c.ox; c.z = c.oz; } c.vx *= -0.2; c.vz *= -0.2; if (c === this.car && this.t > (this.edgeT || 0)) { this.edgeT = this.t + 8; this.ui.toast(wide.terrain.inside(c.x, c.z, 60) ? this.words.sea : this.words.edge); } } else { c.ox = c.x; c.oz = c.z; } }
     const d = wide ? 0 : Math.hypot(c.x, c.z), EDGE = WORLD_R - 3; // the last 25 m slow you down gently, up to the roadworks
     if (d > EDGE - 25) {
       const ox = c.x / d, oz = c.z / d, out = c.vx * ox + c.vz * oz, max = 1.2 * Math.sqrt(Math.max(0, EDGE - d) * 9); if (out > max) { const cut = out - max; c.vx -= ox * cut; c.vz -= oz * cut; }
@@ -433,7 +441,7 @@ export class Game {
   // ---------- pedestrians ----------
   /** Put a person on the street: beside `near` (someone thrown out of a car), or on a pavement around the player. */
   spawnPed(ped, near, quiet = false) {
-    const at = near ? null : this.crowd.street(quiet, ped), q = near || at || this.me, p = ped || { ...makePerson({ look: this.crowd.outfit(q.x, q.z) }), y: 0, vy: 0 }; if (!ped) { this.scene.add(p.root); this.peds.push(p); }
+    let at = near ? null : this.crowd.street(quiet, ped); if (at && this.keen && houseAt(this.world.wide, at.x, at.z)) at = null; const q = near || at || this.me, p = ped || { ...makePerson({ look: this.crowd.outfit(q.x, q.z) }), y: 0, vy: 0 }; if (!ped) { this.scene.add(p.root); this.peds.push(p); }
     const side = Math.random() < 0.5 ? 1 : -1, base = { side, walk: 1.05 + Math.random() * 0.75, fear: near ? 7 : 0, speed: 0, trip: 0, waits: false, held: 0, veer: 0, drift: Math.random() * 1.6 - 0.8, balk: 0, cx: undefined, gy: undefined, stay: null, lost: 0 };
     if (near) return Object.assign(p, base, { x: near.x, z: near.z, from: null, to: nearestNode(this.pg, near.x, near.z), h: 0 });
     if (!at && p.to === undefined) { const i = this.pg.main[0]; Object.assign(p, { x: this.pg.nodes[i].x, z: this.pg.nodes[i].z, h: 0, from: null, to: i }); } Object.assign(p, base, at || { lost: 1 }); return p; // nowhere quiet right now: wait unseen and try again
@@ -449,10 +457,10 @@ export class Game {
     const key = `${from},${to},${side}`, m = this.paves ||= new Map(); let out = m.get(key); if (out) return out; if (m.size > 1500) m.clear();
     const a = this.pg.nodes[from], b = this.pg.nodes[to], L = e.len || 1, dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, wide = b.adj.length > 2 ? Math.max(...b.adj.map((q) => q.e.road.width)) / 2 + 1.2 : 0, back = Math.min(wide, L * 0.6), base = e.road.width / 2 + 1.5;
     const lane = /^(pedestrian|footway|path|steps|cycleway)$/.test(e.road.kind), w = e.road.width; // nobody hugs the edge of a street that has no cars
-    const at = (off, k) => ({ x: a.x + dx * k - dz * off, z: a.z + dz * k + dx * off }), clear = (q) => !this.road(q.x, q.z) && this.world.walls.cast(b.x, b.z, q.x, q.z, LOW) === 1 && !this.world.walls.resolve(q.x, q.z, 0.5).hit;
+    const at = (off, k) => ({ x: a.x + dx * k - dz * off, z: a.z + dz * k + dx * off }), clear = (q) => !this.road(q.x, q.z) && this.world.walls.cast(b.x, b.z, q.x, q.z, LOW) === 1 && !this.world.walls.resolve(q.x, q.z, 0.5).hit && !(this.keen && houseAt(this.world.wide, q.x, q.z));
     for (const off of lane ? [w * 0.22, w * 0.08, 0, -w * 0.2] : [base, base + 1.6, base + 3.5, -base, base + 6, -base - 2.5, base + 9]) { const q = at(off * side, L - back); if (clear(q)) { out = q; break; } }
     if (!out && this.world.wide) for (const off of [w * 0.3, w * 0.15, 0]) { const q = at(off * side, L - back); if (this.world.walls.cast(b.x, b.z, q.x, q.z, LOW) === 1 && !this.world.walls.resolve(q.x, q.z, 0.45).hit) { out = q; break; } } // no pavement between the houses: walk in the lane
-    m.set(key, out ||= at(base * side, L - back)); return out;
+    m.set(key, out ||= at(this.keen ? 0 : base * side, L - back)); return out;
   }
   /** Is this person being hit by a moving vehicle? */
   struck(o, c, least = 3.2) { const v = Math.hypot(c.vx, c.vz); if (v < least) return false; const [l, w] = c.m.half || [2.35, 1.05], dx = o.x - c.x, dz = o.z - c.z; return Math.abs(dx * Math.sin(c.h) + dz * Math.cos(c.h)) < l + 0.25 && Math.abs(dx * Math.cos(c.h) - dz * Math.sin(c.h)) < w + 0.15 && dx * c.vx + dz * c.vz > 0; }
@@ -516,7 +524,7 @@ export class Game {
   }
 
   // ---------- police ----------
-  addHeat(n) { if (this.standoff) return; const was = Math.ceil(this.heat); this.heat = clamp(Math.max(this.heat, 0) + n, 0, 3); if (Math.ceil(this.heat) > was) { this.ui.toast('The neighbourhood patrol wants a word'); this.calm = 0; } }
+  addHeat(n) { if (this.standoff || !this.sides) return; const was = Math.ceil(this.heat); this.heat = clamp(Math.max(this.heat, 0) + n, 0, 3); if (Math.ceil(this.heat) > was) { this.ui.toast('The neighbourhood patrol wants a word'); this.calm = 0; } }
   stepPolice(dt) {
     const stars = Math.ceil(this.heat), me = this.car || this.me;
     while (this.cops.length < stars) {
@@ -615,7 +623,7 @@ export class Game {
         const slow = Math.max(this.wedged(c, dt), this.noProgress(dt)); if (slow > 2.5 && Math.abs(c.f) < 1.5) c.brush = this.t + 3; if (slow < 5) c.backed = 0; else if (slow > 7 && c.backed < 1) { c.backed = 1; c.stuck = 1.3; } else if (slow > 11 && c.backed < 2) { c.backed = 2; c.stuck = 1.3; c.brush = this.t + 4; this.reroute(true); }
         if (slow > 19) this.blink(() => { if (this.car === c && this.toRoad(c, this.targetNode)) { this.best = undefined; this.reroute(true); } });
       }
-      if (path && this.auto) this.follow(c, [...path, this.targetNode], dt, this.clearAhead(c, { escape: 24, race: 22 }[this.run?.kind] || 18), true); else this.drive(c, { gas: iz, steer: -ix, hand: this.down('Space') || this.pad.hand > 0.5 || this.touch.hand, top: c.top }, dt);
+      if (path && this.auto && this.keen && pilot(this, c, { escape: 24, race: 22 }[this.run?.kind] || 18, dt)); else if (path && this.auto) this.follow(c, [...path, this.targetNode], dt, this.clearAhead(c, { escape: 24, race: 22 }[this.run?.kind] || 18), true); else this.drive(c, { gas: iz, steer: -ix, hand: this.down('Space') || this.pad.hand > 0.5 || this.touch.hand, top: c.top }, dt);
       Object.assign(c, gearbox(c.f, c.gear)); if (c.slip > 5 && Math.abs(c.f) > 6) { c.drift = (c.drift || 0) + dt; } else { if (c.drift > 1.2) { const n = Math.round(c.drift * 20); this.cash += n; this.ui.toast(`Drift! +$${n}`); } c.drift = 0; }
       me.x = c.x; me.z = c.z; mode = c.m.pose || 'sit'; turn = -c.steer * -1;
       me.root.position.set(0, -0.38, 0); me.root.rotation.y = 0;

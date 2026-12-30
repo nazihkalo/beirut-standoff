@@ -4,7 +4,9 @@ import * as people from './people.js';
 import { hash } from './world.js';
 import { wrap } from './play.js';
 import { LITE } from './device.js';
+import { streets } from './cities/gulf.js';
 import { barred, bustle, byCars, footfall, pace, stuck, turn } from './wide/life-rules.js';
+import { Ways } from './wide/decks-walk.js';
 
 const NEAR = 35, FAR = 90, WALKERS = LITE ? 24 : 36, SEATED = LITE ? 12 : 26, KEEP = 95, POP = 44, CELL = 100, ARM = 0.72; // ARM: from the middle of a person to a hand that swings, and a little air; beyond POP metres a person is small enough to appear in plain sight
 const FOOD = /cafe|restaurant|fast_food|bar|pub|bakery|ice_cream|coffee|food/i;
@@ -27,14 +29,14 @@ export function spots(world, road, clear, planters = []) {
 export function tables(seats) {
   const out = []; for (const q of seats || []) { const g = out.at(-1); if (g && g.kind === q.kind && Math.hypot(g.seats[0].x - q.x, g.seats[0].z - q.z) < 1.9) g.seats.push(q); else out.push({ x: q.x, z: q.z, kind: q.kind, seats: [q] }); } return out;
 }
-const STREET = [...new Set(people.STREET)];
+// (who walks in this city's streets: streets.people.looks, a name twice for twice as many; `alike` are clothes that many wear at once)
 
 export class Crowd {
   /** Is someone dressed the same already close to this spot? */
-  twin(x, z, look, self) { return this.g.peds.some((p) => p !== self && !p.lost && p.rig?.look?.name === look && Math.hypot(p.x - x, p.z - z) < 25); }
-  outfit(x, z) { const free = STREET.filter((l) => !this.twin(x, z, l)), from = free.length ? free : STREET; return from[Math.floor(Math.random() * from.length)]; }
+  twin(x, z, look, self) { return this.g.peds.some((p) => p !== self && !p.lost && p.rig?.outfit === look && Math.hypot(p.x - x, p.z - z) < 25); }
+  outfit(x, z) { const { looks, alike } = streets().people, free = looks.filter((l) => alike?.test(l) || !this.twin(x, z, l)), from = free.length ? free : looks; return from[Math.floor(Math.random() * from.length)]; }
   constructor(g) {
-    this.g = g; const W = g.world.walls; this.next = 0;
+    this.g = g; const W = g.world.walls; this.next = 0; const wide = g.world.wide; this.ways = wide && !wide.city.core ? new Ways(g, wide) : null; // people on bridges and by the water; Beirut walks as it always did
     this.spots = spots(g.world, g.road, (x, z, r) => !W.resolve(x, z, r).hit && !g.world.buildings.some((b) => Math.abs(b.pts[0][0] - x) < 90 && Math.abs(b.pts[0][1] - z) < 90 && inside(x, z, b.pts)), g.scene.userData.planters);
     this.near = new Map(); this.lay(g.pg.edges.filter((e) => e.road.kind !== 'service' && e.len > 4).map((e) => { const a = g.pg.nodes[e.a], b = g.pg.nodes[e.b]; return { e, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, w: /pedestrian|living/.test(e.road.kind) ? 2 : /trunk|motorway/.test(e.road.kind) ? 0.4 : 1 }; }));
   }
@@ -56,12 +58,12 @@ export class Crowd {
   street(quiet, ped) {
     const g = this.g, m = g.me, near = [], I = Math.floor(m.x / CELL), J = Math.floor(m.z / CELL); for (let i = I - 1; i <= I + 1; i++) for (let j = J - 1; j <= J + 1; j++) for (const q of this.near.get(i + '_' + j) || []) { const d = Math.hypot(q.x - m.x, q.z - m.z); if (d < FAR && d > (quiet ? NEAR : 6)) near.push(q); } if (!near.length) return null; const sea = near.filter((q) => q.strand), most = Math.min(0.8, sea.length / 8); this.sea = sea.length; // by the sea people walk by the sea
     for (let k = 0; k < 24; k++) {
-      const from0 = Math.random() < most ? sea : near, q = from0[Math.floor(Math.random() * from0.length)], e = q.e; if (Math.random() * 1.6 > q.w && k < 20) continue; const side = Math.random() < 0.5 ? 1 : -1, ab = Math.random() < 0.5, from = ab ? e.a : e.b, to = ab ? e.b : e.a;
+      const from0 = Math.random() < most ? sea : near, q = from0[Math.floor(Math.random() * from0.length)], e = q.e; if (Math.random() * 1.6 > q.w && k < 20) continue; if (this.ways?.shut(e)) continue; const deck = this.ways?.state(e) === 1, side = Math.random() < 0.5 ? 1 : -1, ab = Math.random() < 0.5, from = ab ? e.a : e.b, to = ab ? e.b : e.a;
       const p = g.pavement(from, to, e, side), o = g.pavement(to, from, e, -side), u = Math.random(), x = p.x + (o.x - p.x) * u, z = p.z + (o.z - p.z) * u;
-      if (g.road(x, z) || g.world.walls.resolve(x, z, 0.45).hit || byCars(g.world.walls, g.cars, x, z, ARM) || (quiet && Math.hypot(x - m.x, z - m.z) < POP && g.onScreen({ x, z })) || g.peds.some((c) => !c.lost && Math.hypot(c.x - x, c.z - z) < 1.5)) continue;
+      if ((!deck && g.road(x, z)) || (this.ways && g.world.wide.closed(x, z)) || g.world.walls.resolve(x, z, 0.45).hit || byCars(g.world.walls, g.cars, x, z, ARM) || (quiet && Math.hypot(x - m.x, z - m.z) < POP && g.onScreen({ x, z })) || g.peds.some((c) => !c.lost && Math.hypot(c.x - x, c.z - z) < 1.5)) continue;
       if (k < (quiet ? 12 : 4) && Math.abs(wrap(Math.atan2(x - m.x, z - m.z) - (g.yaw || 0))) > 0.8) continue; // prefer the side the player is looking at
       if (k < 20 && ped && this.twin(x, z, ped.rig?.look?.name, ped)) continue;
-      const look = ped?.rig?.look?.name || '', sporty = /tee|pony|long|white|bob/.test(look); return { x, z, from, to, side, strand: !!q.strand, h: Math.atan2(p.x - x, p.z - z), walk: pace(q.shore, sporty ? Math.random() * 0.45 : 1, Math.random()) }; // by the sea those dressed for it jog
+      const look = ped?.rig?.look?.name || '', sporty = /tee|pony|long|white|bob/.test(look); return { x, z, ...(deck ? { gy: this.ways.high(e, x, z) } : {}), from, to, side, strand: !!q.strand, h: Math.atan2(p.x - x, p.z - z), walk: pace(q.shore, sporty ? Math.random() * 0.45 : 1, Math.random()) }; // by the sea those dressed for it jog
     }
     return null;
   }
@@ -77,7 +79,7 @@ export class Crowd {
       else if (s.kind === 'look') { x = s.x + Math.cos(s.a) * i * 0.75; z = s.z - Math.sin(s.a) * i * 0.75; h = s.a + (i ? -0.15 : 0.1); mode = pose(i ? 'phone' : 'stand'); }
       else { const a = turn + i * Math.PI * 2 / n, r = n > 2 ? 0.65 : 0.55; x = s.x + Math.sin(a) * r; z = s.z + Math.cos(a) * r; h = wrap(a + Math.PI); mode = pose(i > 1 ? 'stand' : 'talk'); }
       // The spots were chosen before the square had its parked cars and posts, so look again now.
-      if (!seats && byCars(g.world.walls, [], x, z, ARM)) { s.off = true; return; } if (!seats && (byCars(g.world.walls, g.cars, x, z, ARM) || g.world.walls.resolve(x, z, 0.3).hit)) return; group.push({ x, z, h, mode, lift });
+      if (this.ways && g.world.wide.closed(x, z)) { s.off = true; return; } if (!seats && byCars(g.world.walls, [], x, z, ARM)) { s.off = true; return; } if (!seats && (byCars(g.world.walls, g.cars, x, z, ARM) || g.world.walls.resolve(x, z, 0.3).hit)) return; group.push({ x, z, h, mode, lift });
     }
     s.on = []; for (const { x, z, h, mode, lift } of group) { const free = g.peds.find((p) => p.lost && !p.stay && (g.peds.length > WALKERS + SEATED + 4 || !this.twin(x, z, p.rig?.look?.name, p))), p = g.spawnPed(free, { x, z }); Object.assign(p, { fear: 0, h, stay: { h, mode, s, lift }, lost: 0 }); s.on.push(p); }
   }
@@ -88,6 +90,7 @@ export class Crowd {
     if ((this.next -= dt) > 0) return; this.next = 0.35; const g = this.g, m = g.me; this.busy = g.world.wide ? bustle(m.x, m.z) : 1; const away = (p) => Math.hypot(p.x - m.x, p.z - m.z);
     for (const p of g.peds) p.beside = !p.stay && !p.lost && away(p) < 60 && byCars(g.world.walls, g.cars, p.x, p.z, ARM + 0.4);
     for (const p of g.peds) if (!p.stay && !p.lost && !p.down && !p.fear) { this.course(p); if (stuck(p, 0.35)) this.free(p); } else p.sx = undefined;
+    if (this.ways) for (const p of g.peds) if (!p.lost && !p.down) this.shore(p);
     for (const s of this.spots) if (s.on && Math.hypot(s.x - m.x, s.z - m.z) > KEEP && !g.onScreen(s)) this.clear(s);
     if (this.at && Math.hypot(m.x - this.at.x, m.z - this.at.z) > 25) this.refill(); this.at = { x: m.x, z: m.z };
     if (g.peds.filter((p) => !p.lost && away(p) < 85 && g.onScreen(p)).length < 7) { // too quiet ahead: bring over people nobody is looking at
@@ -104,9 +107,14 @@ export class Crowd {
   /** Once for each piece of the way: if a barrier lies across it, take the other side, another street, or go back. */
   course(p) {
     const g = this.g, N = g.pg.nodes, key = `${p.from},${p.to},${p.side}`; if (p.from == null || p.leg === key) return; p.leg = key; p.turns = 0;
-    const ways = N[p.from].adj, now = ways.find((q) => q.to === p.to); if (!now) return; const ok = (q, side) => { const t = g.pavement(p.from, q.to, q.e, side); return !barred(g.world.walls, p.x, p.z, t.x, t.z); };
+    const ways = N[p.from].adj, now = ways.find((q) => q.to === p.to); if (!now) return; const ok = (q, side) => { if (this.ways?.shut(q.e)) return false; const t = g.pavement(p.from, q.to, q.e, side); return !barred(g.world.walls, p.x, p.z, t.x, t.z); };
     for (const q of [now, ...ways.filter((q) => q !== now)]) for (const side of [p.side, -p.side]) if (ok(q, side)) { p.to = q.to; p.side = side; p.leg = `${p.from},${p.to},${side}`; return; }
     turn(p, N); p.leg = `${p.from},${p.to},${p.side}`;
+  }
+  /** Nobody stands on water or beyond the edge: whoever got there (a jump aside, a corner cut) goes back, and starts again elsewhere where nobody sees it. On a deck they keep to its height. */
+  shore(p) {
+    const g = this.g, N = g.pg.nodes, m = g.me; if (!g.world.wide.closed(p.x, p.z)) { p.out = 0; if (p.from == null || p.stay) return; const e = N[p.from].adj.find((q) => q.to === p.to)?.e; if (!e || this.ways.state(e) !== 1) return; const y = this.ways.high(e, p.x, p.z); if (y !== undefined && p.gy !== undefined && Math.abs(y - p.gy) > 1.2) p.gy = y; return; }
+    p.out = (p.out || 0) + 1; if (p.stay) this.leave(p); if (!g.onScreen(p) || Math.hypot(p.x - m.x, p.z - m.z) > POP || p.out > 12) { p.out = 0; g.spawnPed(p, null, true); p.turns = 0; p.leg = null; } else if (p.out === 1 && !p.fear) turn(p, N);
   }
   /** Someone is caught at a wall or a corner: back the way they came, by whichever side they can reach in a straight line. If that fails too and nobody sees it, they start again elsewhere. */
   free(p) {

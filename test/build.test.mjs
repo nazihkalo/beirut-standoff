@@ -29,7 +29,7 @@ both('every kept file has an address made from what is in it, and nothing else i
   }
 });
 both('every address in the pages, styles and code leads to a file', async (site) => {
-  const texts = [['index.html', page], ...await Promise.all([...(existsSync(path.join(out, 'ads')) ? ['ads/index.html', 'ads/my.html', 'ads/review.html'] : [])].map(async (f) => [f, await read(f)])), ...code]; let n = 0;
+  const texts = [['index.html', page], ...await Promise.all([...(existsSync(path.join(out, 'ads')) ? ['ads/index.html', 'ads/my.html', 'ads/review.html', 'players.html'] : [])].map(async (f) => [f, await read(f)])), ...code]; let n = 0;
   for (const [f, text] of texts) {
     for (const [, u] of text.matchAll(/["'`(](\/v\/[^"'`)$?]+)/g)) { n++; assert.ok(existsSync(path.join(out, u)), `${f} asks for ${u}`); }
     for (const [u] of text.matchAll(/["'`(]\.?\/?(?:assets(?:-s)?|places)\/[\w$-]+/g)) if (site !== 'beirut' || !/places\/(dubai|manama|kuwait)$/.test(u)) assert.fail(`${f} still says ${u}`);
@@ -48,11 +48,11 @@ both('page and code carry one version, and an old page can still find it', async
 });
 test('each site has its own cities, and only Beirut Standoff the ad shop and the share pages', async () => {
   const [a, b] = built, maps = async (o) => (await readdir(path.join(o, 'v'), { recursive: true })).filter((f) => /places\/\w+$/.test(f)).map((f) => path.basename(f)).sort(); assert.deepEqual(await maps(a.out), ['airport', 'city', 'map', 'serail']); assert.deepEqual(await maps(b.out), ['airport', 'city', 'dubai', 'kuwait', 'manama', 'map', 'serail']);
-  const has = (q, word) => [...q.code.values()].some((t) => t.includes(word)); assert.ok(has(b, 'Dubai Fountain') && !has(a, 'Dubai Fountain')); for (const f of ['ads', 'c']) { assert.ok(existsSync(path.join(a.out, f))); assert.ok(!existsSync(path.join(b.out, f))); } assert.match(b.page, /<title>Mishwar<\/title>/); assert.match(b.page, /content="https:\/\/mishwar\.fun\/assets\/ui\/share-mishwar\.jpg"/); assert.ok(existsSync(path.join(b.out, 'assets/ui/share-mishwar.jpg')));
+  const has = (q, word) => [...q.code.values()].some((t) => t.includes(word)); assert.ok(has(b, 'Dubai Fountain') && !has(a, 'Dubai Fountain')); for (const f of ['ads', 'c', 'players.html']) { assert.ok(existsSync(path.join(a.out, f))); assert.ok(!existsSync(path.join(b.out, f))); } assert.match(b.page, /<title>Mishwar<\/title>/); assert.match(b.page, /content="https:\/\/mishwar\.fun\/assets\/ui\/share-mishwar\.jpg"/); assert.ok(existsSync(path.join(b.out, 'assets/ui/share-mishwar.jpg')));
 });
-test('the ads pages load their own code, and none of the game', async () => {
+test('the ads pages and the players page load their own code, and none of the game', async () => {
   ({ out, page, code } = built[0]);
-  for (const [f, name] of [['index', 'shop'], ['my', 'my'], ['review', 'review']]) { const html = await read(`ads/${f}.html`), [js] = scripts(html); assert.ok(js.startsWith(name + '-')); assert.deepEqual(lists(html).map((l) => l[1]).sort(), [...needs(js)].sort()); assert.ok([...needs(js)].every((g) => !code.get(g).includes('WebGLRenderer'))); }
+  for (const [f, name] of [['ads/index', 'shop'], ['ads/my', 'my'], ['ads/review', 'review'], ['players', 'players']]) { const html = await read(f + '.html'); assert.ok(!/rel="stylesheet"/.test(html)); for (const [, u] of html.matchAll(/property="og:image" content="https:\/\/[^/]+([^"?]+)/g)) assert.ok(existsSync(path.join(out, u)), u); const [js] = scripts(html); assert.ok(js.startsWith(name + '-')); assert.deepEqual(lists(html).map((l) => l[1]).sort(), [...needs(js)].sort()); assert.ok([...needs(js)].every((g) => !code.get(g).includes('WebGLRenderer'))); }
 });
 both('a place in the bundles is found again in the files we wrote', async () => {
   const real = globalThis.fetch, list = JSON.parse(await read('spots.json')); globalThis.fetch = async () => ({ ok: true, json: async () => list });

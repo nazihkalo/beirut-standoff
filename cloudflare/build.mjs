@@ -17,6 +17,7 @@ await rm(out, { recursive: true, force: true }); await mkdir(path.join(out, 'ven
 await cp(path.join(here, 'shops'), path.join(out, 'shops'), { recursive: true });
 await cp(path.join(three, 'LICENSE'), path.join(out, 'vendor/LICENSE.txt')); await cp(path.join(posthog, 'LICENSE'), path.join(out, 'vendor/posthog-LICENSE.txt'));
 for (const d of ['cards', 'ui']) await cp(path.join(pub, 'assets', d), path.join(out, 'assets', d), { recursive: true, filter: clean }); // link previews ask for these by a name that stays the same
+if (beirut) await cp(path.join(pub, 'assets/ads/share.jpg'), path.join(out, 'assets/ads/share.jpg'));
 
 // Everything under /v/ has an address that changes with what is in it, so browsers keep it for good and never ask again. All the rest is asked for again every time.
 // Pictures, models and maps move there folder by folder: assets/mosque/ becomes /v/<id of its files>/assets/mosque/. A change to one folder leaves the others where they are.
@@ -53,14 +54,14 @@ if (!beirut) {
 if (site && !beirut) swap(`content="/assets/ui/share-${S.id}.jpg"`, `content="${site}/assets/ui/share-${S.id}.jpg"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`); else if (site) swap('content="/assets/ui/share.jpg?v=2"', `content="${site}/assets/ui/share.jpg?v=2"><meta property="og:url" content="${site}/"><link rel="canonical" href="${site}/"`);
 swap('Some missions are written by Claude.', '');
 swap('<section id="today"', '<section id="today" data-live');
-const MAPS = /<script type="importmap">.*?<\/script>/, ads = new Map(); // without Beirut there are neither its share pictures nor the ad shop. The bundles have three.js inside
-if (beirut) for (const f of ['index', 'my', 'review']) ads.set(f, point((await read(path.join(pub, 'ads', f + '.html'))).replace(MAPS, ''), f)); const LIST = '<!-- modules -->', listed = /(?:<link rel="modulepreload"[^>]*>)+/; if (!listed.test(page)) throw new Error('index.html no longer lists its modules');
+const MAPS = /<script type="importmap">.*?<\/script>/, SIDE = { 'ads/index': 'ads/shop', 'ads/my': 'ads/my', 'ads/review': 'ads/review', players: 'players' }, sides = new Map(); // pages beside the game, with their code. Without Beirut there are neither these nor the share pictures. The bundles have three.js inside
+if (beirut) for (const f of Object.keys(SIDE)) sides.set(f, point((await read(path.join(pub, f + '.html'))).replace(MAPS, ''), f)); const LIST = '<!-- modules -->', listed = /(?:<link rel="modulepreload"[^>]*>)+/; if (!listed.test(page)) throw new Error('index.html no longer lists its modules');
 page = point(page.replace(MAPS, '').replace(listed, LIST), 'index.html');
 
 // The page and the code carry the same version, see public/fresh.js.
 const code = new Map(); for (const f of (await readdir(pub, { recursive: true })).filter((f) => /\.(js|css)$/.test(f)).sort()) code.set(f, point(await read(path.join(pub, f)), f));
 if (!code.has('site.js')) throw new Error('public/site.js is gone'); code.set('site.js', `export const SITE = ${JSON.stringify({ id: S.id, name: S.name, home: site || 'https://beirutstandoff.app', hosts: S.hosts, stats: S.stats, cities: S.cities, standoff: S.standoff, arabic: S.arabic })};\n`);
-const build = id(page, ...ads.values(), ...[...code].flat(), await read(fileURLToPath(import.meta.url)), await read(path.join(root, 'package-lock.json')));
+const build = id(page, ...sides.values(), ...[...code].flat(), await read(fileURLToPath(import.meta.url)), await read(path.join(root, 'package-lock.json')));
 if (!code.get('fresh.js').includes("BUILD = 'dev'")) throw new Error('fresh.js no longer has its version'); code.set('fresh.js', code.get('fresh.js').replace("BUILD = 'dev'", `BUILD = '${build}'`)); await put('version.txt', build);
 swap('<html lang="en"', `<html lang="en" data-build="${build}"`);
 
@@ -86,8 +87,8 @@ swap('<script type="module" src="main.js"', `<script type="module" ${script(game
 swap(`onerror="`, `onerror="import('/main.js');`); await put('main.js', `import '/v/${game('fresh.js')[0]}';\n`);
 await put('index.html', page);
 if (beirut) {
-  const shop = await pack({ shop: 'public/ads/shop.js', my: 'public/ads/my.js', review: 'public/ads/review.js' }), adStyles = await styles('ads/ads.css');
-  for (const [f, html] of ads) { const at = f === 'index' ? 'shop' : f, a = '<link rel="stylesheet" href="/ads/ads.css">', b = `src="/ads/${at}.js"`; if (!html.includes(a) || !html.includes(b)) throw new Error(`ads/${f}.html no longer loads its code`); const js = shop(`ads/${at}.js`); await put(`ads/${f}.html`, html.replace(a, adStyles).replace(b, script(js[0])).replace('</head>', js.map(link).join('') + '</head>')); }
+  const needs = await pack(Object.fromEntries(Object.values(SIDE).map((js) => [path.basename(js), `public/${js}.js`]))), look = await styles('ads/ads.css');
+  for (const [f, html] of sides) { const js = SIDE[f] + '.js', a = '<link rel="stylesheet" href="/ads/ads.css">', b = `src="/${js}"`; if (!html.includes(a) || !html.includes(b)) throw new Error(f + '.html no longer loads its code'); const all = needs(js); await put(f + '.html', html.replace(a, () => look).replace(b, script(all[0])).replace('</head>', all.map(link).join('') + '</head>')); }
 }
 await put('spots.json', JSON.stringify(spots)); // where each piece of the bundles came from, only fetched to report an error
 // One small page per share picture: chat apps read the picture from it, people are sent on to the game.

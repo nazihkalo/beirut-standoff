@@ -76,6 +76,7 @@ The time in a link is not checked, so anybody can edit it. It never reaches the 
 
 Every shared link carries the code of whoever shares it (`?ref=`). Opening it makes the two people friends. The Friends window (start page and pause menu) shows who is online and what they are playing, and a friend can be invited: Join leads to the same mission, or to the same street corner in the open city. An invitation to somebody who is away waits for a day. Each player can have a name and a picture.
 There are no accounts to sign up for. The first time somebody shares, opens Friends or comes through a friend's link, `cloudflare/friends.mjs` (a Durable Object with its own database) makes them a profile, and their browser keeps the secret key to it. Somebody who clears their browser, or plays on another device, starts with a new one.
+The owner can look at everybody at `/players`, with the password of `/ads/review` (`ADS_ADMIN_KEY`): pictures, names and numbers in a table that sorts by any column. It lists profiles, so not people who only play and never share or open Friends. The three counts started on 30 December 2026, with 0 for those who already had a profile.
 `public/friends-rules.js` has the rules and the words, `public/friends.js` the page. Like the leaderboard, friends exist only online; to try them on your own computer: `node cloudflare/build.mjs && npx wrangler@4 dev --local --port 8787`, then open `localhost:8787` and `127.0.0.1:8787` as two different players. A link shared from a local copy leads to the real site, so copy only its `?ref=` part.
 
 What PostHog counts about it, never with a code or a name:
@@ -121,7 +122,7 @@ The count is hidden while fewer than five people are here. A local copy has neit
 In the open city, players of the live site can see each other (`public/together.js`, rules in `public/together-rules.js`). `cloudflare/roam.mjs` (a second Durable Object, one per room of 60 people) passes on each player's typed name, clothes, vehicle and position in the game, and stores none of it. Names go through the same filter as the leaderboard, and there is no chat: players can only wave (G) and honk. Traffic, walkers, jobs and money stay separate for every player. The start page has a switch for it.
 Each room takes a fixed number of messages per day (`BUDGET`), so that a busy day cannot use up the free plan and take the leaderboard down with it. After that everybody plays on alone until midnight UTC.
 
-For friends (see above), `cloudflare/friends.mjs` stores a random code, a digest of the key, the name, the picture if there is one, the list of friends, open invitations, and when somebody was last here. Only friends see these. No email and no address. Anybody can delete their profile in the Friends window; profiles without friends go after 60 days without a visit, all others after 400.
+For friends (see above), `cloudflare/friends.mjs` stores a random code, a digest of the key, the name, the picture if there is one, the list of friends, open invitations, when somebody was last here, and three counts: visits, games started, and time online. Friends see the name, the picture, when somebody was last here and what they play; the owner sees all of it. No email and no address. Anybody can delete their profile in the Friends window; profiles without friends go after 60 days without a visit, all others after 400.
 
 ## Real street photos
 Press V (Real on a phone) for the closest real photo, from Mapillary. It needs `MAPILLARY_ACCESS_TOKEN` in `.env`, here or one folder up. The token
@@ -170,11 +171,19 @@ Differences: missions are the built-in ones (the writer needs a Claude login on 
 
 Players see rented ads on the big billboards and the street panels, and can open the advertiser's page from the pavement. About one free board in four says "Your ad here" and leads to the shop. The pages:
 
-- `/ads/`: the shop. Pick boards on the map or take a whole area, upload a picture, pay.
+- `/ads/`: the shop. It says who plays, shows an uploaded picture on a real board, and takes the booking in three steps: the ad, where and how long, details.
 - `/ads/my`: what an advertiser sees: where the ad hangs, views, time in view, page openings. It opens with a private link, there are no accounts. A lost link cannot be sent again.
 - `/ads/review`: yours. Approve, refuse or take down ads. You get an email for every new booking, and a reminder two days before it lapses: one that waits six days is dropped, and nobody is charged.
 
-Prices, discounts, the contact address and what counts as a view are in `public/ads/rules.js`. The anchor is $100 a week for a whole neighborhood of the dearest kind (`TIERS`); single boards and deals follow from it. The server is `cloudflare/ads.mjs` (a Durable Object), the boards in the game are `public/ads/boards.js`.
+Prices, discounts, the contact address and what counts as a view are in `public/ads/rules.js`. Launch prices are $5 to $15 a week for a whole neighborhood (`TIERS`); single boards, deals and the ready-made choices (`PACKS`) follow from them. To raise them later, compare them with the views per neighborhood that the shop shows. The server is `cloudflare/ads.mjs` (a Durable Object), the boards in the game are `public/ads/boards.js`.
+
+**Players and comments in the shop** are in `public/ads/audience.js` and are edited by hand. The board views on the page are live, the rest is not. For fresh numbers, run this in PostHog's SQL editor and change the dates with them:
+
+    SELECT uniq(distinct_id) AS visitors, uniqIf(distinct_id, event = 'game_chosen') AS players, countIf(event = 'game_chosen') AS games,
+      uniqIf(properties.$geoip_country_code, properties.$geoip_country_code != '') AS countries, uniqIf(distinct_id, properties.$device_type = 'Mobile') AS phones
+    FROM events WHERE properties.$host = 'beirutstandoff.app'
+
+The preview pictures are in `public/assets/ads`, with the corners of their boards in `public/ads/scene.js`.
 
 **Try it:** `npm start`, then open `/ads/`. A local copy runs in practice mode: nobody pays, and the password of `/ads/review` is `practice`. To try the payment page, start it with a Stripe test key in `STRIPE_SECRET_KEY`; live keys are refused.
 

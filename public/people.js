@@ -153,7 +153,8 @@ export function makePerson(o = {}) {
     if (worn.suit) body.suit = worn.suit; if (worn.both) pal[1] = pal[2] = pick(worn.both); if (worn.top) pal[1] = pick(worn.top); if (worn.legs) pal[2] = pick(worn.legs); if (worn.gown) pal[8] = pick(worn.gown); if (worn.scarf) pal[7] = pick(worn.scarf); if (worn.hair) pal[4] = pick(worn.hair); if (worn.beard) body.beard = pick(worn.beard); if (worn.skin) pal[0] = pick(worn.skin);
     if (L.robe) { body.robe = L.robe === 'cap' ? 3 : worn.red ? 2 : 1; body.build = [0, 0]; }
   }
-  const mat = makeMaterial(L, pal, body), bones = L.skeleton.map((b) => { const n = new THREE.Bone(); n.position.set(b[0], b[1], b[2]); n.quaternion.set(b[3], b[4], b[5], b[6]); return n; }); D.parents.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
+  // Nobody reads the angles of a bone (bone.rotation), and three.js would work them out again after every turn: that is switched off.
+  const mat = makeMaterial(L, pal, body), bones = L.skeleton.map((b) => { const n = new THREE.Bone(); n.position.set(b[0], b[1], b[2]); n.quaternion.set(b[3], b[4], b[5], b[6]); n.quaternion._onChange(() => {}); return n; }); D.parents.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
   const mesh = new THREE.SkinnedMesh(L.geo[0], mat), view = { d: 0 }; mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones, L.inv), new THREE.Matrix4());
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.35); mesh.castShadow = mesh.receiveShadow = true;
   const e = new THREE.Vector3(); mesh.onBeforeRender = (r, s, cam) => { view.d = e.setFromMatrixPosition(mesh.matrixWorld).distanceTo(cam.position); };
@@ -174,8 +175,28 @@ function addClip(c, u, w) {
   }
   for (let n = 0; n < 3; n++) pel[n] += (c.t[i * 3 + n] * (1 - k) + c.t[j * 3 + n] * k) * w;
 }
+// Where bones are, worked out from their turns alone. Asking three.js instead refreshes the matrices of the whole body for every single turn; the sums are the same, so are the results.
+const LINK = Array.from({ length: BONES + 1 }, () => new Float64Array(16)), ARM = [new Float64Array(16), new Float64Array(16)], qc = new THREE.Quaternion(), qd = new THREE.Quaternion();
+/** Where bone b is, given where its parent is (M). Bones have no size of their own. */
+function on(M, b, O) {
+  const { x, y, z, w } = b.quaternion, p = b.position, x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+  const a = 1 - (yy + zz), b1 = xy + wz, c = xz - wy, d = xy - wz, e = 1 - (xx + zz), f = yz + wx, g = xz + wy, h = yz - wx, k = 1 - (xx + yy), px = p.x, py = p.y, pz = p.z;
+  for (let i = 0; i < 3; i++) { const r = M[i], s = M[i + 4], t = M[i + 8]; O[i] = r * a + s * b1 + t * c; O[i + 4] = r * d + s * e + t * f; O[i + 8] = r * g + s * h + t * k; O[i + 12] = r * px + s * py + t * pz + M[i + 12]; }
+  return O;
+}
+/** Where a bone is in the world. The matrix of the mesh must be up to date; the next call overwrites the answer. */
+function place(b, mesh, k = 0) { return b === mesh ? mesh.matrixWorld.elements : on(place(b.parent, mesh, k + 1), b, LINK[k]); }
+/** The turn in a matrix, as Matrix4.decompose finds it: also where a body that is wider than tall leaves it a little skewed. */
+function turnOf(M, q) {
+  const i = 1 / Math.sqrt(M[0] * M[0] + M[1] * M[1] + M[2] * M[2]), j = 1 / Math.sqrt(M[4] * M[4] + M[5] * M[5] + M[6] * M[6]), k = 1 / Math.sqrt(M[8] * M[8] + M[9] * M[9] + M[10] * M[10]);
+  const a = M[0] * i, b = M[1] * i, c = M[2] * i, d = M[4] * j, e = M[5] * j, f = M[6] * j, g = M[8] * k, h = M[9] * k, l = M[10] * k, t = a + e + l;
+  if (t > 0) { const s = 0.5 / Math.sqrt(t + 1); return q.set((f - h) * s, (g - c) * s, (b - d) * s, 0.25 / s); }
+  if (a > e && a > l) { const s = 2 * Math.sqrt(1 + a - e - l); return q.set(0.25 * s, (d + b) / s, (g + c) / s, (f - h) / s); }
+  if (e > l) { const s = 2 * Math.sqrt(1 + e - a - l); return q.set((d + b) / s, 0.25 * s, (h + f) / s, (g - c) / s); }
+  const s = 2 * Math.sqrt(1 + l - a - e); return q.set((g + c) / s, (h + f) / s, 0.25 * s, (b - d) / s);
+}
 /** Rotate a bone about an axis given in the person's space. */
-function spin(bone, axis, a, mesh) { if (Math.abs(a) < 1e-3) return; bone.parent.getWorldQuaternion(qa); mesh.getWorldQuaternion(qb); qa.premultiply(qb.invert()).invert(); vt.copy(axis).applyQuaternion(qa); bone.quaternion.premultiply(qb.setFromAxisAngle(vt, a)); }
+function spin(bone, axis, a, mesh) { if (Math.abs(a) < 1e-3) return; turnOf(place(bone.parent, mesh), qa); turnOf(mesh.matrixWorld.elements, qb); qa.premultiply(qb.invert()).invert(); vt.copy(axis).applyQuaternion(qa); bone.quaternion.premultiply(qb.setFromAxisAngle(vt, a)); }
 /** Tips the head forward (or back, below zero). */
 export function nod(p, a) { p.rig.mesh.updateWorldMatrix(true, true); spin(p.rig.bones[6], ex, a, p.rig.mesh); p.rig.bones[6].updateWorldMatrix(false, true); }
 /** Where a point of the upright head is now, in person space. Changes and returns v. */
@@ -184,14 +205,15 @@ export function headPoint(p, v) { const r = p.rig; return r.mesh.worldToLocal(v.
 export function reachFor(p, up, goal, w) {
   const r = p.rig, m = r.mesh, L = (b, o) => m.worldToLocal(o.setFromMatrixPosition(r.bones[b].matrixWorld)), palm = new THREE.Vector3(), arm = new THREE.Vector3(), to = new THREE.Vector3();
   const now = () => { L(up + 2, palm); arm.copy(palm).sub(L(up + 1, to)).normalize(); return palm.addScaledVector(arm, 0.08); };
-  to.copy(now()).lerp(goal, w); const at = to.clone(); for (let i = 0; i < 3; i++) { now(); reachTo(r, up, to.copy(at).addScaledVector(arm, -0.08)); m.updateWorldMatrix(true, true); } return now();
+  to.copy(now()).lerp(goal, w); const at = to.clone(); for (let i = 0; i < 3; i++) { now(); reachTo(r, up, to.copy(at).addScaledVector(arm, -0.08)); r.bones[up].updateWorldMatrix(false, true); } return now();
 }
 /** Two-bone reach: put the wrist at `goal` (person space). */
 function reachTo(rig, up, goal) {
-  const [u, l, h] = [rig.bones[up], rig.bones[up + 1], rig.bones[up + 2]], m = rig.mesh; goal = m.localToWorld(goal);
-  for (let k = 0; k < 6; k++) for (const b of [l, u]) {
-    b.updateWorldMatrix(true, true); va.setFromMatrixPosition(b.matrixWorld); vb.setFromMatrixPosition(h.matrixWorld).sub(va).normalize(); vc.copy(goal).sub(va).normalize(); qa.setFromUnitVectors(vb, vc);
-    b.getWorldQuaternion(qb); qb.premultiply(qa); b.parent.getWorldQuaternion(qa).invert(); b.quaternion.copy(qb.premultiply(qa));
+  const u = rig.bones[up], l = rig.bones[up + 1], h = rig.bones[up + 2].position, m = rig.mesh; goal = m.localToWorld(goal);
+  const P = place(u.parent, m), [U, L] = ARM; turnOf(P, qd).invert(); on(P, u, U); on(U, l, L);
+  for (let k = 0; k < 12; k++) { // elbow, shoulder, elbow, ...
+    const low = !(k & 1), B = low ? L : U; va.set(B[12], B[13], B[14]); vb.set(L[0] * h.x + L[4] * h.y + L[8] * h.z + L[12], L[1] * h.x + L[5] * h.y + L[9] * h.z + L[13], L[2] * h.x + L[6] * h.y + L[10] * h.z + L[14]).sub(va).normalize(); vc.copy(goal).sub(va).normalize(); qa.setFromUnitVectors(vb, vc);
+    turnOf(B, qb).premultiply(qa); if (low) l.quaternion.copy(qb.premultiply(turnOf(U, qc).invert())); else { u.quaternion.copy(qb.premultiply(qd)); on(P, u, U); } on(U, l, L);
   }
 }
 
@@ -228,13 +250,12 @@ export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, tread
   for (let i = 1; i < BONES; i++) r.bones[i].quaternion.set(acc[i * 4], acc[i * 4 + 1], acc[i * 4 + 2], acc[i * 4 + 3]).normalize();
   const b = L.skeleton[1], A = D.pelvisRest, sit = (r.w.sit || 0) / sum; r.bones[1].position.set((pel[0] - A[0]) * L.leg + b[0], (pel[1] - A[1]) * L.leg + b[1], (pel[2] - A[2]) * L.leg + b[2]);
   r.bones[0].position.set(0, -0.135 * sit, 0.24 * sit);
-  if (d < 70) { r.mesh.updateWorldMatrix(true, true); for (let i = 0; i < 5; i++) { let a = 0; for (const k in UPRIGHT) if (r.w[k]) a += UPRIGHT[k][i] * r.w[k] / sum; spin(r.bones[i + 2], ex, a / 57.3, r.mesh); }
+  if (d < 70) { r.mesh.updateWorldMatrix(true, false); for (let i = 0; i < 5; i++) { let a = 0; for (const k in UPRIGHT) if (r.w[k]) a += UPRIGHT[k][i] * r.w[k] / sum; spin(r.bones[i + 2], ex, a / 57.3, r.mesh); }
     if (mode === 'down') { spin(r.bones[8], ez, 0.75, r.mesh); spin(r.bones[12], ez, -1.1, r.mesh); spin(r.bones[15], ez, 0.22, r.mesh); spin(r.bones[19], ex, -0.75, r.mesh); spin(r.bones[20], ex, 1.25, r.mesh); spin(r.bones[6], ey, 0.6, r.mesh); return; } } // limp, on the ground
   const ph = mode === 'phone' && d < 25; if (r.phone) r.phone.visible = ph;
-  if (hold && d < 45) { r.mesh.updateWorldMatrix(true, true); if (hold.r) reachTo(r, 12, vh.set(...hold.r)); if (hold.l) reachTo(r, 8, vh.set(...hold.l)); } // hands on something: { r, l } in the person's space
+  if (hold && d < 45) { if (hold.r) reachTo(r, 12, vh.set(...hold.r)); if (hold.l) reachTo(r, 8, vh.set(...hold.l)); } // hands on something: { r, l } in the person's space
   if (d > 30) return;
   r.turn = damp(r.turn, turn, 9, dt); const still = ((r.w.idle || 0) + (r.w.bench || 0)) / sum;
-  r.mesh.updateWorldMatrix(true, true);
   spin(r.bones[6], ey, (ph ? 0.15 : 0.55) * Math.sin(r.t * 0.55) * Math.sin(r.t * 0.23 + 1) * still + r.turn * 0.35, r.mesh);
   if (!sit && !ph) spin(r.bones[6], ex, -0.13, r.mesh); // eyes on the street, not the ground
   if (mode === 'ride') { for (const l of [15, 19]) { spin(r.bones[l], ex, 0.12 * sit, r.mesh); spin(r.bones[l + 1], ex, 0.1 * sit, r.mesh); } } // a moped: upright, feet flat on the floorboard

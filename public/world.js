@@ -127,13 +127,14 @@ export function roofOf(t, pts, h, minH) {
   return { shape, rise: Math.min(rise, h - minH) };
 }
 
+const NONE = Object.freeze([]); let asked = 0; // number of the question a wall was last found for
 /** Grid of wall segments for collisions and line-of-sight tests. */
 export class WallGrid {
   constructor(cell = 20) { this.cell = cell; this.map = new Map(); this.segs = []; }
   key(i, j) { return i * 100003 + j; }
   addRing(r, height, owner) { for (let i = 0; i < r.length; i++) this.add(r[i], r[(i + 1) % r.length], height, owner); }
   add(a, b, height, owner) {
-    const s = { ax: a[0], az: a[1], bx: b[0], bz: b[1], h: height, owner };
+    const s = { ax: a[0], az: a[1], bx: b[0], bz: b[1], h: height, owner, ask: 0 };
     this.segs.push(s);
     this.each(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), (k) => {
       const l = this.map.get(k); if (l) l.push(s); else this.map.set(k, [s]);
@@ -149,9 +150,10 @@ export class WallGrid {
     const c = this.cell;
     for (let i = Math.floor(x0 / c); i <= Math.floor(x1 / c); i++) for (let j = Math.floor(z0 / c); j <= Math.floor(z1 / c); j++) f(this.key(i, j));
   }
+  /** The walls in the cells that a box touches, each once. Only to be read: it may be the grid's own list. People and cars ask this hundreds of times a frame. */
   near(x0, z0, x1, z1) {
-    const out = new Set();
-    this.each(x0, z0, x1, z1, (k) => { for (const s of this.map.get(k) || []) out.add(s); });
+    const c = this.cell, i0 = Math.floor(x0 / c), i1 = Math.floor(x1 / c), j0 = Math.floor(z0 / c), j1 = Math.floor(z1 / c); if (i0 === i1 && j0 === j1) return this.map.get(this.key(i0, j0)) || NONE;
+    const out = [], ask = ++asked; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const s of this.map.get(this.key(i, j)) || NONE) if (s.ask !== ask) { s.ask = ask; out.push(s); }
     return out;
   }
   /** Push a circle out of walls. Returns the corrected position and the last wall normal hit. */

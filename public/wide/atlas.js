@@ -6,6 +6,7 @@ import { field, clamp } from '../play.js';
 import { LITE } from '../device.js';
 import { loadTile } from './data.js';
 import { districts } from './places.js';
+import { seaOf } from './atlas-sea.js';
 
 const $ = (id) => document.getElementById(id), make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const INK = '#1a2126', LAND = '#e8e4da', SEA = '#a5cfe3', AREA = { grass: '#c4d9ab', wood: '#b5cf9b', pitch: '#b9d8a6', cemetery: '#cfdcbd', water: SEA, pool: SEA, sand: '#eee0b8', dirt: '#ddd0b6', plaza: '#f2eee4', parking: '#dcd9d2', apron: '#d3d4d6', rock: '#d5cfc3' };
@@ -61,7 +62,8 @@ export class CityMap {
     this.cells = new Map(); this.roads = c.roads.filter((r) => rankOf(r) >= 0 && !r.tunnel || r.kind === 'pedestrian'); const have = new Set(this.roads.map((r) => r.id)); this.roads.push(...world.roads.filter((r) => !have.has(r.id) && r.drivable)); for (const r of this.roads) r.rank = rankOf(r); this.roads.sort((a, b) => (a.layer || 0) - (b.layer || 0) || a.rank - b.rank); this.roads.forEach((r, n) => { r.no = n; });
     for (const r of this.roads) { let a = 1e9, b = 1e9, e = -1e9, f = -1e9; for (const [x, z] of r.pts) { a = Math.min(a, x); b = Math.min(b, z); e = Math.max(e, x); f = Math.max(f, z); } for (let i = Math.floor(a / 512); i <= Math.floor(e / 512); i++) for (let j = Math.floor(b / 512); j <= Math.floor(f / 512); j++) { const k = i + '_' + j; if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push(r); } }
     const far = c.far, n = far[0]; let at = 1 + n * 3; this.far = new Map(); for (let k = 0; k < n; k++) { const m = far[3 + k * 3]; this.far.set(far[1 + k * 3] + '_' + far[2 + k * 3], [at, m]); for (let q = 0; q < m; q++) at += 4 + far[at + 3] * 2; }
-    const g = this.green = make('canvas', { width: 210, height: 306 }), x = g.getContext('2d'), d = x.createImageData(210, 306), col = [null, [196, 217, 171], [211, 212, 214], [165, 207, 227], [238, 224, 184]]; let p = 0; for (const [, k, l] of GREEN.matchAll(/([a-e])([0-9A-Z]*)/g)) { const q = col[k.charCodeAt(0) - 97]; for (let i = l ? parseInt(l, 36) : 1; i > 0; i--, p++) d.data.set(q ? [...q, 255] : [232, 228, 218, 0], p * 4); } x.putImageData(d, 0, 0);
+    const W = Math.round((this.box[2] - this.box[0]) / 40), H = Math.round((this.box[3] - this.box[1]) / 40), code = c.green || (this.wide.place.id === 'beirut' ? GREEN : ''); this.water = c.core ? null : seaOf(c, SEA);
+    const g = this.green = make('canvas', { width: W, height: H }), x = g.getContext('2d'), d = x.createImageData(W, H), col = [null, [196, 217, 171], [211, 212, 214], [165, 207, 227], [238, 224, 184]]; let p = 0; for (const [, k, l] of code.matchAll(/([a-e])([0-9A-Z]*)/g)) { const q = col[k.charCodeAt(0) - 97]; for (let i = l ? parseInt(l, 36) : 1; i > 0; i--, p++) d.data.set(q ? [...q, 255] : [232, 228, 218, 0], p * 4); } x.putImageData(d, 0, 0);
     this.zoomNow = 0.95; this.next = 0;
   }
   // ---------- tiles ----------
@@ -69,12 +71,12 @@ export class CityMap {
   paint(level, i, j) {
     const s = LEVELS[level], S = PX / s, x0 = i * S, z0 = j * S, c = make('canvas', { width: PX, height: PX }), x = c.getContext('2d'), T = this.city.tile, need = []; x.scale(s, s); x.translate(-x0, -z0); x.lineCap = x.lineJoin = 'round';
     const trace = (pts) => pts.forEach((p, n) => (n ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))), fill = (o, col) => { x.fillStyle = col; x.beginPath(); trace(o.pts); x.closePath(); for (const h of o.holes || []) { trace(h); x.closePath(); } x.fill('evenodd'); };
-    x.fillStyle = LAND; x.fillRect(x0, z0, S, S); const [bx, bz] = this.box; x.drawImage(this.green, bx, bz, 8400, 12240);
+    x.fillStyle = LAND; x.fillRect(x0, z0, S, S); const [bx, bz, bx1, bz1] = this.box; x.drawImage(this.green, bx, bz, bx1 - bx, bz1 - bz);
     const squares = []; for (let a = Math.floor(x0 / T); a <= Math.floor((x0 + S) / T); a++) for (let b = Math.floor(z0 / T); b <= Math.floor((z0 + S) / T); b++) squares.push(a + '_' + b);
     if (level > (LITE ? 2 : 1)) for (const k of squares) { const a = this.areas.get(k); if (!a) { if (this.wide.known.has(k)) need.push(k); continue; } const [p, q] = k.split('_'); x.fillStyle = LAND; x.fillRect(p * T, q * T, T, T); for (const o of a) if (AREA[o.kind] && whole(o)) fill(o, AREA[o.kind]); }
-    this.sea(x, trace); const C = this.city.core; if (level > 1 && x0 < C && x0 + S > -C && z0 < C && z0 + S > -C) for (const a of this.lawns) fill(a, AREA[a.kind] || AREA.grass);
-    if (level > 1) { x.fillStyle = '#d0cabd'; const f = this.city.far; for (const k of squares) { const q = this.far.get(k); if (!q) continue; let at = q[0]; x.beginPath(); for (let m = 0; m < q[1]; m++) { const e = f[at + 3]; at += 4; const cx = f[at] / 2, cz = f[at + 1] / 2; if (Math.abs(cx) > C || Math.abs(cz) > C) { for (let v = 0; v < e; v++) { const px = f[at + v * 2] / 2, pz = f[at + v * 2 + 1] / 2; if (v) x.lineTo(px, pz); else x.moveTo(px, pz); } x.closePath(); } at += e * 2; } x.fill(); }
-      if (x0 < C && x0 + S > -C && z0 < C && z0 + S > -C) for (const b of this.blocks) { x.fillStyle = b === this.world.home ? '#ffb347' : b.landmark ? '#dcb77c' : '#d0cabd'; x.beginPath(); trace(b.pts); x.fill(); } }
+    if (this.water) this.water(x, level, x0, z0, S); else this.sea(x, trace); const C = this.city.core; if (level > 1 && C && x0 < C && x0 + S > -C && z0 < C && z0 + S > -C) for (const a of this.lawns) fill(a, AREA[a.kind] || AREA.grass);
+    if (level > 1) { x.fillStyle = '#d0cabd'; const f = this.city.far; for (const k of squares) { const q = this.far.get(k); if (!q) continue; let at = q[0]; x.beginPath(); for (let m = 0; m < q[1]; m++) { const e = f[at + 3]; at += 4; const cx = f[at] / 2, cz = f[at + 1] / 2; if (!C || Math.abs(cx) > C || Math.abs(cz) > C) { for (let v = 0; v < e; v++) { const px = f[at + v * 2] / 2, pz = f[at + v * 2 + 1] / 2; if (v) x.lineTo(px, pz); else x.moveTo(px, pz); } x.closePath(); } at += e * 2; } x.fill(); }
+      if (C && x0 < C && x0 + S > -C && z0 < C && z0 + S > -C) for (const b of this.blocks) { x.fillStyle = b === this.world.home ? '#ffb347' : b.landmark ? '#dcb77c' : '#d0cabd'; x.beginPath(); trace(b.pts); x.fill(); } }
     const set = new Set(); for (let a = Math.floor((x0 - 20) / 512); a <= Math.floor((x0 + S + 20) / 512); a++) for (let b = Math.floor((z0 - 20) / 512); b <= Math.floor((z0 + S + 20) / 512); b++) for (const r of this.cells.get(a + '_' + b) || []) set.add(r);
     const list = [...set].filter((r) => r.rank >= [2, 1, 0, -1, -1][level]).sort((a, b) => a.no - b.no), wide = (r) => { const l = LOOK[Math.max(0, r.rank)]; return Math.max(r.rank < 1 ? 3 : Math.max(l[0] * 0.7, r.width * 0.85), l[1] / s); };
     for (const [edge, more] of [[true, Math.min(1.6, 1.1 / s)], [false, 0]]) for (const r of list) { if (r.rank < 0 && edge) continue; x.strokeStyle = edge ? '#b9b2a2' : r.rank < 0 ? '#f2eee4' : LOOK[r.rank][2]; if (level < 2 && edge && r.rank < 3) continue; x.lineWidth = wide(r) + more; x.beginPath(); trace(r.pts); x.stroke(); }
@@ -121,7 +123,7 @@ export class CityMap {
     const c = this.mini ||= $('map').getContext('2d'), S = 220, C = S / 2, me = g.me, car = g.car; this.zoomNow += ((car ? 0.78 - Math.min(0.42, Math.abs(car.f) * 0.013) : 1.05) - this.zoomNow) * 0.05; const zoom = this.zoomNow, r = C / zoom;
     if (g.t > this.next || g.t < this.next - 1) { this.next = g.t + 0.5; this.gather(); if (g.city) { for (const q of g.city.town?.sights || []) q.close = Math.hypot(q.x - me.x, q.z - me.z) < 900; } }
     c.setTransform(2, 0, 0, 2, 0, 0); c.fillStyle = LAND; c.fillRect(0, 0, S, S); c.translate(C, C); c.scale(zoom, zoom); c.rotate(g.yaw - Math.PI); c.translate(-me.x, -me.z);
-    const level = LITE ? 3 : levelFor(zoom * 2); if (!this.tiles.has('0/0/0')) { this.tiles.set('0/0/0', this.paint(0, 0, 0)); this.tiles.set('0/-1/0', this.paint(0, -1, 0)); } this.cover(c, level, [me.x - r, me.z - r, me.x + r, me.z + r], 1.5);
+    const level = LITE ? 3 : levelFor(zoom * 2); if (!this.rough) { this.rough = true; for (const [i, j] of this.city.core ? [[0, 0], [-1, 0]] : tilesIn(0, ...this.box)) this.tiles.set(`0/${i}/${j}`, this.paint(0, i, j)); } this.cover(c, level, [me.x - r, me.z - r, me.x + r, me.z + r], 1.5);
     const way = g.path && g.targetNode && (!car && g.distance < 90 ? [g.targetNode] : trim(g)); if (way) for (const [col, w] of [['#fff', 9], ['#ef7d0e', 5.5]]) { c.strokeStyle = col; c.lineWidth = w; c.lineJoin = c.lineCap = 'round'; c.beginPath(); c.moveTo(me.x, me.z); for (const p of way) { c.lineTo(p.x, p.z); if (Math.hypot(p.x - me.x, p.z - me.z) > r * 3) break; } c.stroke(); }
     const dot = (x, z, q, col, rim = '#fff') => { c.fillStyle = rim; c.beginPath(); c.arc(x, z, (q + 1.5) / zoom, 0, 7); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, z, q / zoom, 0, 7); c.fill(); }, near = (q, more = 20) => Math.abs(q.x - me.x) < r + more && Math.abs(q.z - me.z) < r + more;
     const edge = (q, size, col, keep) => { const dx = q.x - me.x, dz = q.z - me.z, d = Math.hypot(dx, dz), far = (C - 10) / zoom; if (d > far && !keep) return; const k = Math.min(1, far / (d || 1)); dot(me.x + dx * k, me.z + dz * k, size, col); };
@@ -138,13 +140,15 @@ const trim = (g) => { const p = g.path; return p.length > 1 && (p[1].x - p[0].x)
 // ---------- the big map ----------
 export class WideAtlas extends Atlas {
   constructor(el, game, open, blocked) {
-    super(el, game, open, blocked); this.box = $('a-map'); this.canvas.setAttribute('aria-label', 'Map of Beirut. Drag to move, scroll or pinch to zoom, click a spot to set a marker'); this.canvas.onclick = null; this.pins = $('a-pins');
-    const b = (text, label, run) => { const o = make('button', { type: 'button', textContent: text, onclick: run }); o.setAttribute('aria-label', label); return o; }, tools = make('div', { id: 'a-zoom' }, b('+', 'Zoom in', () => this.zoom(1.7)), b('−', 'Zoom out', () => this.zoom(1 / 1.7)), b('◎', 'Show where I am', () => this.home()), b('⛶', 'Show the whole city', () => { const v = this.view; v.go(0, 4000, 0); this.redraw(); })); this.box.append(tools);
+    super(el, game, open, blocked); this.box = $('a-map'); this.canvas.onclick = null; this.pins = $('a-pins');
+    const b = (text, label, run) => { const o = make('button', { type: 'button', textContent: text, onclick: run }); o.setAttribute('aria-label', label); return o; }, tools = make('div', { id: 'a-zoom' }, b('+', 'Zoom in', () => this.zoom(1.7)), b('−', 'Zoom out', () => this.zoom(1 / 1.7)), b('◎', 'Show where I am', () => this.home()), b('⛶', 'Show the whole city', () => { const v = this.view, b = this.map.box; v.go((b[0] + b[2]) / 2, this.map.city.core ? 4000 : (b[1] + b[3]) / 2, 0); this.redraw(); })); this.box.append(tools);
     this.find = make('input', { id: 'a-find', type: 'search', placeholder: 'Find a street, a district or a place', autocomplete: 'off', oninput: () => this.hits() }); this.find.setAttribute('aria-label', 'Find a street, a district or a place'); this.hit = make('div', { id: 'a-hits', hidden: true }); $('a-list').before(this.find, this.hit); this.find.addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.preventDefault(); this.hit.querySelector('button')?.click(); } });
     $('a-go').onclick = () => { if (this.begin) return this.toggle(false); const p = this.at; this.toggle(false); if (!p) return; const g = game(), n = g.g.nodes[p.node]; g.city.guide(p.kind === 'hq' || p.kind === 'contact' || p.kind === 'event' || p.kind === 'turf' || p.kind === 'garage' ? p : { ...p, x: n.x, z: n.z }); };
     this.touches = new Map(); this.bindMap();
   }
   get map() { return this.game()?.map; }
+  /** The game is over: nothing here may hold on to it, or its whole city stays in memory next to the next one. */
+  forget() { this.view = this.way = this.at = this.begin = null; this.pins.replaceChildren(); $('a-list').replaceChildren(); this.hit.replaceChildren(); }
   nearest(g, x, z) { return nearestNode(g.g, x, z); }
   /** Dragging, pinching, the wheel, double clicks and the arrow keys. A press that hardly moves is a click on the map. */
   bindMap() {
@@ -176,7 +180,7 @@ export class WideAtlas extends Atlas {
   /** Chooses a place and brings it into view. */
   show(p) { this.choose(p); this.view.go(p.x, p.z, Math.max(this.view.s, 0.7)); this.redraw(); }
   draw() {
-    const g = this.game(), W = this.canvas.width, first = !this.view || this.view.g !== g; this.k = W / (this.canvas.clientWidth || W); this.drawing = true; this.way = null; this.map.gather(); this.map.names(g); if (first) { this.view = new View(W, this.map.box); this.view.g = g; } this.find.value = ''; this.hits();
+    const g = this.game(), W = this.canvas.width, first = !this.view || this.view.g !== g; this.k = W / (this.canvas.clientWidth || W); this.drawing = true; this.way = null; this.map.gather(); this.map.names(g); if (first) { const n = g.world.wide.place.name; this.title = n; this.canvas.setAttribute('aria-label', `Map of ${n}. Drag to move, scroll or pinch to zoom, click a spot to set a marker`); this.view = new View(W, this.map.box); this.view.g = g; } this.find.value = ''; this.hits();
     if (this.begin) this.view.fit(g.city.starts().filter((p) => p.kind === 'start' && p.town !== 'airport'), 0.09); else this.view.go(g.me.x, g.me.z, W / 1150); super.draw(); this.drawing = false; if (!this.begin && g.run?.target && g.path) { this.way = { path: g.path, metres: g.pathLength, now: true }; } this.redraw(true);
   }
   choose(p) {
@@ -188,7 +192,7 @@ export class WideAtlas extends Atlas {
   redraw(now) { if (now) { this.k = this.canvas.width / (this.canvas.clientWidth || this.canvas.width); return this.compose(LITE ? 60 : 400); } this.due ||= requestAnimationFrame(() => { this.due = 0; if (!this.el.hidden && this.view && this.game()?.map === this.map && this.map) this.compose(10); }); }
   compose(ms) {
     const v = this.view, c = this.canvas.getContext('2d'), W = v.size, s = v.s, map = this.map, level = levelFor(s); if (!map?.cover) return; c.setTransform(s, 0, 0, s, W / 2 - v.x * s, W / 2 - v.z * s); c.fillStyle = LAND; c.fillRect(...[v.rect[0], v.rect[1]], W / s, W / s);
-    if (map.tiles.size < 1 || !map.tiles.has('0/-1/-1')) for (const [i, j] of tilesIn(0, ...map.box)) if (!map.tiles.has(`0/${i}/${j}`)) map.tiles.set(`0/${i}/${j}`, map.paint(0, i, j)); // the whole city in rough, once
+    if (map.all0 !== true) for (const [i, j] of tilesIn(0, ...map.box)) if (!map.tiles.has(`0/${i}/${j}`)) map.tiles.set(`0/${i}/${j}`, map.paint(0, i, j)); map.all0 = true; // the whole city in rough, once
     const short = map.cover(c, level, v.rect, ms); if (level > (LITE ? 2 : 1)) map.ask(v.rect, () => this.redraw());
     const line = this.way?.path, g = this.game(); if (line) for (const [col, w] of [['#fff', 7.5], [this.way.now ? '#ef7d0e' : '#2a72c4', 4.5]]) { c.strokeStyle = col; c.lineWidth = w * this.k / s; c.lineJoin = c.lineCap = 'round'; c.beginPath(); line.forEach((p, i) => (i ? c.lineTo(p.x, p.z) : c.moveTo(p.x, p.z))); c.stroke(); }
     const small = s / this.k < 0.34, R = this.R, a = v.toScreen(-R, -R), z = 2 * R * s; c.setTransform(1, 0, 0, 1, 0, 0); map.label(c, v, this.k);

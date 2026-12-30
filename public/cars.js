@@ -1,10 +1,13 @@
 // Cars: smooth procedural bodies lofted from curves, one shared geometry per body type and driver side.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { onCity } from './cities/here.js';
+import { streets } from './cities/gulf.js';
 
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+/** Colours of the traffic. The list keeps its place and takes over the city's streets.traffic.colours when one is entered. */
 export const CAR_COLORS = [0xe9e9e6, 0xe9e9e6, 0xb4b8bb, 0xb4b8bb, 0x5a5e63, 0x17191c, 0x17191c, 0x1c2d4c, 0x5c1220, 0x8b1a1a, 0xb9a98a, 0xf2a93b];
 
 // ---------- one atlas for everything that is not paint: swatches, lamps, grille, plate ----------
@@ -13,7 +16,7 @@ const RECT = { head: [0, 128, 256, 128], round: [256, 128, 128, 128], tail: [0, 
 const SWATCH = [['#141516', .62, 0], ['#17171a', .88, 0], ['#d9dcde', .14, 1], ['#a9adb1', .3, .9], ['#4a4640', .95, 0], ['#26272a', .75, 0], ['#0c0c0d', 1, 0], ['#11171a', .08, .2], ['#16243c', .3, .1], ['#8f1218', .35, 0], ['#d01818', .2, 0], ['#1546d8', .2, 0], ['#08090a', .12, 0], ['#a39d92', .95, 0], ['#6e5238', .6, 0], ['#6d6a68', .4, .9]];
 // flat stand-ins for the drawn parts of the atlas, used by light versions
 const FLAT = { head: ['#39424a', .08, .2], round: ['#d3d9dc', .1, .5], tail: ['#9d1015', .12, 0], grille: ['#101213', .5, 0], bars: ['#6d7072', .3, .6], plate: ['#d8d8d2', .45, 0], redPlate: ['#a81c1c', .45, 0], taxi: ['#f2c318', .4, 0], plain: ['#cfd3d6', .2, .9] };
-let MATS = null;
+let MATS = null; onCity(() => { const { colours } = streets().traffic; CAR_COLORS.splice(0, CAR_COLORS.length, ...colours); if (MATS) { MATS.misc.map.dispose(); MATS.misc.roughnessMap.dispose(); MATS.em.dispose(); MATS.misc.dispose(); MATS = null; } for (const k in paints) { paints[k].dispose(); delete paints[k]; } });
 function mats() {
   if (MATS) return MATS;
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.scale(2, 2); return [c, x]; };
@@ -43,18 +46,20 @@ function mats() {
   for (let x = 248; x < 530; x += 16) for (let y = 250; y < 392; y += 14) { g.beginPath(); g.moveTo(x, y + 7); g.lineTo(x + 8, y); g.lineTo(x + 16, y + 7); g.lineTo(x + 8, y + 14); g.closePath(); g.stroke(); }
   g.clearRect(0, 0, 0, 0);
   box(RECT.bars, '#0a0b0b', .4, 0); for (let y = 392; y < 512; y += 17) { g.fillStyle = '#c9cdd0'; g.fillRect(0, y, 256, 6); o.fillStyle = rm(.2, 1); o.fillRect(0, y, 256, 6); }
-  box(RECT.plate, '#e6e5df', .45, 0); g.fillStyle = '#1c3f9a'; g.fillRect(256, 384, 34, 64); g.strokeStyle = '#222'; g.lineWidth = 4; g.strokeRect(258, 386, 252, 60);
+  const { plate, taxi } = streets().traffic; box(RECT.plate, plate.bg, .45, 0); if (plate.strip) { g.fillStyle = plate.strip; g.fillRect(256, 384, 34, 64); } g.strokeStyle = '#222'; g.lineWidth = 4; g.strokeRect(258, 386, 252, 60);
   box(RECT.redPlate, '#a81c1c', .45, 0); g.strokeStyle = '#eee'; g.lineWidth = 4; g.strokeRect(387, 451, 122, 58);
-  box(RECT.taxi, '#f2c318', .4, 0); g.fillStyle = '#111'; g.font = 'bold 44px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TAXI', 320, 482);
+  box(RECT.taxi, taxi.sign[0], .4, 0); g.fillStyle = taxi.sign[1]; g.font = taxi.sign[2].length > 5 ? 'bold 27px Arial' : 'bold 44px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(taxi.sign[2], 320, 482, 122);
   box(RECT.plain, '#cfd3d6', .2, .9);
   const T = (c, s) => { const t = new THREE.CanvasTexture(c); if (s) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.flipY = false; return t; };
   const map = T(cc, 1), orm = T(oc), em = T(ec, 1);
-  return MATS = {
+  return MATS = { em,
     misc: new THREE.MeshStandardMaterial({ map, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1 }),
     hull: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x0a1012, transparent: true, opacity: 0.5, roughness: 0.03, metalness: 0, ior: 1.6, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false }),
     tail: () => new THREE.MeshPhysicalMaterial({ map, roughness: 0.12, clearcoat: 1, emissive: 0xffffff, emissiveMap: em, emissiveIntensity: 0.12 }),
     paint: (c) => paints[c] ||= dirty(new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.38, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.025, side: THREE.FrontSide })),
+    /** Two colours: a roof and pillars of their own above the doors. */
+    twoTone: (c, roof, check = roof) => paints[c + '/' + roof + '/' + check] ||= roofed(new THREE.MeshPhysicalMaterial({ color: c, metalness: 0.2, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.025, side: THREE.FrontSide }), roof, check),
   };
 }
 const paints = {};
@@ -71,6 +76,7 @@ const dirty = (m) => {
   };
   return m;
 };
+const roofed = (m, roof, check) => { dirty(m); const base = m.onBeforeCompile, top = { value: new THREE.Color(roof) }, two = { value: new THREE.Color(check) }; /* `check`: the roof is a chessboard of both */ m.onBeforeCompile = (s) => { base(s); s.uniforms.roof = top; s.uniforms.roof2 = two; s.fragmentShader = s.fragmentShader.replace('varying float vDirt;', 'uniform vec3 roof, roof2; varying float vDirt;').replace('float dd = clamp(', 'diffuseColor.rgb = mix(diffuseColor.rgb, vPos.y > 1.36 && mod(floor(vPos.x / 0.17 + 0.5) + floor(vPos.z / 0.17), 2.0) > 0.5 ? roof2 : roof, smoothstep(1.085, 1.09, vPos.y));\nfloat dd = clamp('); }; m.customProgramCacheKey = () => 'taxi roof'; return m; };
 // Lebanese patrol car: black, a white band with a red line under it, POLICE 999, 112 and a round badge.
 // The markings are one picture (upper half: left side, lower half: right side), laid on by position, so they cross the door gaps cleanly.
 const Z = 2.45, Y0 = 0.42, YH = 0.6, LW = 1792; let markings = null;
@@ -151,6 +157,12 @@ const TYPES = {
     ys: [[-2.36, 1.14], [-1.6, 1.15], [0, 1.15], [1, 1.14], [1.7, 1.08], [2.1, 1.02], [2.36, 0.95]], yd: [[-2.36, 1.2], [0, 1.2], [1.6, 1.21], [1.85, 1.2], [2.1, 1.13], [2.36, 1.03]],
     w: [[-2.36, 0.9], [-2.0, 0.925], [0, 0.93], [1.5, 0.925], [1.95, 0.905], [2.36, 0.84]] },
 };
+TYPES.cab = { ...TYPES.sedan, cab: 1 }; // the taxi of today: a saloon with a sign on its roof
+// Two more for the Gulf, see VANS below. `as`: what jobs and other players take it for
+TYPES.minibus = { ...TYPES.van, bus: 1, as: 'van' };
+TYPES.pickup = { ...TYPES.suv, F: 2.45, B: -2.75, wz: [1.55, -1.7], gl: [1.12, 0.46, -1.42, -1.54], rails: 0, quarter: 0, bed: 1, as: 'suv',
+  ys: [[-2.75, 1.04], [-1.6, 1.05], [0, 1.05], [1, 1.04], [1.9, 1.0], [2.45, 0.92]], yd: [[-2.75, 1.07], [-1.6, 1.09], [0, 1.1], [1.1, 1.15], [1.9, 1.12], [2.45, 1.05]],
+  w: [[-2.75, 0.88], [-2.3, 0.915], [0, 0.92], [1.5, 0.925], [2.0, 0.91], [2.45, 0.84]] };
 // a long American saloon on plain black steel wheels, like the patrol cars in Beirut
 TYPES.police = { F: 2.4, B: -2.4, wz: [1.5, -1.44], R: 0.35, AR: 0.395, sill: 0.2, H: 1.47, wg: 0.62, gl: [0.98, 0.18, -1.2, -1.86], zB: -0.36, zD: 0.8, cw: 0.2, nose: 0.1, tailc: 0.08, spokes: 0, steel: 1, cop: 1,
   ys: [[-2.4, 0.9], [-1.7, 0.98], [0, 0.94], [0.9, 0.92], [1.6, 0.885], [2.1, 0.83], [2.4, 0.77]], yd: [[-2.4, 1.0], [-1.7, 1.05], [0, 1.02], [1.0, 1.03], [1.65, 0.98], [2.1, 0.92], [2.4, 0.86]],
@@ -272,7 +284,7 @@ function build(name, side, low) {
   for (let i = 0, n = tiny ? 1 : low ? 2 : 4; i < n; i++) C('CF', i / n, 'p');
   if (T.flush && !tiny) { C('S0', 0, 't'); C('S0', 0.12, 'q'); C('S0', 0.88, 'b'); }
   const ns = tiny ? 1 : low ? 2 : 6; C('S1', 0, 't'); for (let i = 0; i < ns; i++) C('S1', lerp(trim, 1 - trim, i / ns), 'g'); C('S1', 1 - trim, 'B');
-  if (T.flush) { C('S2', 0, 'L'); C('S2', 0.012, 'p'); C('S2', 0.35, 'p'); C('S2', 0.7, 'p'); C('S2', 0.988, 'L'); C('Q', 0, 'p'); C('Q', 0.5, 'p'); }
+  if (T.flush) { C('S2', 0, 'L'); C('S2', 0.012, 'p'); if (T.bus) { C('S2', 0.1, 'h'); C('S2', 0.9, 'p'); } else { C('S2', 0.35, 'p'); C('S2', 0.7, 'p'); } C('S2', 0.988, 'L'); C('Q', 0, 'p'); C('Q', 0.5, 'p'); }
   else { C('S2', 0, 'b'); for (let i = 0; i < ns; i++) C('S2', lerp(0.05, 1 - trim, i / ns), 'h'); C('S2', 1 - trim, 't'); }
   if (T.quarter && !tiny) { C('Q', 0, 'p'); C('Q', 0.12, 't'); for (let i = 0; i < (low ? 1 : 3); i++) C('Q', lerp(0.17, 0.95, i / 3), 'h'); C('Q', 0.95, 't'); }
   for (let i = 0, n = tiny ? 1 : low ? 2 : 6; i < n; i++) C('CR', i / n, 'p');
@@ -282,7 +294,7 @@ function build(name, side, low) {
   const atH = (c, h) => {
     const zf = lerp(c0, c1, h), zr = lerp(r0, r1, h), hw = (z) => lerp(wgB(z), wgT, h * (0.85 + 0.15 * h)) * plan(lerp(z, z * 0.98, h));
     const fA = zf - bow - 0.1, rA = zr + rbow + T.cw, fw = hw(zf) - (T.crisp ? 0.05 : 0.07), rw = hw(zr) - (T.crisp ? 0.05 : 0.07); let x, z, t = c.t;
-    const sideP = (q) => [hw(q), q], qEnd = T.flush ? -1.0 : T.quarter ? lerp(-1.0, rA, 0.12) : rA, s1 = T.flush ? Math.min(T.zD, fA - 0.03) : fA;
+    const sideP = (q) => [hw(q), q], qEnd = T.bus ? rA + 0.12 : T.flush ? -1.0 : T.quarter ? lerp(-1.0, rA, 0.12) : rA, s1 = T.flush ? Math.min(T.zD, fA - 0.03) : fA;
     if (c.seg === 'F') { x = fw * t; z = zf - bow * t * t; }
     else if (c.seg === 'CF') { const a = [fw, zf - bow], e = sideP(fA), m = [hw(fA) - 0.006, zf - bow - 0.025]; x = (1 - t) ** 2 * a[0] + 2 * t * (1 - t) * m[0] + t * t * e[0]; z = (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * m[1] + t * t * e[1]; }
     else if (c.seg === 'S1') [x, z] = sideP(lerp(s1, T.zB, t)); else if (c.seg === 'S0') [x, z] = sideP(lerp(fA, s1, t)); else if (c.seg === 'S2') [x, z] = sideP(lerp(T.zB, qEnd, t)); else if (c.seg === 'Q') [x, z] = sideP(lerp(qEnd, rA, t));
@@ -444,7 +456,8 @@ function build(name, side, low) {
     if (T.rails) { addG(rbox(0.035, 0.03, 1.7, 0.014, 3), 'alloy', s * (T.wg - 0.06), T.H + 0.02, zm); for (const z of [0.75, -0.75]) addG(rbox(0.03, 0.06, 0.08, 0.01), 'black', s * (T.wg - 0.06), T.H - 0.01, zm + z); }
   }
   addG(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 14).rotateX(Math.PI / 2), 'chrome', -0.52, T.sill + 0.035, T.B + 0.2); if (!T.old && !T.panel) { addG(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 14).rotateX(Math.PI / 2), 'chrome', 0.52, T.sill + 0.035, T.B + 0.2); }
-  if (T.old) { addG(rbox(0.38, 0.13, 0.13, 0.03), 'gloss', 0, T.H + 0.06, -0.15); for (const s of [1, -1]) { const m = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI).setPosition(0, T.H + 0.065, -0.15 + s * 0.067), R = RECT.taxi; B.b.misc.add(new THREE.PlaneGeometry(0.34, 0.1), m, (u, v) => [(R[0] + u * R[2]) / 512, (R[1] + (1 - v) * R[3]) / 512]); } }
+  if (T.old || T.cab) { addG(rbox(0.38, 0.13, 0.13, 0.03), 'gloss', 0, T.H + 0.06, -0.15); for (const s of [1, -1]) { const m = new THREE.Matrix4().makeRotationY(s > 0 ? 0 : Math.PI).setPosition(0, T.H + 0.065, -0.15 + s * 0.067), R = RECT.taxi; B.b.misc.add(new THREE.PlaneGeometry(0.34, 0.1), m, (u, v) => [(R[0] + u * R[2]) / 512, (R[1] + (1 - v) * R[3]) / 512]); } }
+  if (T.bed) { const z = (T.gl[3] + T.B) / 2 - 0.02, l = T.gl[3] - T.B - 0.26; addG(rbox(1.5, 0.03, l, 0.01), 'black', 0, 1.085, z); addG(rbox(1.62, 0.06, 0.05, 0.02), null, 0, 1.12, T.B + 0.12); for (const s of [1, -1]) addG(rbox(0.07, 0.07, l, 0.02), null, s * 0.79, 1.1, z); }
   if (T.cop) { addG(rbox(1.14, 0.05, 0.28, 0.02), 'black', 0, T.H + 0.035, -0.1); addG(rbox(0.2, 0.09, 0.24, 0.02), 'alloy', 0, T.H + 0.09, -0.1); addG(rbox(0.05, 0.25, 0.04, 0.015), 'black', 0.3, 0.72, T.F + 0.03); addG(rbox(0.05, 0.25, 0.04, 0.015), 'black', -0.3, 0.72, T.F + 0.03); addG(rbox(0.9, 0.05, 0.05, 0.02), 'black', 0, 0.8, T.F + 0.05); addG(rbox(0.9, 0.05, 0.05, 0.02), 'black', 0, 0.64, T.F + 0.05); }
 
   const grub = (g) => { // road dirt: low on the sides, thrown up behind the wheels, light dust on the tail
@@ -490,15 +503,16 @@ function wheelGeo(R, spokes, old, steel) {
 const body = (n, s) => BODIES[n + s] ||= build(n, s, false), far = (n) => BODIES[n + 'far'] ||= build(n, 1, 1);
 const BAR = {}, barMat = {};
 
-export async function preload() { mats(); for (const n of Object.keys(TYPES)) { body(n, 1); far(n); await new Promise((r) => setTimeout(r)); } }
+/** Which of the vans of a city with today's taxis are something else, up to these draws: streets.traffic.vans. */
+const VANS = [['pickup', 0.45], ['minibus', 0.8]], vans = () => { const { vans: v, taxi } = streets().traffic; return v || (taxi.modern ? VANS : []); };
+export async function preload() { mats(); const { modern } = streets().traffic.taxi; for (const n of Object.keys(TYPES)) { if (n === (modern ? 'taxi' : 'cab') || (TYPES[n].as && !vans().some(([v]) => v === n))) continue; body(n, 1); far(n); await new Promise((r) => setTimeout(r)); } }
 
-const pickType = (color) => { if (color === 0xf2a93b) return 'sedan'; const r = Math.random(); return r < 0.24 ? 'sedan' : r < 0.46 ? 'hatch' : r < 0.7 ? 'suv' : r < 0.88 ? 'taxi' : 'van'; };
-const TAXI = [0xe6dfcd, 0xe8e8e4, 0x6d1a1c, 0xb79a5e, 0x31465e];
+const pickType = (color) => { if (color === 0xf2a93b) return 'sedan'; const r = Math.random(), t = streets().traffic.mix.find(([, upTo]) => r < upTo)?.[0] || 'van', v = t === 'van' && vans(); if (!v?.length) return t; const q = Math.random(); return v.find(([, upTo]) => q < upTo)?.[0] || t; };
 
 /** side = +1 when the driver sits on +x. type is optional (sedan, hatch, suv, taxi, van, police). */
 export function makeCar(color, side = 1, cop = false, type) {
-  const M = mats(), name = type || (cop ? 'police' : pickType(color)), T = TYPES[name], G = body(name, side), low = far(name);
-  const cops = name === 'police', paint = cops ? livery() : M.paint(name === 'taxi' && !type ? TAXI[Math.floor(Math.random() * TAXI.length)] : color), tail = M.tail();
+  const M = mats(), name = type || (cop ? 'police' : pickType(color)), { taxi } = streets().traffic, shape = name === 'taxi' && taxi.modern ? 'cab' : name, T = TYPES[shape], G = body(shape, side), low = far(shape), livery2 = name === 'taxi' && (!type || taxi.modern) && taxi.liveries[Math.floor(Math.random() * taxi.liveries.length)];
+  const cops = name === 'police', paint = cops ? livery() : livery2 ? (livery2[1] ? M.twoTone(...livery2) : M.paint(livery2[0])) : M.paint(T.as && !type ? 0xf1f1ed : color), tail = M.tail();
   const me = (g, m, par, cast) => { const q = new THREE.Mesh(g, m); q.castShadow = cast; q.receiveShadow = m !== M.glass; par.add(q); return q; };
   const root = new THREE.Group(), lod = new THREE.LOD(), near = new THREE.Group(), body_ = new THREE.Group(); root.add(lod); near.add(body_);
   const parts = [me(G.closed.paint, paint, body_, false), me(G.closed.misc, M.misc, body_, false), me(G.closed.glass, M.glass, body_, false)]; parts[2].renderOrder = 2;
@@ -515,7 +529,7 @@ export function makeCar(color, side = 1, cop = false, type) {
   const farG = new THREE.Group(); me(low.paint, paint, farG, false); me(low.misc, M.misc, farG, false); me(low.tail, tail, farG, false);
   me(low.hull, M.hull, root, true).receiveShadow = false;
   lod.addLevel(near, 0); lod.addLevel(farG, 32, 0.05);
-  const m = { root, body: body_, door, wheels, at, R: T.R, G, parts, tail, bar, seat, side, type: name, isOpen: false, open: 0, roll: 0, pitch: 0, spin: 0, steerA: 0, heave: 0 };
+  const m = { root, body: body_, door, wheels, at, R: T.R, G, parts, tail, bar, seat, side, type: T.as || name, shape: T.as && name, isOpen: false, open: 0, roll: 0, pitch: 0, spin: 0, steerA: 0, heave: 0 };
   setWheels(m); return m;
 }
 const _m = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);

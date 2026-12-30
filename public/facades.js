@@ -5,7 +5,11 @@ import { hash, ringArea, inRing, grow } from './world.js';
 import { v2, TILE, tileOf } from './kit.js';
 import { L, Quads, facadeMaterials, hex, mul } from './facadekit.js';
 
-let LOOKS = {}, MIX = null, EXTRA = {};
+import { enter, here } from './cities/here.js';
+import { look as cityLook } from './cities/gulf.js';
+import { drawGulf } from './wide/buildings-gulf.js';
+
+let LOOKS = {}, MIX = null, SPECIAL = {}, CORE = {}, OWN = {}; // from cities/<id>/look.js
 const BIG = TILE * 2, FAR = 220; // small detail disappears beyond this
 const inJapan = (w) => w.lat > 24 && w.lat < 46 && w.lon > 123 && w.lon < 146;
 const inBeirut = (w) => w.lat > 33.8 && w.lat < 33.96 && w.lon > 35.44 && w.lon < 35.6;
@@ -21,15 +25,6 @@ const STYLES = {
   derelict: { bay: 3.5, floor: 3.6, ground: 4.6, wall: 'ashlar', cols: ['#b09a74', '#a39274', '#b3a68a'] },
   worship: { bay: 5, floor: 6, ground: 6, wall: 'ashlar', cols: ['#d6ba86'] },
   town: { bay: 3.4, floor: 3.1, ground: 3.5, wall: 'plaster', cols: ['#d8cdb8', '#c9b79c', '#b98f78', '#cfd2cc', '#c4a184', '#e0d9cb'] },
-};
-
-// Landmark-size ordinary buildings that need more than a style: window layer, stepped top floors, blank screen panel.
-const SPECIAL = {
-  478039557: { layer: 'lattice', steps: 3, depth: 3, topCol: '#ebe9e3', topLayer: 'modBig', terrace: true }, // tan screens, white stepped top
-  483042237: { layer: 'finWin', col: '#e6e4dd', plain: true, panel: true }, // white punched frame with a huge blank screen
-  484930989: { layer: 'bands', plain: true, steps: 2, depth: 3, topCol: '#c3c8c9', topLayer: 'bands', cage: '#c6cbcc' }, // open grey metal lattice
-  1436679301: { layer: 'ribbon', plain: true, base: 'glassA', baseCol: '#6b9db8', bands: [[-0.35, 1.35, 0, 0.6]] }, // SEG: cream stone bands, dark ribbon windows, blue glass base
-  478033085: { layer: 'modBig', plain: true, bands: [[-0.2, 0.05, 0, 1.45], [0.05, 0.98, 1.31, 1.45]] }, // rounded white balcony bands
 };
 
 function pickStyle(b, r, w, centre) {
@@ -105,13 +100,14 @@ class Builder {
 
   building(b) {
     const w = this.w, look = LOOKS[b.id] || LOOKS[b.host?.id] || {}, id = b.host?.id || b.id, r = hash(id), r2 = hash(id + 7), r3 = hash(id + 19);
-    const name = b.stone ? 'worship' : STYLES[look.style] ? look.style : pickStyle(b.host || b, r, w, this.centre), st = STYLES[name], part = b.kind === 'part', T = this.tile(...b.pts[0]);
+    const name = b.stone ? 'worship' : STYLES[look.style] || OWN[look.style] ? look.style : pickStyle(b.host || b, r, w, this.centre), st = OWN[name] || STYLES[name], part = b.kind === 'part', T = this.tile(...b.pts[0]);
     const shaped = /^(dome|onion|cone|pyramidal|round)$/.test(b.roof?.shape) && !b.holes.length, pitched = /^(gabled|hipped|half-hipped|gambrel|mansard)$/.test(b.roof?.shape);
     const full = b.h, // world.js has already chosen between map and photo height, for the collision walls too
       top = shaped ? b.h - b.roof.rise : full, y0 = b.minH, H = top - y0;
-    const sp = (!part && SPECIAL[b.id]) || null, raw = hex(sp?.col || look.colour || b.colour || st.cols[Math.floor(r2 * st.cols.length)]), grey = raw[0] * 0.3 + raw[1] * 0.59 + raw[2] * 0.11, col = Math.max(...raw) - Math.min(...raw) > 85 ? raw.map((v) => v * 0.68 + grey * 0.32) : name === 'solidere-stone' ? [raw[0] * (0.99 + r3 * 0.07), raw[1] * (0.97 + r * 0.05), raw[2] * (0.8 + r2 * 0.2)] : raw, strong = Math.max(...col) - Math.min(...col) > 105 || Math.max(...col) < 150, trim = strong && /stone|ottoman/.test(name) ? [214, 198, 166] : mul(col, name === 'solidere-stone' ? 1.1 : 1.05), wall = L[st.wall];
+    const sp = (!part && SPECIAL[b.id]) || null, raw = hex(sp?.col || look.colour || b.colour || (name === 'worship' && cityLook().stone ? cityLook().stone[Math.floor(r2 * cityLook().stone.length)] : st.cols[Math.floor(r2 * st.cols.length)])), grey = raw[0] * 0.3 + raw[1] * 0.59 + raw[2] * 0.11, col = Math.max(...raw) - Math.min(...raw) > 85 ? raw.map((v) => v * 0.68 + grey * 0.32) : name === 'solidere-stone' ? [raw[0] * (0.99 + r3 * 0.07), raw[1] * (0.97 + r * 0.05), raw[2] * (0.8 + r2 * 0.2)] : raw, strong = Math.max(...col) - Math.min(...col) > 105 || Math.max(...col) < 150, trim = strong && /stone|ottoman/.test(name) ? [214, 198, 166] : mul(col, name === 'solidere-stone' ? 1.1 : 1.05), wall = L[st.wall];
     if (b.kind === 'roof' || H < 0.3) { this.canopy(T, b, col); return; }
-    if (b.solid && !b.stone && !inBeirut(this.w)) { this.monument(T, b, top, y0, shaped); return; }
+    if (b.solid && !b.stone && !OWN[look.style] && !inBeirut(this.w)) { this.monument(T, b, top, y0, shaped); return; }
+    if (OWN[name]) { drawGulf(this, { runs, inset }, b, T, st, name, look, col, top, y0); if (shaped) this.crown(b, top, T.base, hex(b.roofColour || '#a8a294')); return; }
     if (/^(temple|shrine)$/.test(b.kind) && inJapan(this.w) && !b.holes.length) { this.temple(T, b, y0, H, r2); return; }
     const smallRoof = !b.holes.length && !part && (name === 'ottoman-old' || (name === 'town' && b.area < 260 && b.h < 10) || pitched);
     // Floors: whole numbers, aligned to the building height.
@@ -136,7 +132,7 @@ class Builder {
     this.roof(T, b.pts, b.holes, yb - (back ? 0.9 : parapet), roofCol);
     if (back) this.roof(T, back, [], top - parapet, roofCol);
     const note = look.notes || '';
-    if (!part && b.id !== 223137115 /* Le Gray: landmarks/legray.js draws its turret */ && /turret|curved corner/.test(note)) this.turret(c, back ? yb - 0.9 : top - parapet, /red tile/.test(note));
+    if (!part && b.id !== CORE.noTurret && /turret|curved corner/.test(note)) this.turret(c, back ? yb - 0.9 : top - parapet, /red tile/.test(note));
     if (!part && /pergola|lattice/.test(note)) this.pergola(T, back || inset(b.pts, 1.5) || b.pts, top + 0.05);
     if (!part || b.area > 250) this.clutter(c, back || b.pts, b.holes, top - parapet);
   }
@@ -240,7 +236,7 @@ class Builder {
         case 'modern-white': case 'modern-glass': return mid ? L.flatEntry : v < 0.3 ? L.modDoorShop : v < 0.42 ? L.modGate : v < 0.5 ? L.whitewash : v < 0.88 ? L.modShop : L.panel;
         case 'construction': return L.openFloor; case 'derelict': return v < 0.5 ? L.arcade : L.ruin; default: return L.worship; } };
     const fill = (s0, s1) => { const l = s1 - s0; if (l < 0.02) return; const k = Math.floor(l / (st.bay * 0.72)); if (!k) { this.plain(q, run, s0, s1, y0, y1, wall, col); return; }
-      const m = Math.max(1, Math.min(k, Math.round(l / st.bay))), g = l / m; for (let i = 0; i < m; i++) { const lay = pick(i, m); if (lay === wall || lay === L.concrete || lay === L.panel) this.plain(q, run, s0 + i * g, s0 + i * g + g, y0, y1, lay, col); else this.strip(q, run, s0 + i * g, s0 + i * g + g, y0, y1, [0, 0, 1, 1], lay, g, gh, [...(c.sp?.baseCol ? hex(c.sp.baseCol) : col), 255 * hash(b.id % 1e5 + i * 29 + Math.round(s0) * 7)]); } };
+      const m = Math.max(1, Math.min(k, Math.round(l / st.bay))), g = l / m; for (let i = 0; i < m; i++) { const lay = pick(i, m); if (c.gulf && lay === L.flatEntry) c.gulf(s0 + (i + 0.5) * g); if (lay === wall || lay === L.concrete || lay === L.panel) this.plain(q, run, s0 + i * g, s0 + i * g + g, y0, y1, lay, col); else this.strip(q, run, s0 + i * g, s0 + i * g + g, y0, y1, [0, 0, 1, 1], lay, g, gh, [...(c.sp?.baseCol ? hex(c.sp.baseCol) : col), 255 * hash(b.id % 1e5 + i * 29 + Math.round(s0) * 7)]); } };
     let s = pier; for (const [a, z, t] of holes) { if (a > s) fill(s, a); this.plain(q, run, a, z, t, y1, wall, col); s = Math.max(s, z); if (a < pier || z > len - pier) c.cut = true; } if (s < len - pier) fill(s, len - pier);
   }
   fronts(b) { if (!this._f) { this._f = new Map(); for (const f of this.w.fronts || []) { const k = f.at.host; this._f.has(k) ? this._f.get(k).push(f) : this._f.set(k, [f]); } } return this._f.get(b.host || b) || []; }
@@ -348,7 +344,7 @@ class Builder {
 
 /** The arcaded blocks round the clock tower are a landmark module's work; this only fills their arches with shops (bays as in landmarks/nejmeh.js). */
 function arcadeShops(B, w) {
-  for (const id of [25578628, 30907191, 38186591, 38186590, 38186589, 223137121, 223137140]) {
+  for (const id of CORE.arcades || []) {
     const b = w.buildings.find((q) => q.id === id && q.custom); if (!b) continue; const T = B.tile(...b.pts[0]);
     for (const [k, e] of runs(b.pts, 1).flatMap((r) => r.e).entries()) { const m = Math.max(1, Math.round((e.l - 1.2) / 3.9)), g = e.l > 5 ? 0.6 : 0.1, bw = (e.l - 2 * g) / m; if (bw < 2) continue; const a = Math.min(2.9, bw - 1) / 2;
       for (let i = 0; i < m; i++) { const v = hash(id % 1e5 + i * 23 + k * 71), s = g + (i + 0.5) * bw, P = (x, y) => [e.a[0] + e.t[0] * (s + x) - e.n[0] * 1.36, y, e.a[1] + e.t[1] * (s + x) - e.n[1] * 1.36];
@@ -359,7 +355,10 @@ function arcadeShops(B, w) {
   }
 }
 
-export async function preload(w) { ({ LOOKS = {}, MIX = null, EXTRA = {} } = inBeirut(w) ? await import('./places/beirut.js').catch(() => ({})) : {}); facadeMaterials(); }
+export async function preload(w) {
+  if (inBeirut(w) && !(here.loaded && here.place.id === 'beirut')) await enter('beirut'); // the small maps of the standoff all lie in Beirut
+  const k = cityLook(); LOOKS = k.houses; SPECIAL = k.special || {}; CORE = k.core || {}; MIX = CORE.mix; OWN = k.styles || {}; facadeMaterials();
+}
 
 /** For one square of the wide city: add(building, groundHeight) and then meshes(). */
 export function tileBuilder(w) {
@@ -377,7 +376,7 @@ export function buildFacades(scene, w) {
   const B = new Builder(w), [solid, iron] = facadeMaterials();
   for (const b of [...w.buildings.filter((q) => !q.hidden), ...w.parts].filter((q) => !q.custom && !q.host?.custom)) B.building(b);
   if (inBeirut(w)) arcadeShops(B, w);
-  for (const t of w.wide ? [] : EXTRA.skyline || []) { // tall towers beyond the edge of the map, seen from the streets
+  for (const t of w.wide ? [] : CORE.skyline || []) { // tall towers beyond the edge of the map, seen from the streets
     const [x, z] = w.toLocal(t.lat, t.lon), k = t.width / 2, id = 9e8 + Math.round(t.height); LOOKS[id] = { ...t, floors: Math.round(t.height / 3.4) };
     B.building({ id, pts: [[x - k, z - k], [x + k, z - k], [x + k, z + k], [x - k, z + k]], holes: [], area: t.width ** 2, h: t.height, minH: 0, kind: 'yes', name: '', parts: [], roof: { shape: 'flat', rise: 0 } });
   }

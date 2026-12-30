@@ -25,7 +25,7 @@ test('a rest is no slow frame, however short, and never changes the quality', ()
   run(v, 400, false, 40); assert.ok(v.changes > 0, 'slow play still lowers it');
 });
 test('the game loop, a page that comes back and the squares of the city use it', () => {
-  const g = read('game.js'), w = read('wide/index.js'), loop = cut(g, '\n  start() {', '\n  dispose()'); assert.match(loop, /this\.view\.beat\(this\.paused/); assert.doesNotMatch(loop, /this\.render\(\)/); assert.match(g, /visibilitychange', \(\) => this\.view\.wake\(\), o\)/);
+  const g = read('game.js'), w = read('wide/index.js'), loop = cut(g, '\n  start() {', '\n  dispose()'); assert.match(loop, /this\.view\.beat\(this\.paused/); assert.doesNotMatch(loop, /this\.render\(\)/); assert.match(g, /visibilitychange', \(\) => this\.view\.wake\(\), o\)/); assert.match(g, /\['pointermove', 'pointerdown', 'keydown'\]\) addEventListener\(t, \(\) => this\.view\.wake\(\), \{ \.\.\.o, capture: true/, 'dialogs keep their keys to themselves, so the game listens first');
   const make = (a, b, n) => new Function('performance', 'setTimeout', 'BUDGET', `return { ${cut(w, a, b)} }.${n}`)({ now: () => 0 }, () => {}, 4);
   let woken = 0; const view = { wake: () => woken++ }, t = { key: 'a', group: { add() {} } }, finish = make('\n  finish() {', '\n  /** Bound', 'finish'), show = make('\n  async show(', '\n  /** Does up to', 'show'), job = (n) => ({ next: () => ({ done: !--n }) });
   finish.call({ later: [job(3)], jobs: [], game: { view } }); assert.equal(woken, 1); finish.call({ later: [job(1)], jobs: [] }); return show.call({ met: new WeakSet(), game: { view }, tiles: new Map() }, t, { traverse() {} }, false).then(() => assert.equal(woken, 2));

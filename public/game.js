@@ -82,6 +82,7 @@ export class Game {
     addEventListener('blur', () => this.keys.clear(), o);
     addEventListener('resize', () => this.resize(), o);
     document.addEventListener('visibilitychange', () => this.view.wake(), o); // a browser may drop the picture of a hidden page
+    for (const t of ['pointermove', 'pointerdown', 'keydown']) addEventListener(t, () => this.view.wake(), { ...o, capture: true, passive: true }); // a hand on a dialog may be about to close it: the graphics chip needs a moment to get up to speed
     this.canvas.addEventListener('mousedown', () => { if (this.paused) return; if (this.settings.lock && document.pointerLockElement !== this.canvas) this.canvas.requestPointerLock?.()?.catch?.(() => {}); else if (this.standoff) this.press('KeyF'); this.drag = true; }, o);
     addEventListener('mouseup', () => { this.drag = false; }, o);
     addEventListener('mousemove', (e) => { if (!this.paused && (this.drag || document.pointerLockElement === this.canvas)) this.look(e.movementX, e.movementY); }, o);

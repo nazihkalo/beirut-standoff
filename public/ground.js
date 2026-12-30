@@ -6,6 +6,7 @@ import { hash, onRoad, WallGrid, WORLD_R } from './world.js';
 import { v2 } from './kit.js';
 import { EXTRA } from './places/beirut.js';
 import { LITE, asset, handOver, once } from './device.js';
+import { missing } from './grab.js';
 
 export const DIP = 0.11;
 const CELL = 1.5, N = 961, R = 720, CHUNK = 160, MASK = 2048, LAYERS = 8, PX = LITE ? 512 : 1024;
@@ -40,7 +41,7 @@ function noiseTexture() { // four tiling noises of rising detail, one per channe
 export const preload = once(async () => {
   const c = document.createElement('canvas'); c.width = c.height = PX; const x = c.getContext('2d', { willReadFrequently: true });
   const load = async (kind, flat, srgb) => {
-    const all = new Uint8Array(PX * PX * 4 * LAYERS), imgs = await Promise.all(Array.from({ length: LAYERS }, (_, i) => new Promise((ok) => { const m = new Image(); m.onload = () => ok(m); m.onerror = () => ok(null); m.src = asset(`./assets/ground/${kind}${i}.jpg`); })));
+    const all = new Uint8Array(PX * PX * 4 * LAYERS), imgs = await Promise.all(Array.from({ length: LAYERS }, (_, i) => new Promise((ok) => { const m = new Image(); m.onload = () => ok(m); m.onerror = () => { missing.add(kind + i); ok(null); }; m.src = asset(`./assets/ground/${kind}${i}.jpg`); })));
     imgs.forEach((m, i) => { if (m) x.drawImage(m, 0, 0, PX, PX); else { x.fillStyle = flat; x.fillRect(0, 0, PX, PX); } all.set(x.getImageData(0, 0, PX, PX).data, i * PX * PX * 4); });
     const t = new THREE.DataArrayTexture(all, PX, PX, LAYERS); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return handOver(t);

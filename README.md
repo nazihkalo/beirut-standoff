@@ -87,7 +87,8 @@ Business names are read from Overture's public files, which only sees which part
 Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordinates in the file names; delete that folder to clear them.
 
 The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, which share button was used, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
-It runs without cookies or anything stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
+Once a day it also counts the date this browser first played, how many days it has played, and how many in a row (`public/streak.js`), to see how many people come back. Those dates are kept in the browser, where they also run the streak on the start page. No name or ID goes with them.
+It runs without cookies or an ID stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 
 The live site also shows how many people have the game open, and one score everyone shares: each finished mission moves today's street towards the side that won it, and it starts over at midnight in Beirut.
 `cloudflare/street.mjs` (a Durable Object) keeps the date, that day's totals for protesters, security forces and travellers, the leaderboard, and which side holds each corner. It never stores who raised a flag. `public/today.js` is the part in the page.

@@ -249,3 +249,13 @@ body:not(.touching):not(.standoff):has(#sound:not([hidden])) #wallet{right:calc(
 #n-together{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;font-size:15px}#n-together label{display:flex;align-items:center;gap:8px;margin:0;min-height:36px;font-size:15px;font-weight:600}#n-together input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#a274ff}#n-name{width:150px;font:600 16px var(--font);padding:6px 10px;border:1px solid #fff6;border-radius:8px;background:#0b1216;color:#fff;-webkit-user-select:text;user-select:text}#n-name::placeholder{color:#a9b3b8}#start #n-together small{flex-basis:100%;margin:0;font-size:12.5px;color:#c3cbcf}#n-pick:has(#n-together:not([hidden])) #n-go{grid-row:1/span 4}
 #others{display:block;color:#d3beff;font-weight:600}#others:empty,.standoff #others{display:none}.pin.player{width:20px;height:20px;z-index:3}
 @media(max-width:640px),(max-height:520px){#n-pick:has(#n-together:not([hidden])) #n-go{grid-row:auto}#start #n-together small{display:none}}
+
+/* people who come back: days in a row, and the last game again */
+#n-you{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 16px;margin:0 0 20px;padding:13px 16px;border-radius:12px;background:#0d1419cc}#n-you[hidden],#n-you [hidden]{display:none}
+#y-week{display:flex;gap:5px}#y-week i{width:12px;height:12px;border-radius:50%;background:#fff3}#y-week .on{background:var(--amber,#ffa234)}#y-week .now{box-shadow:0 0 0 2px #0d1419,0 0 0 4px #fff9}
+#y-run{display:block;font-size:17px}#y-next{display:block;font-size:15px;line-height:1.4;color:#dfe5e8}#start #y-done{margin-top:3px;font-size:13px}
+#y-ask,#y-form button,#n-again{background:#0d1419b8;border-color:#fff6;color:#fff}#y-ask:hover,#y-form button:hover,#n-again:hover{background:#1c2830}#y-ask{font-size:14px;padding:8px 12px}#y-form{grid-column:1/-1;display:flex;gap:8px;margin:0}#y-name{flex:1;min-width:0}
+#n-again{display:flex;gap:10px;align-items:baseline;margin:-10px 0 22px;max-width:100%;text-align:left}#n-again[hidden]{display:none}#n-again span{color:#d3dade;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sides #v-streak{margin-top:8px;font-weight:600}
+@media(max-width:640px){#n-you{gap:8px 12px;padding:11px 13px;margin-bottom:14px;grid-template-columns:auto minmax(0,1fr)}#y-week{grid-column:1/-1}#y-week+div{grid-column:1/-1}#y-ask{grid-column:1/-1;justify-self:start}#n-again{margin:-4px 0 14px;width:100%}}
+@media(max-height:520px){#n-home h1{font-size:40px!important}#n-home h1 br{display:none}#n-you{margin-bottom:12px;padding:9px 14px}#start #y-done{display:none}.lead{margin-bottom:12px}#n-again{margin:0 0 12px}}

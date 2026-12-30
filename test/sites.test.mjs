@@ -29,3 +29,6 @@ test('every city lies on the map of the region, on a computer and on a phone', (
   const on = (q) => q.every((v) => v > 0.02 && v < 0.98); for (const c of Object.values(CITIES)) assert.ok(on(spotOf(c.home.lat, c.home.lon)), c.id); for (const [name, , lat, lon] of LATER) assert.ok(on(spotOf(lat, lon)), name); assert.ok(LATER.length > 25); for (const name of ['Haifa', 'Tel Aviv', 'Jerusalem', 'Beersheba', 'Baghdad', 'Irbid']) assert.ok(!LATER.some((c) => c[0] === name), name);
   for (const [W, H, part, area, need] of [[1280, 800, [11.5, 25, 42.5, 63], [435, 16, 1254, 784], 800], [390, 844, [22, 31.5, 37, 59], [0, 50, 390, 405], 557]]) { const at = layout(W, H, part, area, need); assert.ok(at.x <= 0 && at.y <= 0 && at.x + at.w >= W - 0.01 && at.y + at.h >= need - 0.01, 'no edge shows'); for (const c of Object.values(CITIES)) { const [x, y] = spotOf(c.home.lat, c.home.lon), px = at.x + x * at.w, py = at.y + y * at.h; assert.ok(px > area[0] && px < area[2] && py > area[1] && py < area[3], `${c.id} at ${W}`); } }
 });
+test('a start page without the map of the region has no list of later cities to open', async () => {
+  const { CityChoice } = await import('../public/start-city.js'); const page = Object.create(CityChoice.prototype); assert.doesNotThrow(() => page.open(false)); assert.doesNotThrow(() => page.open(true));
+});

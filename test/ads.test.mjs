@@ -105,3 +105,20 @@ test('what the shop says about the players adds up, and its links are safe', () 
   const A = AUDIENCE; assert.ok(A.players <= A.visitors && A.phones <= A.visitors && A.top.length < A.countries && A.top.reduce((c, [, n]) => c + n, 0) < A.visitors); assert.ok(Date.parse(A.from) <= Date.parse(A.to));
   for (const l of [...LINKS.map((q) => q[1]), ...COMMENTS.map((q) => q.link)]) assert.match(l, /^https:\/\/(www\.)?(reddit|instagram|x|tiktok)\.com\//); for (const c of COMMENTS) assert.ok(c.text && c.by);
 });
+test('no page load reads whole tables, also in a database from before the indexes', () => {
+  const db = new DatabaseSync(':memory:'), asked = new Set(), now = Date.parse('2026-12-29T10:00Z'), sql = (q, ...v) => { asked.add(q); return db.prepare(q).all(...v.map((x) => x ?? null)); }, open = () => new Desk(sql, { admin: 'pw', test: true, now: () => now }), names = () => db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name").all().map((r) => r.name);
+  open(); for (const n of names()) db.exec('DROP INDEX ' + n); sql("INSERT INTO orders (id, name, link, state, begins, ends) VALUES ('a', 'A', 'https://a.com', 'live', 1, ?)", now + WEEK); sql("INSERT INTO art VALUES ('p', 'a', 'big', 'image/jpeg', NULL)"); // what an older version left behind
+  const desk = open(); open(); assert.deepEqual(names(), ['art_order', 'orders_state']); assert.deepEqual({ ...desk.live().ads[0].art }, { big: 'p' });
+  asked.clear(); desk.live(); desk.market(); desk.count({ s: [[BIG[0], 1, 1, 0]], f: ['a'] }); desk.sweep(); assert.ok(asked.size >= 8);
+  for (const q of asked) for (const { detail } of db.prepare('EXPLAIN QUERY PLAN ' + q).all(...Array(q.split('?').length - 1).fill(1))) assert.ok(!/^SCAN (?!CONSTANT)/.test(detail), `${detail}: ${q}`);
+});
+test('the indexes change no order: ads by start and then by booking, rented boards by booking, pictures as they were sent', () => {
+  const s = setup(), now = s.clock.t, add = (id, weeks, spots) => { s.desk.sql("INSERT INTO orders (id, name, link, state, begins, ends) VALUES (?, ?, 'https://a.com', 'live', ?, ?)", id, id, now, now + weeks * WEEK); for (const b of spots) s.desk.sql('INSERT INTO booked VALUES (?, ?)', id, b); for (const k of ['street', 'big']) s.desk.sql('INSERT INTO art VALUES (?, ?, ?, ?, NULL)', k + id, id, k, 'x'); };
+  const [a, b, c] = [...BIG].sort(); add('m', 4, [a]); add('z', 1, [b]); add('c', 2, [c]);
+  assert.deepEqual(s.desk.live().ads.map((o) => o.id), ['m', 'z', 'c']); assert.deepEqual(s.desk.market().taken, [c, a, b]); assert.deepEqual(Object.keys(s.desk.live().ads[0].art), ['street', 'big']);
+});
+test('the shop counts what ended or removed ads were seen, for as long as it counts everything else', async () => {
+  const s = setup(), seen = () => s.desk.market().seen[BIG[0]] || 0, look = () => s.desk.count({ s: [[BIG[0], 2, 9, 0]], f: [] }), rent = async (n) => { const o = await s.book(BIG.slice(0, 1)); await s.authorise(n); await s.decide(o.order, 'approve'); return o; };
+  look(); assert.equal(seen(), 2); const o = await rent(1); look(); await s.decide(o.order, 'remove'); assert.equal(seen(), 4, 'removed'); s.clock.t += WEEK; assert.equal(seen(), 4, 'the last day that counts'); s.clock.t += 864e5; assert.equal(seen(), 0);
+  await rent(2); s.clock.t += WEEK - 1; look(); s.clock.t += 2; assert.equal(seen(), 2, 'ended'); s.clock.t += WEEK; assert.equal(seen(), 2); s.clock.t += 864e5; assert.equal(seen(), 0);
+});

@@ -6,11 +6,12 @@ import { L, Quads, facadeMaterials, hex, mul } from '../facadekit.js';
 import { boardText } from '../storefronts.js';
 import { LITE } from '../device.js';
 import { Ink, FACES, ink as paint, isArabic } from './shops-ink.js';
-import { namePlates, roadSigns } from './shops-signs.js';
+import { namePlates, roadSigns, planSigns } from './shops-signs.js';
+import { streets } from '../cities/gulf.js';
 import { fuelStations } from './shops-fuel.js';
 import { tidy, streetWalls, unnamed, covered } from './shops-more.js';
 import { baseOf } from './buildings.js';
-import { KINDS, kindOf, crowded } from './shops-kinds.js';
+import { kinds, kindOf, crowded } from './shops-kinds.js';
 import { kit, GOODS, terrace } from './shops-goods.js';
 
 const NEAR = LITE ? 40 : 80, TEXT = LITE ? 110 : 190, FAR = LITE ? 200 : 330; // metres from the eye to the square
@@ -23,8 +24,8 @@ const dark = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 < 140;
 function look(f, r) {
   const t = f.type || '', out = { bg: BOARDS[f.kind][Math.floor(r * BOARDS[f.kind].length)] };
   if (/pharmacy|drug|chemist/.test(t)) return { bg: '#eef0ea', fg: '#0d6b41', room: 'desk', cross: true, word: 'صيدلية', edge: '#0d6b41' };
-  if (/bank|credit_union/.test(t)) return { bg: ['#16324f', '#23262b', '#5a1f28', '#e4e2da'][Math.floor(r * 4)], room: 'desk', bank: true, word: 'مصرف' };
-  const key = kindOf(f), K = KINDS[key]; if (K) return { ...K, key, bg: K.bg[Math.floor(r * K.bg.length)], sign: K.sign[Math.floor(r * 97 % 1 * K.sign.length)], awning: K.awn > r * 31 % 1, word: f.word || '' };
+  if (/bank|credit_union/.test(t)) return { bg: ['#16324f', '#23262b', '#5a1f28', '#e4e2da'][Math.floor(r * 4)], room: 'desk', bank: true, word: streets().shops.bank };
+  const key = kindOf(f), K = kinds()[key]; if (K) return { ...K, key, bg: K.bg[Math.floor(r * K.bg.length)], sign: K.sign[Math.floor(r * 97 % 1 * K.sign.length)], awning: K.awn > r * 31 % 1, word: f.word || '' };
   if (/bag|sport/.test(t)) return { ...out, room: 'bags' };
   if (/decor|gallery|home|carpet|antiq|kitchen|curtain|gift|art/.test(t)) return { ...out, room: 'wares', sign: 'letters' };
   return { ...out, room: f.kind === 'service' ? 'desk' : 'goods' };
@@ -36,6 +37,7 @@ const roomKey = (room, r) => 255 * (Math.floor(r * 3) + (ROOMS.indexOf(room) + 0
 function context(t, wide) {
   const q = new Quads(true), near = new Quads(true), ink = new Ink(), segs = [], W = wide.world.walls;
   for (const r of t.roads) if (r.drivable && !r.tunnel && !r.bridge) for (let i = 1; i < r.pts.length; i++) { const [a, b] = [r.pts[i - 1], r.pts[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 0.05) segs.push({ x: a[0], z: a[1], dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, l, h: r.width / 2, r }); }
+  const lanes = []; if (streets().shops.strip?.(t.x + 120, t.z + 120)) for (const r of t.roads) if (!r.drivable && !r.tunnel && !r.bridge && /^(footway|pedestrian|path)$/.test(r.kind)) for (let i = 1; i < r.pts.length; i++) { const [a, b] = [r.pts[i - 1], r.pts[i]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > 0.05) lanes.push({ x: a[0], z: a[1], dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, l, h: r.width / 2, r }); } // the lanes of a souq that no car can enter have shops too
   const off = (s, x, z) => { const u = Math.max(0, Math.min(s.l, (x - s.x) * s.dx + (z - s.z) * s.dz)); return Math.hypot(x - s.x - s.dx * u, z - s.z - s.dz * u); };
   const C = { t, wide, q, near, ink, hex, paint, segs, terraces: [], goods: [], old: crowded(t.x + 120, t.z + 120),
     /** Metres of pavement to the kerb as it is drawn (ground.js). */
@@ -46,6 +48,7 @@ function context(t, wide) {
     /** Metres to the edge of the nearest carriageway, negative on it. */
     clear: (x, z) => { let d = 60; for (const s of segs) if (Math.abs(s.x - x) < s.l + d + s.h && Math.abs(s.z - z) < s.l + d + s.h) d = Math.min(d, off(s, x, z) - s.h); return d; },
     solid: (x, z, r) => !!W.resolve(x, z, r).hit || t.buildings.some((b) => b.minH < 3 && Math.hypot(b.pts[0][0] - x, b.pts[0][1] - z) < 90 && inside(b.pts, x, z)),
+    lane: (x, z) => { let best = null, most = 5; for (const s of lanes) { const d = off(s, x, z); if (d < most) { most = d; const u = Math.max(0, Math.min(s.l, (x - s.x) * s.dx + (z - s.z) * s.dz)); best = { x: s.x + s.dx * u, z: s.z + s.dz * u, dx: s.dx, dz: s.dz, r: s.r }; } } return best; },
     nearest: (x, z, most) => { let best = null; for (const s of segs) { const d = off(s, x, z); if (d < most) { most = d; const u = Math.max(0, Math.min(s.l, (x - s.x) * s.dx + (z - s.z) * s.dz)); best = { x: s.x + s.dx * u, z: s.z + s.dz * u, dx: s.dx, dz: s.dz, r: s.r }; } } return best; },
     /** Makes the newest quads glow, from quad colour number `from` on. */
     glow: (m, from) => { for (let i = from + 3; i < m.c.length; i += 4) m.c[i] = 0; } };
@@ -83,7 +86,7 @@ function shopFront(C, f, low) {
   if (k.awning && !out && !f.cover && kerb > -0.1) { const c = dark(bg) ? bg : [150, 60, 44], reach = 1.2, ya = y1 - 0.02, drop = 0.42, m = k.stripes || r2 * 7 % 1 < 0.3 ? Math.max(4, Math.round(w2 / 0.6)) : 1, white = [232, 226, 212];
     for (let i = 0; i < m; i++) { const a = -h + w2 * i / m, b = -h + w2 * (i + 1) / m, cc = i % 2 ? white : c, A = P(a, ya - drop, reach), D = P(b, ya - drop, reach), low2 = (v) => [v[0], v[1] - 0.2, v[2]]; near.flat(A, D, P(b, ya, F), P(a, ya, F), L.plaster, cc, 2); near.flat(low2(A), low2(D), D, A, L.plaster, cc, 2); near.flat(D, A, P(a, ya, F), P(b, ya, F), L.plaster, mul(cc, 0.65), 2); near.flat(low2(D), low2(A), A, D, L.plaster, mul(cc, 0.65), 2); }
     near.tri(P(-h, ya - drop, F), P(-h, ya - drop, reach), P(-h, ya, F), L.plaster, mul(c, 0.85)); near.tri(P(h, ya - drop, reach), P(h, ya - drop, F), P(h, ya, F), L.plaster, mul(c, 0.85)); }
-  if (k.goods?.length || k.seat) outside(C, f, k, { at: o, t, n, h, y1, F, r, w2, glass, front });
+  if (!f.lane && (k.goods?.length || k.seat)) outside(C, f, k, { at: o, t, n, h, y1, F, r, w2, glass, front });
 }
 /** A shop without a window: its picture lies in a frame, set back into the wall where the house has an opening for it. */
 function openFront(C, { o, t, n, P, h, y0, top, F, r, front, room, skin, deep }) {
@@ -107,7 +110,7 @@ const SITS = /^(barber|garage|tyres|tools|tailor|veg|roastery|furniture|plastics
 const PLACE = { dekkeneh: 0, coffee: 0.15, nargileh: 0, cafe: 0.1, food: 0.3 };
 /** Goods on both sides of the door and, now and then, people's chairs. A way of 1.2 m stays free along the kerb, and the door is never blocked. */
 function outside(C, f, k, { at, t, n, h, y1, F, r, w2, glass, front }) {
-  const spot = (s) => C.free(at[0] + t[0] * s + n[0] * 0.7, at[1] + t[1] * s + n[1] * 0.7) + 0.7, room = Math.min(spot(-h * 0.7), spot(0), spot(h * 0.7)) - 1.2 - F, K = kit(C, at, t, n, r), seat = k.seat || (C.old > 0.5 && SITS.test(k.key) && r * 19 % 1 > 0.2 ? 'coffee' : ''), door = front === 'glass' ? (glass === L.flatDoorShop ? -h * 0.55 : h * 0.55) : seat ? Math.max(0, 2.4 - h) : 0, gap = front === 'hatch' ? 0.35 : 0.5, top = y1 - (k.awning ? 0.12 : 0);
+  const spot = (s) => C.free(at[0] + t[0] * s + n[0] * 0.7, at[1] + t[1] * s + n[1] * 0.7) + 0.7, room = Math.min(spot(-h * 0.7), spot(0), spot(h * 0.7)) - 1.2 - F, K = kit(C, at, t, n, r), seat = k.seat || (streets().shops.sits && C.old > 0.5 && SITS.test(k.key) && r * 19 % 1 > 0.2 ? 'coffee' : ''), door = front === 'glass' ? (glass === L.flatDoorShop ? -h * 0.55 : h * 0.55) : seat ? Math.max(0, 2.4 - h) : 0, gap = front === 'hatch' ? 0.35 : 0.5, top = y1 - (k.awning ? 0.12 : 0);
   if (C.solid(...[0, 1].map((i) => at[i] + n[i] * 0.8), 0.5)) return; const D = Math.min(1.05, room), sides = [[-h + 0.12, door - gap], [door + gap, h - 0.12]].filter(([a, b]) => b - a > 0.55).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
   // Who sits here? A chair or two fit against the wall even on a narrow pavement, as long as people can still squeeze past; a round table needs the full width.
   const lean = room > 1.65 ? room : Math.min(room + 0.5, 1.6);
@@ -125,9 +128,9 @@ function spread(list) {
 
 let clock = 0;
 export const layer = {
-  name: 'shops', casts: false,
+  name: 'shops', casts: false, preload: planSigns,
   *build(t, wide) {
-    const C = context(t, wide), low = new Map(), named = t.fronts.filter((f) => !f.at.host.custom); spread(named); yield;
+    const C = context(t, wide), low = new Map(), none = new Set(streets().shops.none || []), named = t.fronts.filter((f) => !f.at.host.custom && !none.has(f.at.host.id)); C.none = none; /* houses without any shop front */ spread(named); yield;
     const walls = yield* streetWalls(C), more = yield* unnamed(C, walls, named), list = [...more.filter((f) => f.trade === 'dekkeneh'), ...named, ...more.filter((f) => f.trade !== 'dekkeneh')]; /* the corner stores choose first who may put chairs out */ yield* covered(C, walls, list); C.fronts = list;
     for (const f of list) { const b = f.at.host; if (!low.has(b)) low.set(b, baseOf(b, wide)); shopFront(C, f, low.get(b)); yield; } t.terraces = C.terraces; t.goods = C.goods; /* for life.js: where people sit, and what stands on the pavement as [x, z, half width] */
     yield* fuelStations(C); yield* namePlates(C, list, low); yield* roadSigns(C);

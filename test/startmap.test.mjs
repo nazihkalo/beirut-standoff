@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { MAP, MISSIONS, SPOTS, NAMES, Window, nameNear } from '../public/startmap.js';
 import { PLACES } from '../public/places/index.js';
+import { map } from '../public/cities/beirut/map.js';
 
 test('every mission is on the map, and every pin has its picture', () => {
   assert.deepEqual(MISSIONS.map((m) => m.place).sort(), Object.keys(PLACES).sort());
@@ -10,7 +11,7 @@ test('every mission is on the map, and every pin has its picture', () => {
   const [a, b, c, d] = MAP.city; for (const p of [...MISSIONS, ...SPOTS, ...NAMES.map(([, x, z]) => ({ x, z }))]) assert.ok(p.x > a && p.x < c && p.z > b && p.z < d);
 });
 test('the pins are where the game puts the player', () => {
-  const code = readFileSync('public/wide/places.js', 'utf8'); for (const s of SPOTS) { const m = new RegExp(`\\['${s.id}', '[^']+', '[^']+', (-?\\d+), (-?\\d+)\\]`).exec(code); assert.ok(m, s.id); assert.ok(Math.hypot(m[1] - s.x, m[2] - s.z) < 5, s.id); }
+  for (const s of SPOTS) { const m = map.starts.find((q) => q.id === s.id); assert.ok(m, s.id); assert.ok(Math.hypot(m.x - s.x, m.z - s.z) < 5, s.id); }
 });
 test('the window shows the whole city, zooms on the pointer and never loses the map', () => {
   for (const [W, H, free] of [[1440, 900, { x: 0, y: 176, w: 1440, h: 690 }], [390, 844, { x: 0, y: 98, w: 390, h: 580 }]]) {

@@ -3,11 +3,10 @@
 import * as THREE from 'three';
 import { hash, inRing, WORLD_R } from './world.js';
 import { Mesher, rgb } from './kit.js';
+import { COAST } from './cities/beirut/map.js';
 
 const IN = WORLD_R + 52, OUT = 1340; // the camera sees 1400 m
 const inBeirut = (w) => w.lat > 33.88 && w.lat < 33.91 && w.lon > 35.48 && w.lon < 35.53;
-// Beirut's north shore from west to east [lat, lon], simplified and drawn a little closer than it is, to stay in view.
-const COAST = [[33.9000, 35.4700], [33.9010, 35.4790], [33.9022, 35.4880], [33.9010, 35.4935], [33.9010, 35.4978], [33.9042, 35.4984], [33.9046, 35.5062], [33.9024, 35.5068], [33.9020, 35.5200], [33.9034, 35.5290], [33.9030, 35.5420]];
 const WALLS = { // same families as the real facades
   beirut: ['#d3c8b0', '#c9c1b1', '#beb39c', '#dedad0', '#d6cfc0', '#e2ddd2', '#cbbfa9', '#d3b27c', '#d8b98c', '#b9b2a4', '#c4a184', '#cda183', '#a99c86', '#bfa988'],
   town: ['#d8cdb8', '#c9b79c', '#b98f78', '#cfd2cc', '#c4a184', '#e0d9cb', '#dedad0', '#b9b2a4'],

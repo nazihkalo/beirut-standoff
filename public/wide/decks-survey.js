@@ -56,10 +56,10 @@ export function survey(roads, terrain) {
   const N = X.length, T = new Float64Array(N), up = new Uint8Array(N), down = new Uint8Array(N), street = new Uint8Array(N), core = new Uint8Array(N); for (let i = 0; i < N; i++) { T[i] = terrain.at(X[i], Z[i]); core[i] = +terrain.inCore(X[i], Z[i]); }
   for (const s of segs) { const m = s.level > 0 ? up : s.level < 0 ? down : street; m[s.na] = m[s.nb] = 1; }
   // Surfaces of one level that overlap and run the same way (two halves of a bridge, a slip road leaving a flyover) are one structure: tie them. Only the way along the road counts, or hopping from one half to the other would be a short cut for slopes.
-  const foot = new Float64Array(N).fill(BIG); for (let i = 0; i < N; i++) if (up[i]) foot[i] = 0; const ramp = spread(net, foot, 1, null, 90); // streets that lead up to a bridge fork while they are still in the air
+  const foot = new Float64Array(N).fill(BIG); for (let i = 0; i < N; i++) if (up[i]) foot[i] = 0; const AIR = terrain.c?.core === 0 ? 150 : 90, ramp = spread(net, foot, 1, null, AIR); // streets that lead up to a bridge fork while they are still in the air. Ramps are longer than 90 m where they add up; Beirut keeps what it was checked with
   const tied = new Set(); for (const s of segs) for (const o of cells.near(Math.min(s.a[0], s.b[0]) - 6, Math.min(s.a[1], s.b[1]) - 6, Math.max(s.a[0], s.b[0]) + 6, Math.max(s.a[1], s.b[1]) + 6)) {
     if (o.na < 0 || o.road === s.road || (o.level < 0) !== (s.level < 0)) continue; const same = s.level && o.level === s.level, along = Math.abs((s.b[0] - s.a[0]) * (o.b[0] - o.a[0]) + (s.b[1] - s.a[1]) * (o.b[1] - o.a[1])) > 0.86 * s.len * o.len;
-    if (!(same && (along || cross(s, o))) && !(ramp[s.na] < 90 && ramp[o.na] < 90 && fork(s, o))) continue; const kind = same ? (s.level > 0 ? 1 : 2) : 0;
+    if (!(same && (along || cross(s, o))) && !(ramp[s.na] < AIR && ramp[o.na] < AIR && fork(s, o))) continue; const kind = same ? (s.level > 0 ? 1 : 2) : 0;
     for (const u of [s.na, s.nb]) for (const v of [o.na, o.nb]) { if (u >= v) continue; const d = Math.hypot(X[u] - X[v], Z[u] - Z[v]), k = u * N + v; if (d < (s.w + o.w) / 2 - 0.3 && !tied.has(k)) { tied.add(k); join(u, v, Math.max(0.3, Math.abs((X[u] - X[v]) * (s.b[0] - s.a[0]) + (Z[u] - Z[v]) * (s.b[1] - s.a[1])) / s.len), kind); } }
   }
   // Streets that join on the way down to a tunnel overlap in the same way. Close to its mouth a wall stands between them instead.

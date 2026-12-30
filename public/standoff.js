@@ -197,7 +197,7 @@ export class Standoff {
     const eye = g.camera.position, ex = g.me.x - eye.x, ez = g.me.z - eye.z, el = Math.hypot(ex, ez) || 1, ax = a.x - eye.x, az = a.z - eye.z, al = (ax * ex + az * ez) / el, off = Math.abs(ax * ez - az * ex) / el; // nobody and no flag may fill the view of the player
     if (this.live) { r.visible = Math.hypot(ax, az) > 1.1 && !(al > 0 && al < el - 0.4 && off < 0.45); if (a.flag) a.flag.visible = Math.hypot(ax, az) > 4.5 && !(al > 0 && al < el + 1 && off < 1.9); }
     const pump = own && !a.out && a.wander % 9 < 2.6 ? 1.75 + Math.sin(g.t * 9 + a.wander) * 0.12 : 0, hold = a.throwing ? { r: [-0.3, 1.72, -0.12] } : a.act > 0 ? { r: [-0.2, 1.45, 0.5] } : a.flag ? { r: [-0.23, 1.02, 0.29], l: [-0.16, 1.3, 0.33] } : a.shield ? { l: [0.13, 1.05, 0.44] } : pump ? { r: [-0.27, pump, 0.12] } : !own ? { r: [-0.08, 1.02, 0.28], l: [0.12, 1.06, 0.3] } : null;
-    animatePerson(a.p, dt, { speed: a.moved, hold });
+    animatePerson(a.p, dt, { speed: a.moved, hold, later: g.unposed });
   }
   /** Everyone not steered by the player acts now and then, so the street is alive on both sides. */
   stepBots(dt) {

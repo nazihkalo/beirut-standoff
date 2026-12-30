@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { asset, handOver, LITE, once } from './device.js';
 import { grab } from './grab.js';
 import { unpack } from './pack.js';
+import { SUN_DIR } from './sky.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), clamp = THREE.MathUtils.clamp;
 const SKIN = [0xf2e6da, 0xeadac9, 0xdcc6b0, 0xc8ab91], HAIR = [0x2a211c, 0x1d1815, 0x3a2a20, 0x4a382b], WHITE = 0xffffff;
@@ -138,7 +139,8 @@ export function makePerson(o = {}) {
   pal[4] = hero ? 0x211a16 : name === 'elder' ? pick(GREY) : name === 'long2' ? pick([...GREY, 0x2a211c]) : pick(name[0] === 'f' ? HAIR_F : HAIR); pal[5] = hero ? 0x8e99a6 : pick(STRIPE); pal[6] = hero ? PLAIN : pick(BASE); if (name === 'suit') pal[2] = pal[6] === PLAIN ? WHITE : pal[6];
   const r = (a) => (Math.random() * 2 - 1) * a, body = hero || cop ? { face: [0, 0, 0, 0], build: [0, 0], beard: hero ? 0.95 : 0.35 } : { face: [r(0.045), r(0.07), r(0.09), r(0.005)], build: [r(0.012) + 0.003, Math.max(0, r(0.07))], beard: pick([0, 0.25, 0.5, 0.8, 1, 1.6]) };
   if (o.suit) { body.suit = o.suit; if (o.suit === 5) { body.face = [-0.02, -0.10, -0.05, -0.004]; body.build = [0, 0]; pal[0] = o.skin; pal[4] = o.hair; } if (o.top !== undefined) pal[1] = o.top; if (o.legs !== undefined) pal[2] = o.legs; }
-  const mat = makeMaterial(L, pal, body), bones = L.skeleton.map((b) => { const n = new THREE.Bone(); n.position.set(b[0], b[1], b[2]); n.quaternion.set(b[3], b[4], b[5], b[6]); return n; }); D.parents.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
+  // Nobody reads the angles of a bone (bone.rotation), and three.js would work them out again after every turn: that is switched off.
+  const mat = makeMaterial(L, pal, body), bones = L.skeleton.map((b) => { const n = new THREE.Bone(); n.position.set(b[0], b[1], b[2]); n.quaternion.set(b[3], b[4], b[5], b[6]); n.quaternion._onChange(() => {}); return n; }); D.parents.forEach((p, i) => { if (p >= 0) bones[p].add(bones[i]); });
   const mesh = new THREE.SkinnedMesh(L.geo[0], mat), view = { d: 0 }; mesh.add(bones[0]); mesh.bind(new THREE.Skeleton(bones, L.inv), new THREE.Matrix4());
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.35); mesh.castShadow = mesh.receiveShadow = true;
   const e = new THREE.Vector3(); mesh.onBeforeRender = (r, s, cam) => { view.d = e.setFromMatrixPosition(mesh.matrixWorld).distanceTo(cam.position); };
@@ -159,8 +161,28 @@ function addClip(c, u, w) {
   }
   for (let n = 0; n < 3; n++) pel[n] += (c.t[i * 3 + n] * (1 - k) + c.t[j * 3 + n] * k) * w;
 }
+// Where bones are, worked out from their turns alone. Asking three.js instead refreshes the matrices of the whole body for every single turn; the sums are the same, so are the results.
+const LINK = Array.from({ length: BONES + 1 }, () => new Float64Array(16)), ARM = [new Float64Array(16), new Float64Array(16)], qc = new THREE.Quaternion(), qd = new THREE.Quaternion();
+/** Where bone b is, given where its parent is (M). Bones have no size of their own. */
+function on(M, b, O) {
+  const { x, y, z, w } = b.quaternion, p = b.position, x2 = x + x, y2 = y + y, z2 = z + z, xx = x * x2, xy = x * y2, xz = x * z2, yy = y * y2, yz = y * z2, zz = z * z2, wx = w * x2, wy = w * y2, wz = w * z2;
+  const a = 1 - (yy + zz), b1 = xy + wz, c = xz - wy, d = xy - wz, e = 1 - (xx + zz), f = yz + wx, g = xz + wy, h = yz - wx, k = 1 - (xx + yy), px = p.x, py = p.y, pz = p.z;
+  for (let i = 0; i < 3; i++) { const r = M[i], s = M[i + 4], t = M[i + 8]; O[i] = r * a + s * b1 + t * c; O[i + 4] = r * d + s * e + t * f; O[i + 8] = r * g + s * h + t * k; O[i + 12] = r * px + s * py + t * pz + M[i + 12]; }
+  return O;
+}
+/** Where a bone is in the world. The matrix of the mesh must be up to date; the next call overwrites the answer. */
+function place(b, mesh, k = 0) { return b === mesh ? mesh.matrixWorld.elements : on(place(b.parent, mesh, k + 1), b, LINK[k]); }
+/** The turn in a matrix, as Matrix4.decompose finds it: also where a body that is wider than tall leaves it a little skewed. */
+function turnOf(M, q) {
+  const i = 1 / Math.sqrt(M[0] * M[0] + M[1] * M[1] + M[2] * M[2]), j = 1 / Math.sqrt(M[4] * M[4] + M[5] * M[5] + M[6] * M[6]), k = 1 / Math.sqrt(M[8] * M[8] + M[9] * M[9] + M[10] * M[10]);
+  const a = M[0] * i, b = M[1] * i, c = M[2] * i, d = M[4] * j, e = M[5] * j, f = M[6] * j, g = M[8] * k, h = M[9] * k, l = M[10] * k, t = a + e + l;
+  if (t > 0) { const s = 0.5 / Math.sqrt(t + 1); return q.set((f - h) * s, (g - c) * s, (b - d) * s, 0.25 / s); }
+  if (a > e && a > l) { const s = 2 * Math.sqrt(1 + a - e - l); return q.set(0.25 * s, (d + b) / s, (g + c) / s, (f - h) / s); }
+  if (e > l) { const s = 2 * Math.sqrt(1 + e - a - l); return q.set((d + b) / s, 0.25 * s, (h + f) / s, (g - c) / s); }
+  const s = 2 * Math.sqrt(1 + l - a - e); return q.set((g + c) / s, (h + f) / s, 0.25 * s, (b - d) / s);
+}
 /** Rotate a bone about an axis given in the person's space. */
-function spin(bone, axis, a, mesh) { if (Math.abs(a) < 1e-3) return; bone.parent.getWorldQuaternion(qa); mesh.getWorldQuaternion(qb); qa.premultiply(qb.invert()).invert(); vt.copy(axis).applyQuaternion(qa); bone.quaternion.premultiply(qb.setFromAxisAngle(vt, a)); }
+function spin(bone, axis, a, mesh) { if (Math.abs(a) < 1e-3) return; turnOf(place(bone.parent, mesh), qa); turnOf(mesh.matrixWorld.elements, qb); qa.premultiply(qb.invert()).invert(); vt.copy(axis).applyQuaternion(qa); bone.quaternion.premultiply(qb.setFromAxisAngle(vt, a)); }
 /** Tips the head forward (or back, below zero). */
 export function nod(p, a) { p.rig.mesh.updateWorldMatrix(true, true); spin(p.rig.bones[6], ex, a, p.rig.mesh); p.rig.bones[6].updateWorldMatrix(false, true); }
 /** Where a point of the upright head is now, in person space. Changes and returns v. */
@@ -169,14 +191,15 @@ export function headPoint(p, v) { const r = p.rig; return r.mesh.worldToLocal(v.
 export function reachFor(p, up, goal, w) {
   const r = p.rig, m = r.mesh, L = (b, o) => m.worldToLocal(o.setFromMatrixPosition(r.bones[b].matrixWorld)), palm = new THREE.Vector3(), arm = new THREE.Vector3(), to = new THREE.Vector3();
   const now = () => { L(up + 2, palm); arm.copy(palm).sub(L(up + 1, to)).normalize(); return palm.addScaledVector(arm, 0.08); };
-  to.copy(now()).lerp(goal, w); const at = to.clone(); for (let i = 0; i < 3; i++) { now(); reachTo(r, up, to.copy(at).addScaledVector(arm, -0.08)); m.updateWorldMatrix(true, true); } return now();
+  to.copy(now()).lerp(goal, w); const at = to.clone(); for (let i = 0; i < 3; i++) { now(); reachTo(r, up, to.copy(at).addScaledVector(arm, -0.08)); r.bones[up].updateWorldMatrix(false, true); } return now();
 }
 /** Two-bone reach: put the wrist at `goal` (person space). */
 function reachTo(rig, up, goal) {
-  const [u, l, h] = [rig.bones[up], rig.bones[up + 1], rig.bones[up + 2]], m = rig.mesh; goal = m.localToWorld(goal);
-  for (let k = 0; k < 6; k++) for (const b of [l, u]) {
-    b.updateWorldMatrix(true, true); va.setFromMatrixPosition(b.matrixWorld); vb.setFromMatrixPosition(h.matrixWorld).sub(va).normalize(); vc.copy(goal).sub(va).normalize(); qa.setFromUnitVectors(vb, vc);
-    b.getWorldQuaternion(qb); qb.premultiply(qa); b.parent.getWorldQuaternion(qa).invert(); b.quaternion.copy(qb.premultiply(qa));
+  const u = rig.bones[up], l = rig.bones[up + 1], h = rig.bones[up + 2].position, m = rig.mesh; goal = m.localToWorld(goal);
+  const P = place(u.parent, m), [U, L] = ARM; turnOf(P, qd).invert(); on(P, u, U); on(U, l, L);
+  for (let k = 0; k < 12; k++) { // elbow, shoulder, elbow, ...
+    const low = !(k & 1), B = low ? L : U; va.set(B[12], B[13], B[14]); vb.set(L[0] * h.x + L[4] * h.y + L[8] * h.z + L[12], L[1] * h.x + L[5] * h.y + L[9] * h.z + L[13], L[2] * h.x + L[6] * h.y + L[10] * h.z + L[14]).sub(va).normalize(); vc.copy(goal).sub(va).normalize(); qa.setFromUnitVectors(vb, vc);
+    turnOf(B, qb).premultiply(qa); if (low) l.quaternion.copy(qb.premultiply(turnOf(U, qc).invert())); else { u.quaternion.copy(qb.premultiply(qd)); on(P, u, U); } on(U, l, L);
   }
 }
 
@@ -184,6 +207,7 @@ function reachTo(rig, up, goal) {
  * Pose for this frame. Steps are timed by ground really covered, so feet do not slide and a blocked person stands still.
  * mode: 'move' (idle to sprint by speed), 'jump', 'panic', 'reach', 'sit' (hands on a wheel), and for people at rest
  * 'stand', 'phone' (reads a phone), 'talk' (gestures; face two people at each other about 1.1 m apart), 'bench', 'benchtalk' (seat 0.45 m high, root on the ground under the knees).
+ * With `later` (a Set) the pose waits there until the picture is made, see posePeople. Not for someone whose bones are read or turned further before that.
  */
 /** The recorded clips hunch the upper back on these bodies. Degrees added to spine bones 2, 3, 4, the neck (5) and the head (6), per clip, for an upright back and level eyes. */
 const UPRIGHT = { idle: [1, 1, -22, 21, -1], talk: [0, 2, -22, 21, -1], walk: [-2, 4, -23, 22, -6], jog: [-2, -6, -32, 29, 2], sprint: [-9, -2, -32, 25, 8], jump: [4, 0, -31, 17, -12] };
@@ -198,9 +222,24 @@ function tiny(L) {
 }
 const REST = { down: 'idle', stand: 'idle', phone: 'idle', talk: 'talk', bench: 'bench', benchtalk: 'benchtalk', sit: 'sit', ride: 'sit', jump: 'jump', reach: 'reach' };
 export const POSES = Object.keys(REST);
-export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold = null } = {}) {
-  const r = p.rig, L = r.look, d = r.view.d, rest = REST[mode]; r.mesh.geometry = d > 40 && !r.hero ? tiny(L) : L.geo.at(r.hero ? (d > 25 ? -2 : -3) : d > 24 ? -1 : d > 9 ? -2 : -3) || L.geo[0]; r.mesh.castShadow = d < 50;
-  r.wait += dt; if (!r.first && r.wait < (d > 60 ? 0.12 : d > 22 ? (rest ? 0.08 : 0.04) : p.stay?.act && (LITE || d > 8) ? 0.03 : 0)) return; dt = r.wait; r.wait = 0; r.t += dt;
+export function animatePerson(p, dt, how = {}) { const r = p.rig; r.wait += dt; r.how = how.later && !p.stay?.act ? how : null; if (r.how) how.later.add(p); else pose(p, how, r.view.d, 0); }
+const lens = new THREE.Frustum(), eye = new THREE.Vector3(), vp = new THREE.Matrix4(), REACH = 3.5, SHADE = 12;
+/** Could this person, what they carry, or their shadow be in the picture? Shadows run up to 12 m along the sun's rays, which is far below their feet. */
+function inSight(at, d) {
+  for (const { normal: n, constant: c } of lens.planes) { const a = n.x * at.x + n.y * (at.y + 1.2) + n.z * at.z + c; if (a < -REACH && (d > 50 || a - SHADE * n.dot(SUN_DIR) < -REACH)) return false; } return true;
+}
+/** Poses those who wait, once per picture and from where it is taken: however fast the camera turns, whoever comes into sight is up to date. The others only keep up roughly. */
+export function posePeople(waiting, cam) {
+  lens.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); eye.setFromMatrixPosition(cam.matrixWorld);
+  for (const p of waiting) {
+    const r = p.rig; if (!r.how || !p.root.parent) { waiting.delete(p); continue; } // posed at once since then, or gone
+    const d = r.view.d = eye.distanceTo(p.root.position); if (pose(p, r.how, d, p.root.visible && inSight(p.root.position, d) ? 0 : d < 30 ? 0.12 : 0.4)) waiting.delete(p);
+  }
+}
+/** Returns false if it is too early for a new pose. */
+function pose(p, { speed = 0, mode = 'move', turn = 0, treadmill = false, hold = null }, d, least) {
+  const r = p.rig, L = r.look, rest = REST[mode]; let dt = r.wait; r.mesh.geometry = d > 40 && !r.hero ? tiny(L) : L.geo.at(r.hero ? (d > 25 ? -2 : -3) : d > 24 ? -1 : d > 9 ? -2 : -3) || L.geo[0]; r.mesh.castShadow = d < 50;
+  if (!r.first && dt < Math.max(least, d > 60 ? 0.12 : d > 22 ? (rest ? 0.08 : 0.04) : p.stay?.act && (LITE || d > 8) ? 0.03 : 0)) return false; r.wait = 0; r.t += dt;
   if (!treadmill && !rest && dt > 0) { const x = p.root.position.x, z = p.root.position.z, v = Math.hypot(x - r.x, z - r.z) / dt; r.x = x; r.z = z; if (v < 30) r.real = damp(r.real, v, 25, dt); speed = Math.min(speed, r.real * 1.05); }
   const T = {}, W = CLIPS.walk, J = CLIPS.jog, S = CLIPS.sprint, v = speed / r.size, WV = 1.9;
   if (rest) T[rest] = 1;
@@ -213,13 +252,12 @@ export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, tread
   for (let i = 1; i < BONES; i++) r.bones[i].quaternion.set(acc[i * 4], acc[i * 4 + 1], acc[i * 4 + 2], acc[i * 4 + 3]).normalize();
   const b = L.skeleton[1], A = D.pelvisRest, sit = (r.w.sit || 0) / sum; r.bones[1].position.set((pel[0] - A[0]) * L.leg + b[0], (pel[1] - A[1]) * L.leg + b[1], (pel[2] - A[2]) * L.leg + b[2]);
   r.bones[0].position.set(0, -0.135 * sit, 0.24 * sit);
-  if (d < 70) { r.mesh.updateWorldMatrix(true, true); for (let i = 0; i < 5; i++) { let a = 0; for (const k in UPRIGHT) if (r.w[k]) a += UPRIGHT[k][i] * r.w[k] / sum; spin(r.bones[i + 2], ex, a / 57.3, r.mesh); }
-    if (mode === 'down') { spin(r.bones[8], ez, 0.75, r.mesh); spin(r.bones[12], ez, -1.1, r.mesh); spin(r.bones[15], ez, 0.22, r.mesh); spin(r.bones[19], ex, -0.75, r.mesh); spin(r.bones[20], ex, 1.25, r.mesh); spin(r.bones[6], ey, 0.6, r.mesh); return; } } // limp, on the ground
+  if (d < 70) { r.mesh.updateWorldMatrix(true, false); for (let i = 0; i < 5; i++) { let a = 0; for (const k in UPRIGHT) if (r.w[k]) a += UPRIGHT[k][i] * r.w[k] / sum; spin(r.bones[i + 2], ex, a / 57.3, r.mesh); }
+    if (mode === 'down') { spin(r.bones[8], ez, 0.75, r.mesh); spin(r.bones[12], ez, -1.1, r.mesh); spin(r.bones[15], ez, 0.22, r.mesh); spin(r.bones[19], ex, -0.75, r.mesh); spin(r.bones[20], ex, 1.25, r.mesh); spin(r.bones[6], ey, 0.6, r.mesh); return true; } } // limp, on the ground
   const ph = mode === 'phone' && d < 25; if (r.phone) r.phone.visible = ph;
-  if (hold && d < 45) { r.mesh.updateWorldMatrix(true, true); if (hold.r) reachTo(r, 12, vh.set(...hold.r)); if (hold.l) reachTo(r, 8, vh.set(...hold.l)); } // hands on something: { r, l } in the person's space
-  if (d > 30) return;
+  if (hold && d < 45) { if (hold.r) reachTo(r, 12, vh.set(...hold.r)); if (hold.l) reachTo(r, 8, vh.set(...hold.l)); } // hands on something: { r, l } in the person's space
+  if (d > 30) return true;
   r.turn = damp(r.turn, turn, 9, dt); const still = ((r.w.idle || 0) + (r.w.bench || 0)) / sum;
-  r.mesh.updateWorldMatrix(true, true);
   spin(r.bones[6], ey, (ph ? 0.15 : 0.55) * Math.sin(r.t * 0.55) * Math.sin(r.t * 0.23 + 1) * still + r.turn * 0.35, r.mesh);
   if (!sit && !ph) spin(r.bones[6], ex, -0.13, r.mesh); // eyes on the street, not the ground
   if (mode === 'ride') { for (const l of [15, 19]) { spin(r.bones[l], ex, 0.12 * sit, r.mesh); spin(r.bones[l + 1], ex, 0.1 * sit, r.mesh); } } // a moped: upright, feet flat on the floorboard
@@ -233,6 +271,7 @@ export function animatePerson(p, dt, { speed = 0, mode = 'move', turn = 0, tread
     const y = L.dims.neck - 0.24, z = 0.33; spin(r.bones[5], ex, 0.2, r.mesh); spin(r.bones[6], ex, 0.28, r.mesh); reachTo(r, 12, vh.set(-0.09, y - 0.07, z - 0.06)); r.phone.position.set(-0.035, y + 0.01, z + 0.02); r.phone.rotation.set(-0.75, 0, 0);
   }
   p.stay?.act?.(p, dt, d); // what their hands are busy with, see wide/life.js
+  return true;
 }
 const g1 = new THREE.Vector3(), g2 = new THREE.Vector3(), g3 = new THREE.Vector3(), g4 = new THREE.Vector3(), g5 = new THREE.Vector3(), g6 = new THREE.Vector3(), qw = new THREE.Quaternion(), qp = new THREE.Quaternion();
 /** Turns a bone by a rotation given in world space. Trusts the matrices of its parents, which makes it far cheaper than spin. */

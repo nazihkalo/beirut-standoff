@@ -223,6 +223,10 @@ const LEVELS = LITE ? [ // phones: no ambient shading or street reflections, and
   { k: 1, cap: 2, ao: 10, bounce: 14, air: 20, msaa: 4, street: 1, detail: 1.3, mid: 1 }, { k: 1, cap: 1.5, max: 3.2e6, ao: 10, bounce: 10, air: 14, msaa: 4, street: 1, detail: 1, mid: 1 },
   { k: 0.85, cap: 1, ao: 6, bounce: 6, air: 10, msaa: 4, street: 1, detail: 0.7, mid: 1 }, // "Medium" in the menu
   { k: 0.75, cap: 0.9, ao: 0, msaa: 4, street: 0, detail: 0.6, mid: 0 }, { k: 0.65, cap: 0.75, ao: 0, msaa: 2, street: 0, detail: 0.5, mid: 0 }]; // the last one is "Low"
+/** Pictures drawn after the game stops: enough for the wide shadow map (every 90 frames), a new street reflection (72) and everything that is steadied over several frames. */
+const SETTLE = 90;
+/** Then one turn in 15, until about half a minute has passed. A graphics chip that has slept needs three or four times as long for its first pictures, and most pauses are short. */
+const DOZE = 15, SLEEP = 1800;
 /** Where Automatic starts, and as far up as it goes. On computers the level above it is "Ultra", which has to be chosen. */
 export const BEST = LITE ? 0 : 1;
 const pixels = (q) => Math.min(devicePixelRatio * q.k, q.cap);
@@ -232,7 +236,7 @@ const CASCADES = [{ r: 27, bias: -0.00003, nb: 0.03, blur: 1.6, every: 1 }, { r:
 export class View {
   constructor(canvas, scene, camera, world) {
     haze(); this.spread = !!world?.wide && !world.wide.city.core; this.rest = 0; // a city of towers: never two extra views of it (a coarse shadow map, a face of the street reflections) in one frame, see placeSuns and reflect
-    Object.assign(this, { scene, camera, frame: 0, focus: new THREE.Vector3(), w: 1, h: 1, level: BEST, autoQuality: true, slow: { list: [], good: 0, bad: 0, fails: {}, last: 0, before: 0, wait: 120 } });
+    Object.assign(this, { scene, camera, frame: 0, still: 0, focus: new THREE.Vector3(), w: 1, h: 1, level: BEST, autoQuality: true, slow: { list: [], good: 0, bad: 0, fails: {}, last: 0, before: 0, wait: 120 } });
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.info.autoReset = false; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 
@@ -274,7 +278,15 @@ export class View {
   }
 
   /** (x, z) is what the player looks at. Call after moving the camera. */
-  follow(x, z, y = 0) { this.focus.set(x, y, z); }
+  follow(x, z, y = 0) { this.focus.set(x, y, z); this.wake(); }
+  /** Something in the picture is new: the next pictures have to be drawn, also while the game is paused. */
+  wake() { this.still = 0; }
+  /** One turn of the game loop. Behind a dialog nothing moves, so after SETTLE more pictures the last one stays on the screen, renewed now and then at first. */
+  beat(paused, dt) {
+    if (!paused) this.wake();
+    const n = this.still++;
+    if (n < SETTLE || (n < SLEEP && n % DOZE === 0)) this.render(dt); else this.slow.last = 0; // a rest is no slow frame, see measure()
+  }
 
   /** Centres each shadow map in front of the camera, moving in whole texels so that shadow edges do not swim. */
   placeSuns() {
@@ -354,6 +366,7 @@ export class View {
   resize(w, h) { this.w = w; this.h = h; this.allocate(); }
   setQuality(level) { this.level = Math.max(0, Math.min(LEVELS.length - 1, level)); this.allocate(); }
   allocate() {
+    this.wake(); // a new size or quality empties the canvas
     const q = LEVELS[this.level], r = this.renderer; r.setPixelRatio(Math.min(pixels(q), Math.sqrt((q.max || 1e9) / (this.w * this.h)))); r.setSize(this.w, this.h, false);
     const { x: W, y: H } = r.getDrawingBufferSize(new THREE.Vector2()), half = [Math.max(1, W >> 1), Math.max(1, H >> 1)];
     for (const t of this.targets) t.dispose();

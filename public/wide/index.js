@@ -48,7 +48,7 @@ export class Wide {
   /** After downtown's scenery exists. */
   start(scene) { this.scene = scene; const g = this.world.graph; if (g.byKey) { g.byKey = null; for (const n of g.nodes) if (n.adj.length) n.adj = n.adj.slice(); } /* the network is finished: its lists are cut to their length and the names of its points are not needed again, 10 MB */ this.root = new THREE.Group(); this.root.name = 'wide'; scene.add(this.root); for (const l of LAYERS) l.start?.(this, scene); }
   /** Works off `later`: city-wide things that may appear while the player already looks at the map or drives. Also while the game is paused. */
-  finish() { if (this.dead || !this.later.length) return; const end = performance.now() + BUDGET; while (this.later.length && performance.now() < end) { try { if (this.later[0].next().done) this.later.shift(); } catch (e) { console.error('later:', e); this.later.shift(); } } setTimeout(() => this.finish(), this.jobs.length ? 60 : 12); }
+  finish() { if (this.dead || !this.later.length) return; const end = performance.now() + BUDGET; while (this.later.length && performance.now() < end) { try { if (this.later[0].next().done) this.later.shift(); } catch (e) { console.error('later:', e); this.later.shift(); } } if (!this.later.length) this.game?.view.wake(); setTimeout(() => this.finish(), this.jobs.length ? 60 : 12); }
   /** Bound to the game once it exists. */
   join(game) { this.finish(); this.game = game; game.wide = this; game.scene.fog?.color.set(0xffffff); } // white: the haze of a city without an edge, see render.js
 
@@ -96,7 +96,7 @@ export class Wide {
       try { r.setRenderTarget(view.hdr); const ready = r.compileAsync(o, view.camera, view.scene); r.setRenderTarget(was); await Promise.race([ready, new Promise((d) => setTimeout(d, 1500))]); } catch (e) { r.setRenderTarget(was); console.warn('materials:', e.message); }
       t.wait--; if (!t.held.delete(o) || this.dead || this.tiles.get(t.key) !== t) return; if (!t.wait && !this.jobs.some((q) => q.tile === t)) t.state = 'ready';
     }
-    t.group.add(o); if (casts) this.changed = true;
+    t.group.add(o); view?.wake(); if (casts) this.changed = true;
   }
   /** Does up to `ms` of building work. */
   work(ms) {

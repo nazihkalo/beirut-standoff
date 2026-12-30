@@ -5,6 +5,7 @@ import { ROOMS } from './roam.mjs';
 export { Street } from './street.mjs';
 export { Roam } from './roam.mjs';
 export { Ads } from './ads.mjs';
+export { Wanted } from './wanted.mjs';
 
 const json = (v, status = 200) => new Response(typeof v === 'string' ? v : JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
@@ -63,6 +64,7 @@ async function handle(req, env, ctx) {
   if (limit && !(await limit.limit({ key: who })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
 
   if (path.startsWith('/api/ads/')) return ads();
+  if (path === '/api/wanted' && ['GET', 'POST'].includes(req.method)) { if (!env.WANTED) throw new HttpError(404, 'Not found.'); return env.WANTED.get(env.WANTED.idFromName('all')).fetch(req); } // requests for the next city, on Mishwar only
   if (path === '/api/mission' && req.method === 'POST') return json({ off: true }); // missions are written on the owner's computer only
   if (req.method !== 'GET') throw new HttpError(405, 'Not found.');
   if (path === '/api/geocode') {

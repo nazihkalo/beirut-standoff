@@ -3,7 +3,7 @@
 import { CITIES, SHOWN } from './cities/index.js';
 import { SITE } from './site.js';
 import { ABOUT, Region } from './start-region.js';
-import { count } from './stats.js';
+import { Wanted } from './start-wanted.js';
 import { metres } from './cities/plain.js';
 
 const $ = (id) => document.getElementById(id), make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -28,12 +28,16 @@ export class CityChoice {
   get other() { return !SITE.standoff || this.id !== 'beirut'; }
   /** The site with many cities opens on a map of the region, and keeps its own name as the title. */
   region(first) {
-    this.row = $('n-cities'); this.map = new Region(SHOWN, (id) => this.pick(id), (name) => { $('status').textContent = `${name} is not built yet.`; count('city_wanted', { city: name }); });
+    this.row = $('n-cities'); this.map = new Region(SHOWN, (id) => this.pick(id), (name) => this.want(name)); this.wanted = new Wanted((name) => this.want(name));
     this.row.append(...SHOWN.map((c) => { const b = make('button', { type: 'button', textContent: c.name, onclick: () => this.pick(c.id) }); b.dataset.city = c.id; return b; }));
-    this.home.h1.replaceChildren(SITE.name, make('bdi', { lang: 'ar', dir: 'rtl', textContent: SITE.arabic })); this.home.p.after(this.row); this.row.after(make('p', { id: 'n-about' })); document.body.classList.add('elsewhere', 'region'); $('start').querySelector('.art').after(this.map.el); $('n-play').parentNode.after(this.home.form); this.pick(first, true);
+    this.home.h1.replaceChildren(SITE.name, make('bdi', { lang: 'ar', dir: 'rtl', textContent: SITE.arabic })); this.home.p.after(this.row); this.more = make('button', { type: 'button', textContent: 'More cities', onclick: () => this.open(this.wanted.list.hidden) }); this.more.setAttribute('aria-expanded', false); this.row.append(this.more); this.row.after(this.wanted.list, make('p', { id: 'n-about' }), this.wanted.card); document.body.classList.add('elsewhere', 'region'); $('start').querySelector('.art').after(this.map.el); $('n-play').parentNode.after(this.home.form); this.pick(first, true);
   }
+  /** A city that is not built yet: its card takes the place of the button that starts the game. */
+  want(name) { this.open(false); this.wanted.show(name); this.map.show(null, name); document.body.classList.add('wanting'); $('status').textContent = ''; for (const b of this.row.children) if (b.dataset.city) b.setAttribute('aria-pressed', false); this.wanted.title.focus({ preventScroll: true }); this.wanted.card.scrollIntoView({ block: 'nearest' }); }
+  /** The list of those cities. While it is open it has the place of the card to itself. */
+  open(on) { document.body.classList.toggle('listing', on); this.wanted.list.hidden = !on; this.more.setAttribute('aria-expanded', on); this.more.textContent = on ? 'Close list' : 'More cities'; }
   pick(id, still = false) {
-    if (id === this.id) return; this.id = id; const c = CITIES[id], { h1, p, was, form, next } = this.home, turn = ++this.turn, body = document.body; for (const b of this.row.children) b.setAttribute('aria-pressed', b.dataset.city === id);
+    const back = document.body.classList.contains('wanting'); if (id === this.id && !back) return void (this.map && this.open(false)); if (back) { document.body.classList.remove('wanting'); this.wanted.show(null); } this.open(false); this.id = id; const c = CITIES[id], { h1, p, was, form, next } = this.home, turn = ++this.turn, body = document.body; for (const b of this.row.children) if (b.dataset.city) b.setAttribute('aria-pressed', b.dataset.city === id);
     if (!still) { const u = new URL(location.href); if (this.other) u.searchParams.set('city', id); else u.searchParams.delete('city'); for (const k of ['side', 'place', 'beat']) u.searchParams.delete(k); history.replaceState(null, '', u); } // a reload, which phones need between two games, comes back to the same city
     if (this.map) { this.map.show(id); $('n-play').textContent = `Drive in ${c.name}`; $('n-about').textContent = ABOUT[id] || ''; $('status').textContent = ''; return void this.on(id); }
     body.classList.toggle('elsewhere', this.other); h1.replaceChildren(...(this.other ? [c.name, make('bdi', { lang: 'ar', dir: 'rtl', textContent: c.arabic })] : was[0])); p.textContent = this.other ? 'Take any car, and the whole city is yours to explore.' : was[1]; $('n-play').textContent = this.other ? 'Drive' : was[2]; if (this.other) $('n-play').parentNode.after(form); else next.before(form); this.on(id);

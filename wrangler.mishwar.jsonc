@@ -8,9 +8,9 @@
   "preview_urls": false,
   "vars": { "CITIES": "beirut,dubai,manama,kuwait" }, // whose players may meet here
   "assets": { "directory": "cloudflare/dist-mishwar", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  // Rooms and counts of its own, apart from those of Beirut Standoff. No ADS: there are no ad boards on this site
-  "durable_objects": { "bindings": [{ "name": "STREET", "class_name": "Street" }, { "name": "ROAM", "class_name": "Roam" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Street", "Roam"] }],
+  // Rooms and counts of its own, apart from those of Beirut Standoff. WANTED: which city people ask for next, see cloudflare/wanted.mjs. No ADS: there are no ad boards on this site
+  "durable_objects": { "bindings": [{ "name": "STREET", "class_name": "Street" }, { "name": "ROAM", "class_name": "Roam" }, { "name": "WANTED", "class_name": "Wanted" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Street", "Roam"] }, { "tag": "v2", "new_sqlite_classes": ["Wanted"] }],
   "ratelimits": [
     { "name": "MAP_LIMIT", "namespace_id": "4201", "simple": { "limit": 30, "period": 60 } },
     { "name": "PHOTO_LIMIT", "namespace_id": "4202", "simple": { "limit": 150, "period": 60 } },

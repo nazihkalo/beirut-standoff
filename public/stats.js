@@ -1,6 +1,6 @@
 // Counts visits and matches with PostHog, on the live site only: no cookies, no ID on the device, no recordings.
 import { SITE } from './site.js';
-const KEY = 'phc_CrDUVx3oHMGeZ2JnzwfKeCqBEQmMMgWN4pQwDYxNtxQj', HOST = 'https://us.i.posthog.com'; // the key is public by design: it can only send events
+const KEY = SITE.stats, HOST = 'https://us.i.posthog.com'; // each site has a PostHog project of its own. The key is public by design: it can only send events
 export const live = (host) => SITE.hosts.includes(host);
 
 /** Browsers can say that their owner does not want to be counted. */

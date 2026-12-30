@@ -14,7 +14,7 @@ await rm(out, { recursive: true, force: true });
 await cp(path.join(root, 'public'), out, { recursive: true, filter: (f) => !path.basename(f).startsWith('.') });
 await rm(path.join(out, 'cities/README.md'));
 await cp(path.join(here, 'shops'), path.join(out, 'shops'), { recursive: true });
-await writeFile(path.join(out, 'site.js'), `export const SITE = ${JSON.stringify({ id: S.id, name: S.name, home: site || 'https://beirutstandoff.app', hosts: S.hosts, cities: S.cities, standoff: S.standoff, arabic: S.arabic })};\n`);
+await writeFile(path.join(out, 'site.js'), `export const SITE = ${JSON.stringify({ id: S.id, name: S.name, home: site || 'https://beirutstandoff.app', hosts: S.hosts, stats: S.stats, cities: S.cities, standoff: S.standoff, arabic: S.arabic })};\n`);
 // What this site does not show stays off it. Beirut's own files always go along, because the engine leans on them.
 for (const c of Object.values(CITIES)) if (c.id !== 'beirut' && !S.cities.includes(c.id)) for (const f of [`cities/${c.id}`, c.data]) await rm(path.join(out, f), { recursive: true });
 await mkdir(path.join(out, 'vendor/addons/geometries'), { recursive: true });

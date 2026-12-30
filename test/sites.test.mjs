@@ -20,6 +20,9 @@ test('each site is published from its own folder, under its own name, and lets o
   for (const [s, w] of all) { assert.equal(w.assets.directory, 'cloudflare/' + s.out); assert.equal(w.vars.CITIES, s.cities.join()); }
   assert.equal(new Set(all.map(([, w]) => w.name)).size, all.length); assert.equal(new Set(all.map(([s]) => s.out)).size, all.length);
 });
+test('each site counts its visits in a PostHog project of its own', () => {
+  const keys = Object.values(SITES).map((s) => s.stats); for (const k of keys) assert.match(k, /^phc_\w{40,}$/); assert.equal(new Set(keys).size, keys.length);
+});
 test('a room for a city that the site does not have is refused', async () => {
   const env = (CITIES) => ({ CITIES, ROAM: { idFromName: (n) => n, get: () => ({ fetch: async () => new Response('', { status: 200 }) }) } });
   const go = async (cities, q) => (await worker.fetch(new Request('https://x.test/api/roam' + q, { headers: { Origin: 'https://x.test', Upgrade: 'websocket' } }), env(cities), {})).status;

@@ -86,7 +86,7 @@ The address goes to OpenStreetMap's Nominatim search, and its coordinates to pub
 Business names are read from Overture's public files, which only sees which part of the file was read.
 Nearby place names go to Claude. Downloaded maps stay in `.cache/`, with coordinates in the file names; delete that folder to clear them.
 
-The live site counts visits and matches with PostHog (`public/stats.js`): which mission and place, how long it took to load, how the match ended, which share button was used, how long a drive through an open city lasted and how many landmarks it found, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
+Each live site counts visits and matches in its own PostHog project (`public/stats.js`, keys in `cloudflare/sites.mjs`): which mission and place, how long it took to load, how the match ended, which share button was used, how long a drive through an open city lasted and how many landmarks it found, errors in the game (the message and the line of code), and the usual browser, device, country and referrer details.
 Once a day it also counts the date this browser first played, how many days it has played, and how many in a row (`public/streak.js`), to see how many people come back. Those dates are kept in the browser, where they also run the streak on the start page. No name or ID goes with them.
 It runs without cookies or an ID stored on the device, records no screens, and respects Do Not Track and Global Privacy Control. It is off on any other address, including a local copy.
 

@@ -25,6 +25,7 @@ import { FACTIONS } from './city-rules.js';
 import { fetchAds } from './ads/fetch.js';
 import { makeRegular } from './regular.js';
 import { makeFriends } from './friends.js';
+import { backdrop } from './backdrop.js';
 import { readAt } from './friends-rules.js';
 
 // The game is ten times the size of the start page, so the page does not wait for it. Whatever needs one of these comes after `await code()`.
@@ -311,6 +312,8 @@ const ui = makeHud(audio, pause); const hudFrame = ui.frame; ui.frame = (g) => {
 function advance(seconds, until) { let t = 0; for (; t < seconds; t += 1 / 60) { game.step(1 / 60); if (until?.(game)) break; } ui.frame(game); game.render(); return t; }
 addEventListener('pagehide', () => { quit(true); window.game?.persist?.(); });
 if (document.readyState === 'complete') startStats(); else addEventListener('load', () => startStats(), { once: true });
+
+if (BEIRUT) backdrop($('start').querySelector('.art'), () => !document.hidden && !$('start').hidden && $('start').dataset.step === 'home' && $('loading').hidden && !choice.other); // landmarks take turns behind the menu
 
 reached('menu');
 

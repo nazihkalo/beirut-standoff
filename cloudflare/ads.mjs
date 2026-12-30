@@ -61,7 +61,11 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS art (id TEXT PRIMARY KEY, order_id TEXT, kind TEXT, type TEXT, bytes BLOB)',
   'CREATE TABLE IF NOT EXISTS seen (order_id TEXT, day TEXT, spot TEXT, views INTEGER, secs INTEGER, clicks INTEGER, PRIMARY KEY (order_id, day, spot)) WITHOUT ROWID', // order_id is empty while nobody rents the board
   'CREATE TABLE IF NOT EXISTS reach (order_id TEXT, day TEXT, n INTEGER, PRIMARY KEY (order_id, day)) WITHOUT ROWID',
-  'CREATE TABLE IF NOT EXISTS mailed (order_id TEXT, what TEXT, PRIMARY KEY (order_id, what)) WITHOUT ROWID']; // emails to the owner that have left: new, last
+  'CREATE TABLE IF NOT EXISTS mailed (order_id TEXT, what TEXT, PRIMARY KEY (order_id, what)) WITHOUT ROWID', // emails to the owner that have left: new, last
+  // Without these, every page load reads all bookings and, once per running ad, all pictures. An older database gets them on its next start: that writes one row per booking and per picture, once.
+  // There is none on `seen` on purpose: every count would then write two rows instead of one, and the free plan has far fewer writes than reads. market() finds its rows by booking and day, as they are stored.
+  'CREATE INDEX IF NOT EXISTS orders_state ON orders (state, ends)',
+  'CREATE INDEX IF NOT EXISTS art_order ON art (order_id)'];
 
 export class Desk {
   /** `sql(query, ...values)` returns rows. `test`: practise without real payments. `admin`: the password of the review page. `mail({ subject, text })` writes to the owner. `wake(time)` asks for post() to be called then. */
@@ -91,13 +95,16 @@ export class Desk {
 
   // ---------- what is rented ----------
   /** Boards nobody else can have now: name of the board -> booking. */
-  taken() { const now = this.now(); return new Map(this.sql("SELECT b.spot, b.order_id FROM booked b JOIN orders o ON o.id = b.order_id WHERE (o.state = 'review' AND o.paid > ?) OR (o.state = 'live' AND o.ends > ?)", now - PATIENCE, now).map((r) => [r.spot, r.order_id])); }
+  taken() { const now = this.now(); return new Map(this.sql("SELECT b.spot, b.order_id FROM booked b JOIN orders o ON o.id = b.order_id WHERE (o.state = 'review' AND o.paid > ?) OR (o.state = 'live' AND o.ends > ?) ORDER BY b.order_id, b.spot", now - PATIENCE, now).map((r) => [r.spot, r.order_id])); }
   arts(id) { return Object.fromEntries(this.sql('SELECT id, kind FROM art WHERE order_id = ?', id).map((a) => [a.kind, a.id])); }
   spots(id) { return this.sql('SELECT spot FROM booked WHERE order_id = ?', id).map((r) => r.spot); }
   /** What the game hangs up. */
-  live() { const now = this.now(); return { open: this.open, test: this.test, ads: this.sql("SELECT id, name, link FROM orders WHERE state = 'live' AND ends > ? ORDER BY begins", now).map((o) => ({ ...o, host: hostOf(o.link), art: this.arts(o.id), spots: this.spots(o.id) })) }; }
+  live() { const now = this.now(); return { open: this.open, test: this.test, ads: this.sql("SELECT id, name, link FROM orders WHERE state = 'live' AND ends > ? ORDER BY begins, rowid", now).map((o) => ({ ...o, host: hostOf(o.link), art: this.arts(o.id), spots: this.spots(o.id) })) }; }
   /** What the shop shows: which boards are gone, and how often each was seen in the last seven full days and today. */
-  market() { const since = dayOf(this.now() - WEEK); return { open: this.open, test: this.test, taken: [...this.taken().keys()], seen: Object.fromEntries(this.sql('SELECT spot, SUM(views) AS n FROM seen WHERE day >= ? GROUP BY spot', since).map((r) => [r.spot, r.n])) }; }
+  market() {
+    const from = this.now() - WEEK; // only a booking that still ran on one of these days can have been seen on them, so the others are not looked at ('' is every board nobody rented). Two days more, because a day starts before `from`
+    return { open: this.open, test: this.test, taken: [...this.taken().keys()], seen: Object.fromEntries(this.sql("SELECT spot, SUM(views) AS n FROM seen WHERE order_id IN (SELECT '' UNION ALL SELECT id FROM orders WHERE state IN ('live', 'removed') AND ends > ?) AND day >= ? GROUP BY spot", from - 2 * DAY, dayOf(from)).map((r) => [r.spot, r.n])) };
+  }
 
   // ---------- booking ----------
   async order(m, site) {

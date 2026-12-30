@@ -100,6 +100,7 @@ What PostHog counts about it, never with a code or a name:
 - `public/landmarks/`: hand-built models of real Beirut landmarks (the Mohammad Al-Amin Mosque, cathedrals, Martyrs' Square, the Egg and more).
 - `public/places/beirut.js`: what real photos show about 250 Beirut buildings: style, colour, floors.
 - `public/people.js`, `cars.js`, `crowd.js`: people, cars, and what they do. `public/render.js`: shadows, bounced light, sunlight in the air, reflections on wet ground, eye adaptation, quality levels. `public/sky.js`: the sun and the clouds.
+- `public/main.js`: the start page, and everything that starts, pauses or ends a game. It works before the game itself (`public/heavy.js`, with three.js) has arrived, so it may not import anything that needs three.js.
 - `public/game.js`, `play.js`, `mission.js`, `screens.js`, `hud.js`: driving, walking, traffic, patrols, jobs, garage, screens.
 - `tools/`: scripts that made some of the assets, kept for reference. Paths starting with BUILD/ and the source downloads are not included; the CREDITS.md files say where from.
 
@@ -154,7 +155,7 @@ Three places ship with the game (`public/places/index.js`): downtown, in front o
 
 ## Phones
 
-Touch devices get a lighter game (`public/device.js`): half-size pictures from `public/assets-s`, smaller shadows, and no second copies in memory. Run `npm run small` after changing a picture. Add `?lite=1` or `?lite=0` to the address to force either version.
+Touch devices get a lighter game (`public/lite.js` decides, `public/device.js` does the work): half-size pictures from `public/assets-s`, smaller shadows, and no second copies in memory. Run `npm run small` after changing a picture. Add `?lite=1` or `?lite=0` to the address to force either version.
 
 ## Online version (Cloudflare Workers)
 

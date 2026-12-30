@@ -13,6 +13,16 @@ export function renew(why, build = BUILD) {
 }
 /** Has a newer version come out since this page was opened? */
 export async function outdated() { if (BUILD === 'dev') return false; try { const r = await fetch('/version.txt', { cache: 'no-store', signal: AbortSignal.timeout?.(4000) }); return r.ok && (await r.text()).trim() !== BUILD; } catch { return false; } }
+const HELD = 'turf:held';
+/** Loads the page again because a file of the game was lost. Not every browser asks again for a module that failed once (Chrome 147 never does, Chrome 156 does), so there only a new page helps. `how` tells that page what to start. False if there is no connection, or if this was just tried: it goes on with the next click, never by itself. */
+export async function reopen(how, still = () => true) {
+  const s = box(); try { if (!s || s.getItem(HELD)) { s?.removeItem(HELD); return false; } await fetch('/version.txt', { cache: 'no-store', signal: AbortSignal.timeout?.(4000) }); if (!still()) return false; s.setItem(HELD, how); if (s.getItem(HELD) !== how) return false; } catch { return false; }
+  location.reload(); return true;
+}
+/** What this page was reopened for, told once. */
+export function reopened() { try { const s = box(), how = s?.getItem(HELD); if (how) s.setItem(HELD, 'tried'); return how; } catch { return null; } }
+/** The game has arrived: the next lost file is a new story. */
+export const arrived = () => { try { box()?.removeItem(HELD); } catch {} };
 
 /** The place in our code where an error happened, like "city.js:120". */
 export const spotOf = (stack) => /([\w-]+\.m?js)(?:\?[^:]*)?:(\d+)/.exec(String(stack || ''))?.slice(1).join(':') || '';

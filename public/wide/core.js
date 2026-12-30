@@ -7,9 +7,9 @@ import { clearAir } from './far-ridge.js';
 const AWAY = LITE ? 130 : 180, SLACK = 40, SMALL = 0.12, CELL = LITE ? 1.1 : 0.7; // metres beyond the edge of the square; square metres of the smallest triangle that is kept; metres
 const GROUND = /^(pavement|markings|road|bigroads)$/, OTHERS = /^(wide|props|sea|water|ships|tyre marks|far.*)$/;
 
-/** Colour of a material as a whole: its own colour times the middle of its picture. Where the picture is only on the graphics chip: glazed blue for a dome, else stone. */
+/** Colour of a material as a whole: its own colour times the middle of its picture. (The packed picture if there is one: the browser mixes an unpacked one a little differently.) Where the picture is only on the graphics chip: glazed blue for a dome, else stone. */
 function shade(m, stone) {
-  const c = (m.color || new THREE.Color(1, 1, 1)).clone(), im = m.map?.image, guess = () => c.multiply(new THREE.Color(m.isMeshPhysicalMaterial ? '#6d9fb3' : stone)); if (!m.map) return c; if (!im?.width || im.width < 8) return guess();
+  const c = (m.color || new THREE.Color(1, 1, 1)).clone(), im = m.map?.userData.plain || m.map?.image, guess = () => c.multiply(new THREE.Color(m.isMeshPhysicalMaterial ? '#6d9fb3' : stone)); if (!m.map) return c; if (!im?.width || im.width < 8) return guess();
   try { const k = document.createElement('canvas'); k.width = k.height = 1; const x = k.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return d[3] ? c.multiply(new THREE.Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, THREE.SRGBColorSpace)) : guess(); } catch { return guess(); }
 }
 // Out here, not inside: a function made next to the big lists below would keep them alive for good.

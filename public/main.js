@@ -24,6 +24,7 @@ import { count as countWar } from './war.js';
 import { FACTIONS } from './city-rules.js';
 import { fetchAds } from './ads/fetch.js';
 import { makeRegular } from './regular.js';
+import { soon, paint } from './rest.js';
 import { makeFriends } from './friends.js';
 import { backdrop } from './backdrop.js';
 import { readAt } from './friends-rules.js';
@@ -84,7 +85,6 @@ function cancelLoad() { count('load_cancelled'); ++loadNo; window.gameReady = fa
 for (const t of ['pointerup', 'keydown']) addEventListener(t, () => { if (audio.ctx?.state === 'suspended') audio.ctx.resume(); });
 function loading(k, text) { const el = $('loading'); el.hidden = false; el.classList.remove('out'); $('l-bar').style.transform = `scaleX(${k})`; $('l-step').textContent = text; }
 function loadingDone(now) { clearInterval(tipT); if (now) return show('loading', false); $('loading').classList.add('out'); setTimeout(() => { if ($('loading').classList.contains('out')) show('loading', false); }, 650); }
-const paint = () => new Promise((r) => setTimeout(r, 30));
 
 let spot = new URLSearchParams(location.search).get('place') || keep.get('place', 'downtown'); if (!Object.hasOwn(PLACES, spot)) spot = 'downtown';
 const BEIRUT = SITE.standoff; // without it there is no standoff and no Matcha Girl on this site
@@ -109,7 +109,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     game?.dispose(); atlas.forget(); game = window.game = null; setLight(standoff ? null : here.place.map.light); photos.place(world.place); show('sides', false); show('brief', false);
     // Each world gets a fresh canvas, because a disposed renderer cannot reuse the old one.
     const old = $('view'), canvas = old.cloneNode(); old.replaceWith(canvas); ui.reset();
-    const stage = await Game.stage(canvas, world, paint); if (id !== loadNo) return stage.view.dispose();
+    const stage = await Game.stage(canvas, world, LITE ? paint : soon); /* a phone needs the longer rest to throw its rubbish away: without it the peak is some 50 MB higher */ if (id !== loadNo) return stage.view.dispose();
     const g = new Game(canvas, stage, world, world.place.country, ui, audio, settings), place = `found:${(+world.lat).toFixed(3)},${(+world.lon).toFixed(3)}`; game = window.game = g; window.advance = advance;
     canvas.addEventListener('webglcontextlost', () => { if (canvas === $('view') && game) { count('graphics_lost', what, true); quit(true); restart('Your device ran low on graphics memory, so the game had to stop. Close other tabs, then pick a side to go again.'); } }, { signal: g.abort.signal }); // goes with its game: a listener left behind kept the whole old city in memory
     if (wide) { loading(0.85, here.place.map.words.load); wide.join(g); await wide.settle(g.me.x, g.me.z); if (id !== loadNo) return; if (bare) g.crowd.fill(); } if (settings.quality !== 'auto') g.setQuality(settings.quality);
@@ -118,7 +118,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     else { loading(0.88, 'Filling the streets'); await paint(); if (girl) becomeGirl(g); g.city = new City(g, girl ? null : keep.get(place + ':city', null), { meet: ui.meet, chore: (kind) => newMission(kind), begun: noOffer, raised: (c, f) => crowd?.flag(c, f), war: warNow, changed: () => g.persist() }); if (picked && !girl) g.city.become(as); if (war && town.sides) g.city.sync(war); }
     if (p.id === 'downtown' && town.sides) { const l = await ads; if (id !== loadNo) return; if (l) g.boards = new Boards(g, l, (to) => { document.exitPointerLock?.(); window.open(to, '_blank', 'noopener'); count('billboard_opened', { shop: to.startsWith('/') }); }); } // boards are named after their place downtown, and the other two streets have a middle of their own
     loading(0.92, 'Polishing the light'); await paint(); try { await g.view.warm?.(); } catch (e) { console.warn('warm-up skipped:', e.message); }
-    show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); await new Promise((r) => setTimeout(r, 400)); if (g !== game) return; if (!standoff && (girl || picked)) g.city.arrive(!picked || picked.usual ? null : !picked.place && g.city.town?.start(picked.id) || { x: picked.x, z: picked.z, node: atlas.nearest(g, picked.x, picked.z) }); if (wide && (girl || picked)) await wide.settle(g.me.x, g.me.z); if (g !== game) return; if (picked?.board) g.boards?.visit(picked.board); const chosenSpot = standoff || picked || girl ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
+    show('start', false); show('hud', true); ui.car(false); ui.frame(g); g.render(); loading(1, 'Ready'); g.start(); for (let i = 0; i < 3; i++) await paint(); if (g !== game) return; if (!standoff && (girl || picked)) g.city.arrive(!picked || picked.usual ? null : !picked.place && g.city.town?.start(picked.id) || { x: picked.x, z: picked.z, node: atlas.nearest(g, picked.x, picked.z) }); if (wide && (girl || picked)) await wide.settle(g.me.x, g.me.z); if (g !== game) return; if (picked?.board) g.boards?.visit(picked.board); const chosenSpot = standoff || picked || girl ? null : new Promise((go) => atlas.ask(async (p) => { g.city.arrive(p); if (wide && !wide.ready(g.me.x, g.me.z, 200)) { loading(0.9, 'Driving you there'); await wide.settle(g.me.x, g.me.z); loadingDone(); } go(); })); loadingDone(); // the graphics card swallows its backlog in the first frames, still out of sight
     status(''); reached('playing'); count('game_loaded', { ...what, download: Math.round(got / 100) / 10, seconds: Math.round((performance.now() - from) / 100) / 10 });
     regular.played(); if (!standoff) drive.begin(what, g.count('l:'));
     if (standoff) { game.paused = true; brief(standoff); window.gameReady = true; busy(false); return; }

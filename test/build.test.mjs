@@ -23,23 +23,23 @@ const lists = (html) => [...html.matchAll(/<link rel="modulepreload" href="\/v\/
 both('every kept file has an address made from what is in it, and nothing else is kept', async () => {
   const rules = (await read('_headers')).split('\n\n').filter((r) => /Cache-Control/.test(r)); assert.deepEqual(rules, ['/v/*\n  Cache-Control: public, max-age=31536000, immutable']);
   for (const e of await readdir(path.join(out, 'v'), { withFileTypes: true })) {
-    if (e.isFile()) { assert.match(e.name, /^[\w]+-([A-Z0-9]{8}\.js|[0-9a-f]{10}\.css)$/); continue; }
+    if (e.isFile()) { assert.match(e.name, /^[\w]+-[A-Z0-9]{8}\.js$/); continue; }
     const at = path.join(out, 'v', e.name), files = (await readdir(at, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name)).sort((a, b) => (path.relative(at, a) < path.relative(at, b) ? -1 : 1)), h = createHash('sha256');
     for (const f of files) h.update(path.relative(at, f)).update('\0').update(await readFile(f)).update('\0'); assert.equal(h.digest('hex').slice(0, 10), e.name, files[0]);
   }
 });
 both('every address in the pages, styles and code leads to a file', async (site) => {
-  const texts = [['index.html', page], ...await Promise.all([...(existsSync(path.join(out, 'ads')) ? ['ads/index.html', 'ads/my.html', 'ads/review.html'] : []), ...(await readdir(path.join(out, 'v'))).filter((f) => f.endsWith('.css')).map((f) => 'v/' + f)].map(async (f) => [f, await read(f)])), ...code]; let n = 0;
+  const texts = [['index.html', page], ...await Promise.all([...(existsSync(path.join(out, 'ads')) ? ['ads/index.html', 'ads/my.html', 'ads/review.html'] : [])].map(async (f) => [f, await read(f)])), ...code]; let n = 0;
   for (const [f, text] of texts) {
     for (const [, u] of text.matchAll(/["'`(](\/v\/[^"'`)$?]+)/g)) { n++; assert.ok(existsSync(path.join(out, u)), `${f} asks for ${u}`); }
     for (const [u] of text.matchAll(/["'`(]\.?\/?(?:assets(?:-s)?|places)\/[\w$-]+/g)) if (site !== 'beirut' || !/places\/(dubai|manama|kuwait)$/.test(u)) assert.fail(`${f} still says ${u}`);
   }
   assert.ok(n > 40, `${n} addresses`); assert.ok(!/importmap|"three"/.test(page));
 });
-both('the page lists the code of the menu first, then the game, and three.js is there once', () => {
-  const [fresh, main] = scripts(page), links = lists(page), first = links.filter((l) => !l[2]).map((l) => l[1]), later = links.filter((l) => l[2]).map((l) => l[1]); assert.match(fresh, /^fresh-/); assert.match(main, /^main-/);
-  assert.deepEqual(first.sort(), [...needs(main)].sort()); const three = [...code].filter(([, t]) => t.includes('THREE.WebGLRenderer: ')).map(([f]) => f); assert.equal(three.length, 1); assert.ok(later.includes(three[0]));
-  assert.ok(first.reduce((a, f) => a + code.get(f).length, 0) < 4e5, 'the menu grew'); const lazy = [...code.get(main).matchAll(/import\("\.\/([\w-]+\.js)"\)/g)].map((m) => m[1]); assert.ok(lazy.includes(later[0]), 'the game itself comes first'); assert.deepEqual([...needs(later[0])].filter((f) => !first.includes(f)).sort(), later.sort());
+both('the page has its styles in it and asks first for the code of the menu alone, and three.js is there once', () => {
+  const [fresh, main] = scripts(page), links = lists(page), first = links.map((l) => l[1]); assert.ok(!/rel="stylesheet"/.test(page) && page.includes('<style>'), 'the page waits for its styles'); assert.ok(!/fetchpriority="low"/.test(page), 'the game holds up the menu'); assert.match(fresh, /^fresh-/); assert.match(main, /^main-/);
+  assert.deepEqual(first.sort(), [...needs(main)].sort()); const three = [...code].filter(([, t]) => t.includes('THREE.WebGLRenderer: ')).map(([f]) => f); assert.equal(three.length, 1); assert.ok(!first.includes(three[0]));
+  assert.ok(first.reduce((a, f) => a + code.get(f).length, 0) < 4e5, 'the menu grew'); const lazy = [...code.get(main).matchAll(/import\("\.\/([\w-]+\.js)"\)/g)].map((m) => m[1]); assert.ok(lazy.some((f) => needs(f).has(three[0])), 'the game brings three.js');
   assert.match(code.get(three[0]), /@license[\s\S]*Three\.js Authors/); assert.ok(existsSync(path.join(out, 'vendor/LICENSE.txt')) && existsSync(path.join(out, 'vendor/posthog-LICENSE.txt')));
 });
 both('page and code carry one version, and an old page can still find it', async () => {

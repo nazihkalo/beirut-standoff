@@ -76,18 +76,18 @@ async function pack(entries) {
   const needs = (entry, seen = new Set()) => { const go = (k) => { if (seen.has(k)) return; seen.add(k); for (const i of all[k].imports) if (i.kind === 'import-statement' && !i.external) go(path.basename(i.path)); }; go(of('public/' + entry)); return [...seen]; };
   return needs;
 }
-const link = (f, low = '') => `<link rel="modulepreload" href="/v/${f}"${low}>`, script = (f) => `src="/v/${f}"`;
-const styles = async (f) => { const { code: css } = await transform(code.get(f), { loader: 'css', minifyWhitespace: true, charset: 'utf8' }), name = `${path.basename(f, '.css')}-${id(css)}.css`; await put('v/' + name, css); return `href="/v/${name}"`; };
-const game = await pack({ fresh: 'public/fresh.js', main: 'public/main.js', three: 'three' /* asked for in full, so that its file stays the same when the game takes something new from it */ }), menu = game('main.js'), rest = game('heavy.js').filter((f) => !menu.includes(f));
-swap('href="style.css"', await styles('style.css'));
-swap(LIST, menu.map((f) => link(f)).join('') + rest.map((f) => link(f, ' fetchpriority="low"')).join(''));
+const link = (f) => `<link rel="modulepreload" href="/v/${f}">`, script = (f) => `src="/v/${f}"`;
+const styles = async (f) => { const { code: css } = await transform(code.get(f), { loader: 'css', minifyWhitespace: true, charset: 'utf8' }); if (/<\/style/i.test(css)) throw new Error(f + ' would end its own style element'); return `<style>${css}</style>`; }; // in the page itself, so that the first picture of it waits for nothing else
+const game = await pack({ fresh: 'public/fresh.js', main: 'public/main.js', three: 'three' /* asked for in full, so that its file stays the same when the game takes something new from it */ }), menu = game('main.js');
+swap('<link rel="stylesheet" href="style.css">', await styles('style.css'));
+swap(LIST, menu.map(link).join('')); // not the game: in two big files it shares the line with the menu, whatever its priority, and holds up Play. main.js asks for it next
 swap('<script type="module" src="main.js"', `<script type="module" ${script(game('fresh.js')[0])}></script><script type="module" ${script(menu[0])}`); // fresh.js apart and first, so that it hears about whatever breaks in the rest
 // A page from before the last update finds its code gone. This file keeps its name: it brings today's fresh.js, which sees the old page and loads it again.
 swap(`onerror="`, `onerror="import('/main.js');`); await put('main.js', `import '/v/${game('fresh.js')[0]}';\n`);
 await put('index.html', page);
 if (beirut) {
   const shop = await pack({ shop: 'public/ads/shop.js', my: 'public/ads/my.js', review: 'public/ads/review.js' }), adStyles = await styles('ads/ads.css');
-  for (const [f, html] of ads) { const at = f === 'index' ? 'shop' : f, a = 'href="/ads/ads.css"', b = `src="/ads/${at}.js"`; if (!html.includes(a) || !html.includes(b)) throw new Error(`ads/${f}.html no longer loads its code`); const js = shop(`ads/${at}.js`); await put(`ads/${f}.html`, html.replace(a, adStyles).replace(b, script(js[0])).replace('</head>', js.map((f) => link(f)).join('') + '</head>')); }
+  for (const [f, html] of ads) { const at = f === 'index' ? 'shop' : f, a = '<link rel="stylesheet" href="/ads/ads.css">', b = `src="/ads/${at}.js"`; if (!html.includes(a) || !html.includes(b)) throw new Error(`ads/${f}.html no longer loads its code`); const js = shop(`ads/${at}.js`); await put(`ads/${f}.html`, html.replace(a, adStyles).replace(b, script(js[0])).replace('</head>', js.map(link).join('') + '</head>')); }
 }
 await put('spots.json', JSON.stringify(spots)); // where each piece of the bundles came from, only fetched to report an error
 // One small page per share picture: chat apps read the picture from it, people are sent on to the game.

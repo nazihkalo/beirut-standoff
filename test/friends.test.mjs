@@ -2,17 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../cloudflare/worker.mjs';
-import { Friends } from '../cloudflare/friends.mjs';
+import { Circle, Friends } from '../cloudflare/friends.mjs';
+import { found, sorted, spent } from '../public/players.js';
 import { FACE, INVITE, MOST, ago, inOrder, isCode, joinLink, newCode, readAt, readRef, where, withoutRef } from '../public/friends-rules.js';
 import { shareLink } from '../public/share.js';
 import { hideRefs } from '../public/stats.js';
 
 const DAY = 864e5, jpeg = (w, h) => Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0, 0xff, 0xd9]).toString('base64');
 /** A stand-in for Cloudflare's database and sockets, with a clock the test can move. */
-function setup() {
+function setup(env = {}) {
   const db = new DatabaseSync(':memory:'), clock = { at: Date.parse('2026-12-30T12:00:00Z') }, all = [], kept = new Map(); let alarm = null;
   const ctx = { acceptWebSocket: (w) => all.push(w), getWebSockets: () => all.filter((w) => w.readyState === 1), getWebSocketAutoResponseTimestamp: (w) => w.ping ?? null, storage: { sql: { exec: (q, ...v) => ({ toArray: () => { const s = db.prepare(q), a = v.map((x) => (x instanceof ArrayBuffer ? new Uint8Array(x) : x)); return s.all(...a); } }) }, get: async (k) => kept.get(k), put: async (k, v) => { kept.set(k, v); }, getAlarm: async () => alarm, setAlarm: async (t) => { alarm = t; } } };
-  const s = new Friends(ctx, {}, () => clock.at), say = (w, m) => s.webSocketMessage(w, typeof m === 'string' ? m : JSON.stringify(m));
+  const s = new Friends(ctx, env, () => clock.at), say = (w, m) => s.webSocketMessage(w, typeof m === 'string' ? m : JSON.stringify(m));
   const open = async () => { const w = { readyState: 1, got: [], send(t) { this.got.push(JSON.parse(t)); }, close() { this.readyState = 3; }, serializeAttachment(v) { this.a = structuredClone(v); }, deserializeAttachment() { return structuredClone(this.a); }, last(k) { return this.got.filter((m) => k in m).at(-1); } }; await s.join(w); return w; };
   const hi = async (m = {}) => { const w = await open(); await say(w, { t: 'hi', ...m }); const me = w.last('me')?.me; w.c = me?.c; w.k = me?.k ?? m.k; return w; }, leave = (w) => { w.readyState = 3; s.webSocketClose(w); };
   const picture = (w, body) => s.fetch(new Request('https://game.test/api/friends/pic', { method: 'POST', headers: { 'X-Friend': w.c, 'X-Friend-Key': w.k }, body }));
@@ -74,4 +75,20 @@ test('no friend code reaches the counts', () => {
 });
 test('the list and its words', () => {
   assert.deepEqual(inOrder([{ c: 'a', at: 9 }, { c: 'b', at: 1, on: 1 }, { c: 'c', at: 20 }]).map((f) => f.c), ['b', 'c', 'a']); assert.deepEqual([0, 60e3 * 5, 3600e3, DAY * 3].map(ago), ['just now', '5 minutes ago', '1 hour ago', '3 days ago']);
+});
+test('the owner sees everybody with their numbers, and only with the password', async () => {
+  const g = setup({ ADS_ADMIN_KEY: 'pw' }), list = async (pass) => { const r = await g.s.fetch(new Request('https://game.test/api/friends/players', { headers: pass ? { 'X-Ads-Admin': pass } : {} })); return [r.status, await r.json()]; };
+  const a = await g.hi({ n: 'Rana' }), b = await g.hi({ n: 'Omar', ref: a.c }); await g.say(a, { t: 'at', w: { side: 'drive' } }); await g.say(a, { t: 'at', w: null }); await g.say(a, { t: 'at', w: { side: 'forces', place: 'serail' } }); g.clock.at += 90e3; g.leave(b); g.clock.at += 30e3;
+  for (const bad of ['', 'nope', 'pw ' + 'x']) { const [s, v] = await list(bad); assert.equal(s, 403); assert.ok(!v.players); } const none = setup(); assert.equal((await none.s.fetch(new Request('https://game.test/api/friends/players', { headers: { 'X-Ads-Admin': '' } }))).status, 403, 'no password set, no list');
+  const [s, v] = await list('pw'), by = Object.fromEntries(v.players.map((p) => [p.name, p])); assert.equal(s, 200); assert.equal(v.total, 2); assert.ok(!JSON.stringify(v).includes(a.k)); assert.ok(v.players.every((p) => !('key' in p)));
+  assert.deepEqual([by.Rana.visits, by.Rana.games, by.Rana.secs, by.Rana.friends, by.Rana.brought, by.Rana.on, by.Rana.w], [1, 2, 120, 1, 1, 1, { side: 'forces', place: 'serail' }]); assert.deepEqual([by.Omar.visits, by.Omar.games, by.Omar.secs, by.Omar.brought, by.Omar.on], [1, 0, 90, 0, undefined]);
+  g.leave(await g.hi({ c: b.c, k: b.k })); assert.equal((await list('pw'))[1].players.find((p) => p.code === b.c).visits, 1, 'a lost connection is not a new visit'); g.clock.at += 31 * 60e3; await g.hi({ c: b.c, k: b.k }); assert.equal((await list('pw'))[1].players.find((p) => p.code === b.c).visits, 2);
+});
+test('profiles from before the counts are kept, and start at 0', () => {
+  const db = new DatabaseSync(':memory:'), sql = (q, ...v) => db.prepare(q).all(...v); sql('CREATE TABLE players (code TEXT PRIMARY KEY, key TEXT, name TEXT, pic TEXT, made INTEGER, seen INTEGER)'); sql("INSERT INTO players VALUES ('abcdefgh', 'k', 'Rana', NULL, 1, 1)");
+  for (let i = 0; i < 2; i++) { const [p] = new Circle(sql, () => 5).everybody().players; assert.deepEqual([p.name, p.visits, p.games, p.secs], ['Rana', 0, 0, 0]); }
+});
+test('the table sorts by any column, with nameless players last by name', () => {
+  const l = [{ code: 'a', name: '', seen: 3, games: 1 }, { code: 'b', name: 'Omar', seen: 2, games: 5 }, { code: 'c', name: 'rana', seen: 1, games: 5 }], ids = (...q) => sorted(l, ...q).map((p) => p.code).join('');
+  assert.equal(ids('seen', -1), 'abc'); assert.equal(ids('name', 1), 'bca'); assert.equal(ids('name', -1), 'cba'); assert.equal(ids('games', -1), 'bca'); assert.equal(found(l, ' RAN').length, 1); assert.deepEqual([59, 3599, 3660].map(spent), ['59 s', '59 min', '1 h 1 min']);
 });

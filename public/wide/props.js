@@ -105,6 +105,7 @@ export const layer = {
     const open = (x, z, r) => paved(x, z) &&  T.road(x, z) > r * 0.5 && !T.house(x, z, r) && !T.sea(x, z) && !hitsExtra(x, z, r);
     /** One small thing from props-bits.js. `see` is how far away it can still be made out. */
     const put = (kind, x, z, a, c = 0, see = 55, o = {}) => { assemble(kind, { x, z, y: gy(x, z), a, c, ...o }, add, LITE ? see * 0.6 : see); };
+    for (const s of sites) for (const q of s.clear || []) used.take(...q); // room a landmark asks for, see landmarks/index.js
     for (const q of t.terraces || []) { for (const c of q.seats || []) used.take(c.x, c.z, 0.55); if (q.table) used.take(...q.table, 0.6); } // where people sit
     for (const d of doors) for (let w = d.w / 2 - 0.4, s = -w; s <= w; s += 0.8) used.take(d.x + d.nz * s + d.nx * 0.75, d.z - d.nx * s + d.nz * 0.75, 0.5); // and where the shops put out their goods
     /** Room to walk past, between a wall (or the goods of a shop) and what stands on the kerb. */

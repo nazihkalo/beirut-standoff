@@ -7,6 +7,7 @@
     export { streets } from './streets.js';
     export { shore } from './shore.js';
     export { map } from './map.js';
+    export { day } from './wedding.js';       // optional, see below
 
 - `look`: facades. Which styles, colours and floor heights the ordinary buildings get, by district and by map id; roofs; colours of the far view and any ridge behind the city.
 - `streets`: ground and what stands and moves on it. Asphalt, kerb and paving colours, lane marking colours, tree kinds, lamps, name plates and overhead signs, parked cars and traffic (taxis!), clothes of the people, kinds of shops and street life.
@@ -68,6 +69,7 @@ More on some of them:
 - `light` is applied by `setLight()` in `public/sky.js` right before the scene is made. `HAZE` and the glow change with it, so shader text that contains them is put together inside a function (see `AIR()` in render.js), never in a constant.
 - The colour of the land from above is `look.far.land`, used while there is no `far-land.webp`.
 - Players of a city meet in `/api/roam?city=<id>`. The ids the server lets in are `OTHERS` in `cloudflare/worker.mjs`.
+- `day` (next to `map`, not in it) is a function `(city) => object`: a story of its own with scenes, in the place where the Matcha Girl's day sits in Beirut (`public/girl-day.js` is the contract). Its `id` is the id of the contact that starts it, `spots()` gives the places its steps name, and `shoot(camera)` may move the camera while a scene runs. Manama has one: the wedding at La Fontaine (`wedding.js`, words and timing in `wedding-rules.js`). The link `/?wedding` goes straight to it, and `/?wedding=now` straight to the ceremony (`skip()`, which a contact with a `skip` text offers as well), in the light of `map.wedding`, on every site that has Manama.
 - A new city also shows on the start page by itself, in the order of `CITIES`. Without `start.pic` its street map is drawn behind the title.
 - Pictures for checking: `node tools/city/shot.mjs out.jpg lat,lon --city <id> --errors`; `--ui` shows the screen as the player sees it, `--page "/?city=<id>"` the start page.
 

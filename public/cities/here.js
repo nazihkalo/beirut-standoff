@@ -6,7 +6,7 @@ import { CITIES } from './index.js';
 import { plainMap } from './plain.js';
 
 /** An entry of CITIES together with its module. What the module leaves out is an empty object, or for `map` the plain default. */
-export const dress = (city, mod = {}) => ({ ...city, look: mod.look || {}, streets: mod.streets || {}, shore: mod.shore || {}, sites: mod.sites || [], map: plainMap(city, mod.map) });
+export const dress = (city, mod = {}) => ({ ...city, look: mod.look || {}, streets: mod.streets || {}, shore: mod.shore || {}, sites: mod.sites || [], map: plainMap(city, mod.map), day: mod.day || null });
 export const here = { place: dress(CITIES.beirut), loaded: false };
 const again = [];
 /** For files that keep something between two games (materials, painted pictures, lookup tables): `fn(place)` is called each time another city than the last one is entered. */

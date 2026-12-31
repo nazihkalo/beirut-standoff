@@ -4,3 +4,4 @@ export { look } from './look.js';
 export { streets } from './streets.js';
 export { shore } from './shore.js';
 export { map } from './map.js';
+export { day } from './wedding.js'; // a wedding by a fountain

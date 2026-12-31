@@ -753,8 +753,8 @@ export class Game {
       const a = this.arrest, k = a.cop, bx = me.x - k.x, bz = me.z - k.z, L = Math.hypot(bx, bz) || 1, px = -bz / L, pz = bx / L, y = this.y(k.x, k.z), s = [1, -1].map((q) => { const x = k.x + bx / L * 3.4 + px * 5.2 * q, z = k.z + bz / L * 3.4 + pz * 5.2 * q, t = W.cast(k.x, k.z, x, z, LOW, true); return { t, x: k.x + (x - k.x) * Math.min(1, t * 0.9), z: k.z + (z - k.z) * Math.min(1, t * 0.9) }; }).sort((p, q) => q.t - p.t)[0], spot = a.spot ||= s;
       this.camera.position.set(spot.x, y + 1.5 + a.t * 0.08, spot.z); this.camera.lookAt(k.x, y + 0.9, k.z);
     }
-    me.root.visible = !!car || D > 0.75;
-    const fov = (car ? 58 : 57) + (car ? Math.min(19, sp * 0.62) : Math.max(0, me.speed - 5) * 1.3); if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = damp(this.camera.fov, fov, 3.5, dt); this.camera.updateProjectionMatrix(); }
+    me.root.visible = !!car || D > 0.75; if (this.city?.day?.scene) this.city.day.shoot?.(this.camera);
+    const fov = (car ? 58 : 57) + (car ? Math.min(19, sp * 0.62) : Math.max(0, me.speed - 5) * 1.3); if (Math.abs(this.camera.fov - fov) > 0.05 && !this.city?.day?.filming) { this.camera.fov = damp(this.camera.fov, fov, 3.5, dt); this.camera.updateProjectionMatrix(); }
     const q = 4; this.view.follow(Math.round((me.x + Math.sin(this.yaw) * 35) / q) * q, Math.round((me.z + Math.cos(this.yaw) * 35) / q) * q, this.groundY); this.yaw -= smoke.turn;
   }
 

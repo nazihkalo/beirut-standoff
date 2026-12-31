@@ -16,7 +16,7 @@ export function becomeGirl(g) { const me = g.me, p = makeGirl(0); me.root.parent
 
 export class GirlDay {
   constructor(city) {
-    const g = this.g = city.g; this.city = city; this.scene = null; this.at = {}; this.models = []; const w = g.world, taken = [...city.posts, ...city.turf];
+    const g = this.g = city.g; this.city = city; this.id = 'girl'; this.title = 'Fashionably late'; this.scene = null; this.at = {}; this.models = []; const w = g.world, taken = [...city.posts, ...city.turf];
     for (const id in STOPS) { const s = STOPS[id], q = clearing(w, g.road, s.at, s.room, taken); if (!q) continue; Object.assign(q, { name: s.name, id }); this.at[id] = q; taken.push(q); }
     this.solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }); if (this.at.pilates) this.studio(this.at.pilates); if (this.at.matcha) this.bar(this.at.matcha); if (this.at.saifi) this.cafe(this.at.saifi);
   }

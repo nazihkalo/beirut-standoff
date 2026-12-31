@@ -29,7 +29,7 @@ const swap = (a, b) => { if (!page.includes(a)) throw new Error('index.html no l
 swap('<span id="s-writer"> Place names in the game go to Claude to write jobs.</span>', '');
 if (!beirut) {
   const title = `<title>${S.name}</title>`, was = page.match(/<meta name="description" content="([^"]*)">/)[1]; swap('<title>Beirut Standoff</title>', title); page = page.replaceAll(was, S.about); swap('<meta property="og:title" content="Beirut Standoff">', `<meta property="og:title" content="${S.name}">`);
-  swap('href="assets/ui/title.webp"', 'href="/assets/ui/region.jpg"'); swap('<body>', '<body class="elsewhere region">'); swap('<h1>Beirut <br>Standoff</h1>', `<h1>${S.name}</h1>`); swap('Take a side in a street standoff. Or take the whole city.', 'Pick a city, take any car and go for a drive.');
+  page = page.replace(/\n<script>\/\* the first landmark[^\n]*/, ''); swap('href="assets/ui/title.webp"', 'href="/assets/ui/region.jpg"'); swap('<body>', '<body class="elsewhere region">'); swap('<h1>Beirut <br>Standoff</h1>', `<h1>${S.name}</h1>`); swap('Take a side in a street standoff. Or take the whole city.', 'Pick a city, take any car and go for a drive.');
   swap('<button id="s-credits"', '<a href="https://beirutstandoff.app" target="_blank" rel="noopener">Play Beirut Standoff</a> <button id="s-credits"');
   page = page.replace('/assets/ui/share.jpg?v=2', `/assets/ui/share-${S.id}.jpg`);
   const own = page.match(/\n *<p>If you share the game, open Friends,[^\n]*/)[0]; swap(own, ''); swap('Apart from a profile for friends, nothing else', 'Nothing else'); // profiles and friends are on Beirut Standoff only

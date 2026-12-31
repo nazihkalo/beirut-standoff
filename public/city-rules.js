@@ -84,7 +84,7 @@ export const EVENTS = [
 
 /** One job in progress. It has the same shape as MissionRun, so the display and autodrive treat both alike. */
 export class CityRun {
-  constructor(job, { quiet = false } = {}) { this.city = true; this.quiet = quiet; this.job = job; this.m = { title: job.title, giver: job.giver, outro: job.outro, steps: job.steps.map((s) => ({ ...s, objective: s.text })) }; this.i = 0; this.state = 'active'; this.earned = 0; this.time = 0; this.full = 0; this.to = job.by; this.target = null; this.why = ''; this.ride = null; }
+  constructor(job, { quiet = !!job.quiet } = {}) { this.city = true; this.quiet = quiet; this.job = job; this.m = { title: job.title, giver: job.giver, outro: job.outro, steps: job.steps.map((s) => ({ ...s, objective: s.text })) }; this.i = 0; this.state = 'active'; this.earned = 0; this.time = 0; this.full = 0; this.to = job.by; this.target = null; this.why = ''; this.ride = null; }
   get step() { return this.m.steps[this.i]; }
   get kind() { return this.step?.do === 'lose' ? 'escape' : 'city'; }
   get free() { return !this.full; }

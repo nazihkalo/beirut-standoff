@@ -41,6 +41,7 @@ export const map = {
     { id: 'breeze', to: 'corniche', name: 'A family with a kite and eleven bags', text: 'One picnic on the King Faisal Corniche. We packed light: rice, tea, the carpet, more tea, and a kite in case there is wind.', yes: 'Load the picnic', job: { id: 'breeze', by: null, title: 'A Light Picnic', giver: 'The family with the kite', pay: 700, steps: [lift, far('corniche', 'Bring everybody to the {place}')], outro: 'Sit, sit! You carried the tea, so you drink the tea. That is the law. Our law, but still.' } },
   ],
   contacts: [
+    { id: 'wedding', name: 'A friend with an invitation', title: 'Go to a wedding', skip: 'Skip to the wedding', text: 'Lama and Taymour are getting married by the fountain at La Fontaine. You are invited. You are also bringing the rings, but we can talk about that on the way.' },
     { id: 'service', name: 'A taxi driver on his break', title: 'Drive a taxi shift', text: 'Everybody here has a car, and today all of them are in the workshop. Take four people where they want to go. Any car will do.' },
     { id: 'race', name: 'Somebody with a stopwatch', title: 'Race the clock', text: 'We have a real race track in the desert. This is not it. Four checkpoints, and mind the roundabouts.' },
     { id: 'photo', name: 'A postcard seller', title: 'Take the pictures', text: 'My postcards are so old that half the city is still sea on them. Go and stand in the right places.' },
@@ -57,4 +58,6 @@ export const map = {
   },
   /** A clear afternoon about an hour and a half before sunset: sun in the west-southwest, pale warm haze over the water, hardly a cloud. */
   light: { height: 29, from: 238, colour: [1, 0.84, 0.64], power: 7.9, haze: [0.76, 0.86, 1.0], glow: [1.3, 1.12, 0.92], clouds: 0.1, air: 0.18 },
+  /** For guests who come through the link to the wedding, see main.js: the golden hour, when the strings of lights begin to show. */
+  wedding: { height: 11, from: 246, colour: [1, 0.7, 0.42], power: 6.2, haze: [0.8, 0.74, 0.8], glow: [1.5, 1.0, 0.66], clouds: 0.16, air: 0.2 },
 };

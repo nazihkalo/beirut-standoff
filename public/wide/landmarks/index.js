@@ -4,6 +4,7 @@
 // build may also be a generator (*build) and yield between parts: do so when it takes over 2 ms.
 // ctx.step((dt) => {}) runs every frame while the site's square is loaded: for the few things that move. Must be cheap.
 // far(A, ctx), optional: a lean shape for the view from far away, drawn while the site's square is not loaded; see `far` below.
+// clear, optional: [[x, z, r]] in metres, r up to 4: circles where the street puts no trees, pots or parked cars, such as the ground before a gate.
 // floors, optional: [{ line: [[x, z], ...], half, y }] or [{ pts, y }], in metres: what people can stand on above water or ground, such as a bridge that build draws itself. See ../decks-floor.js.
 // (x, z) is `at` in metres and y the bare ground there. A site is built with the square that contains `at`, and the buildings it replaces must lie in that square or a direct neighbour.
 import * as THREE from 'three';

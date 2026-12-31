@@ -34,13 +34,13 @@ export class City {
     this.turf = spread(w, g.road, sided ? CORNERS.length : 0, 150, hqs).map((at, i) => ({ ...at, id: 't' + i, kind: 'turf', name: CORNERS[i], owner: this.s.turf['t' + i] || null }));
     const people = spread(w, g.road, sided ? CONTACTS.length : 0, 95, [...hqs, ...this.turf, ...(g.garage ? [g.garage] : [])]).map((at, i) => ({ ...at, id: 'c:' + CONTACTS[i].id, kind: 'contact', contact: CONTACTS[i], name: CONTACTS[i].name, colour: 0xffffff }));
     this.posts = [...hqs, ...people]; for (const p of this.posts) this.mark(p); for (const t of this.turf) this.flag(t); for (const h of hqs) this.park(h);
-    this.pointer = makePointer(); this.pointer.visible = false; g.scene.add(this.pointer); this.man(true); this.dressUp(); this.town = w.wide ? new Town(this) : null; this.folk = sided ? null : new Folk(this); this.day = g.me.girl ? new GirlDay(this) : null;
+    this.pointer = makePointer(); this.pointer.visible = false; g.scene.add(this.pointer); this.man(true); this.dressUp(); this.town = w.wide ? new Town(this) : null; this.folk = sided ? null : new Folk(this); this.day = g.me.girl ? new GirlDay(this) : here.place.day?.(this) || null;
   }
   get faction() { return this.s.faction; }
   /** The patrol loses interest faster when a crowd hides you. */
   get cool() { return this.faction === 'protest' ? 2 : 1; }
   /** Which side to paint the player's name in, and how they rank there. */
-  get title() { const f = this.faction; return this.day ? 'Fashionably late' : this.folk ? here.place.name : f ? `${FACTIONS[f].ranks[rank(this.s.standing[f])]}, ${FACTIONS[f].name.replace('The ', '')}` : 'Works for nobody'; }
+  get title() { const f = this.faction; return this.day?.title ? this.day.title : this.folk ? here.place.name : f ? `${FACTIONS[f].ranks[rank(this.s.standing[f])]}, ${FACTIONS[f].name.replace('The ', '')}` : 'Works for nobody'; }
   hq(f) { return this.posts.find((p) => p.id === 'hq:' + f); }
   save() { const m = this.g.car || this.g.me, at = this.begun ? [Math.round(m.x), Math.round(m.z)] : this.last; return { ...this.s, ...(at && { at }), turf: Object.fromEntries(this.turf.filter((t) => t.owner).map((t) => [t.id, t.owner])) }; }
 
@@ -86,8 +86,8 @@ export class City {
   offer(p) {
     const g = this.g, busy = !!this.run, act = (label, run, note = '', off = false) => ({ label, note, off, run: () => { this.close(); run(); } }); if (p.faces) return g.boards.offer(p, act);
     if (p.kind === 'event') return { at: p, who: p.name, title: p.event.yes, text: p.event.text, options: [act(p.event.yes, () => { this.endEvent(); this.start(p.event.job, p); }, money(p.event.job.pay))] };
-    if (p.kind === 'contact') { const c = p.contact; return { at: p, who: c.name, title: c.title, text: c.text, options: [act(busy ? 'Drop what I am doing and start' : 'I am in', () => { this.drop(); if (c.id === 'girl') this.day.start(); else if (c.id === 'service') this.start({ ...SHIFT, giver: c.name }); else if (c.id === 'drift') this.start({ ...DRIFT, giver: c.name }); else this.on.chore(c.id); })] }; }
-    if (this.day) return { at: p, who: FACTIONS[p.faction].boss, title: FACTIONS[p.faction].name, colour: FACTIONS[p.faction].colour, text: 'With those nails? No. But I love the bag.', options: [] };
+    if (p.kind === 'contact') { const c = p.contact; return { at: p, who: c.name, title: c.title, text: c.text, options: [act(busy ? 'Drop what I am doing and start' : 'I am in', () => { this.drop(); if (c.id === this.day?.id) this.day.start(); else if (c.id === 'service') this.start({ ...SHIFT, giver: c.name }); else if (c.id === 'drift') this.start({ ...DRIFT, giver: c.name }); else this.on.chore(c.id); }), ...(c.skip && this.day?.skip && this.g.me.state === 'foot' ? [act(c.skip, () => this.day.skip())] : [])] }; }
+    if (this.g.me.girl) return { at: p, who: FACTIONS[p.faction].boss, title: FACTIONS[p.faction].name, colour: FACTIONS[p.faction].colour, text: 'With those nails? No. But I love the bag.', options: [] };
     const f = p.faction, F = FACTIONS[f], s = this.s, options = [], cost = price(s, f), mine = this.faction === f;
     if (!busy && !cost) for (const j of this.board(f)) options.push(act(j.title, () => this.start(j), money(j.pay)));
     if (mine) options.push(act('Walk away from them', () => this.quit())); else options.push(act(cost ? 'Make peace and join' : this.faction ? 'Switch sides and join' : 'Join them', () => this.enlist(f), cost ? money(cost) : '', g.cash < cost));
@@ -118,7 +118,7 @@ export class City {
   /** Guides the player to any spot on the map. */
   guide(p) { this.drop(); this.here = p; this.g.run = new CityRun({ id: 'way', by: null, title: 'Your marker', giver: '', pay: 0, outro: '', steps: [{ do: 'go', at: 'here', text: p.name }] }, { quiet: true }); this.begin(); }
   place(far = 150) { if (this.town) return this.town.place(this.used, this.g.run?.step); const g = this.g, all = g.world.places.filter((p) => p.mission && !this.used.includes(p.id)), ok = all.filter((p) => D(p, g.me) > far && D(p, g.me) < 620), p = pick(ok.length ? ok : all.length ? all : g.world.places); this.used.push(p.id); const n = g.g.nodes[p.node]; return { x: n.x, z: n.z, node: p.node, name: p.name }; }
-  spot(at) { if (at === 'here') return this.here; if (this.day?.at[at]) return this.day.at[at]; if (at.startsWith('town:')) return this.town.start(at.slice(5)); if (at.startsWith('hq:')) return this.hq(at.slice(3)); return this.place(); }
+  spot(at) { if (at === 'here') return this.here; const own = (this.day?.spots?.() || this.day?.at)?.[at]; if (own) return own; if (at.startsWith('town:')) return this.town.start(at.slice(5)); if (at.startsWith('hq:')) return this.hq(at.slice(3)); return this.place(); }
   /** Starts the current step, or starts it again. */
   begin(retry = false) {
     const g = this.g, r = g.run, s = r.step; r.near = 0; r.slide = 0; if (!retry || !r.goal) r.goal = s.do === 'go' ? this.spot(s.at) : s.do === 'raise' ? this.corner(r) : s.do === 'take' ? this.find(s) : null;
@@ -165,7 +165,7 @@ export class City {
   stop() { const g = this.g; g.path = null; g.beacon.visible = this.pointer.visible = false; g.targetNode = null; this.last = this.goal = null; if (this.panel?.choice) this.show(null); g.ui.hideJob(); }
 
   // ---------- passengers ----------
-  waitFor(at) { this.clearRider(); const g = this.g, q = roadside(g.world, g.road, at.node) || at, p = g.spawnPed(null, q); this.rider = this.stand(p, q, Math.atan2(at.x - q.x, at.z - q.z), 'stand'); this.town?.settle(this.rider, at); }
+  waitFor(at) { this.clearRider(); const g = this.g, q = roadside(g.world, g.road, at.node) || at, look = this.run?.step.look, p = look ? { ...makePerson({ look }), y: 0, vy: 0 } : g.spawnPed(null, q); if (look) { g.scene.add(p.root); g.peds.push(p); g.spawnPed(p, q); } this.rider = this.stand(p, q, Math.atan2(at.x - q.x, at.z - q.z), 'stand'); this.town?.settle(this.rider, at); }
   seat(c) { return new THREE.Vector3(-2 * (c.m.seat.position.x || 0.36), -0.38, 0); }
   pickUp(c) { const g = this.g, p = this.rider; g.run.ride = c; if (!p || !p.root) return; g.peds = g.peds.filter((q) => q !== p); p.stay = null; g.scene.remove(p.root); if (!c.m.armour) { p.root.rotation.x = 0; g.seatDriver(c, p); p.root.position.copy(this.seat(c)); } this.riding = c; g.audio.door(); g.say(g.me, pick(here.place.map.words.cab)); }
   alight(c) { const g = this.g, p = this.rider; if (!p || !this.riding) return; p.root.parent?.remove(p.root); p.root.scale.setScalar(1); const d = g.doorPoint(c, -1, 1.7), w = g.world.walls.resolve(d.x, d.z, 0.4); g.scene.add(p.root); g.peds.push(p); g.spawnPed(p, { x: w.x, z: w.z }); p.fear = 0; p.keep = false; this.rider = this.riding = null; g.audio.door(); }
@@ -241,7 +241,7 @@ export class City {
   /** Everything worth going to, for the big map. */
   places() {
     const g = this.g, own = (t) => (t.owner ? FACTIONS[t.owner].name.replace('The ', '') : 'Nobody'), out = [];
-    for (const p of this.posts) out.push({ kind: p.kind, name: p.kind === 'contact' ? p.contact.title : p.name, note: p.kind === 'hq' ? (this.faction === p.faction ? 'Your side' : 'Jobs, and a way in') : p.kind === 'contact' ? p.name : 'Somebody needs you', colour: p.kind === 'hq' ? FACTIONS[p.faction].colour : p.kind === 'event' ? '#57c785' : '#ffffff', x: p.x, z: p.z, node: p.node });
+    for (const p of this.posts) out.push({ kind: p.kind, name: p.kind === 'contact' ? p.contact.title : p.name, note: p.kind === 'hq' ? (this.faction === p.faction ? 'Your side' : 'Jobs, and a way in') : p.kind === 'contact' ? p.name : p.note || 'Somebody needs you', colour: p.kind === 'hq' ? FACTIONS[p.faction].colour : p.kind === 'event' ? '#57c785' : '#ffffff', x: p.x, z: p.z, node: p.node });
     for (const t of this.turf) out.push({ kind: 'turf', name: t.name, note: `Held by: ${own(t)}`, colour: t.owner ? FACTIONS[t.owner].colour : '#b9c0c4', x: t.x, z: t.z, node: t.node }); if (g.garage) out.push({ kind: 'garage', name: 'Garage', note: 'New paint and a faster engine', colour: '#4aa3f0', x: g.garage.x, z: g.garage.z });
     for (const f of g.finds) { const known = g.found.has('l:' + f.name); out.push({ kind: 'sight', name: known || f.wide ? f.name : 'Something to discover', note: known ? 'Found' : f.wide ? 'Not visited yet' : 'Get close to find out', known, colour: '#c08a4a', x: f.x, z: f.z, node: nearestNode(g.g, f.x, f.z) }); }
     for (const p of g.others?.dots() || []) out.push({ kind: 'player', name: p.name, note: 'Another player', colour: '#a274ff', x: p.x, z: p.z, node: nearestNode(g.g, p.x, p.z) }); return out;

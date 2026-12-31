@@ -14,7 +14,7 @@ The game is inspired by the protests of December 2026. The people, the battle an
 | --- | --- |
 | ![Protesters behind burning barricades beside the mosque](docs/downtown.jpg) | ![Protesters facing the Grand Serail](docs/serail.jpg) |
 
-It is made with three.js and plain JavaScript modules, with no build step. The map ships with the game (OpenStreetMap, ODbL; shop names from Overture Maps).
+It is made with three.js and plain JavaScript modules. `npm start` serves them as they are, with no build step; only the online version is bundled when it is published. The map ships with the game (OpenStreetMap, ODbL; shop names from Overture Maps).
 
 ## Run it yourself
 
@@ -164,6 +164,8 @@ The code makes two sites, listed in `cloudflare/sites.mjs`: Beirut Standoff with
 `npm run deploy` builds and publishes the game after `npx wrangler@4 login`. `npm run photo-key` stores the Mapillary token as a secret, and `npm run seed-maps` copies
 the maps saved in `.cache` online, so those places load even when the free map servers are down. The code is in `cloudflare/`; `sources.mjs` is shared with the local server.
 Differences: missions are the built-in ones (the writer needs a Claude login on the computer that runs the game), and Overture shop names cover central Beirut only.
+
+`cloudflare/build.mjs` bundles the code with esbuild (run `npm install` once to get it) and gives every file under `/v/` an address made from its content: code file by file, pictures and maps folder by folder. Browsers keep those for good, so a second visit asks again only for the page. After a change, only what changed gets a new address, and a page left open from before the change loads itself again when it misses something. The build stops at an address of a picture or map that it does not know: write such addresses out from `assets/<folder>/` or `places/<folder>/`. Errors in the statistics still name our own file and line: `spots.json` translates them.
 
 ## Advertising
 

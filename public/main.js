@@ -1,4 +1,4 @@
-import { reached, renew, outdated, describe, reopen, reopened, arrived } from './fresh.js';
+import { reached, renew, outdated, describe, exact, reopen, reopened, arrived } from './fresh.js';
 import { parseWorld } from './world.js';
 import { mergeShops, placeShops, sameName } from './shops.js';
 import { validMission, tidyMission, backupMission, sideJob } from './mission.js';
@@ -7,7 +7,7 @@ import { makeHud, bindTouch, words } from './hud.js';
 import { PhotoView, findPhotos } from './photos.js';
 import { GOALS, BRIEF, TITLE, WIN, MATCH } from './standoff-rules.js';
 import { LITE } from './lite.js';
-import { code as fetchCode } from './grab.js';
+import { code as fetchCode, missing } from './grab.js';
 import { PLACES } from './places/index.js';
 import { count, startStats, matchLog, driveLog } from './stats.js';
 import { WideAtlas as Atlas } from './wide/atlas.js';
@@ -95,7 +95,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
   tabName(town.id); const id = ++loadNo; window.gameReady = false; busy(true); status(''); const from = performance.now(), what = { role: girl ? 'girl' : standoff || 'drive', place: bare ? town.id : p.id, city: town.id, light: LITE }; count('game_chosen', what); let got = 0; reached('loading', { role: what.role });
   $('l-place').textContent = standoff ? p.id === 'airport' ? 'Airport Road' : 'Beirut Standoff' : town.name; let tip = Math.floor(Math.random() * TIPS.length); $('l-tip').textContent = words(TIPS[tip]); clearInterval(tipT); tipT = setInterval(() => { $('l-tip').textContent = words(TIPS[++tip % TIPS.length]); }, 4500);
   loading(0.12, Game ? 'Unfolding the map' : 'Fetching the game'); show('l-cancel', true); setTimeout(() => audio.init(), 80); // the sound setup takes 0.3 s, so it hides behind the loading screen
-  let files = 0; const arriving = new PerformanceObserver((l) => { files += l.getEntries().length; if (id === loadNo) $('l-bar').style.transform = `scaleX(${0.45 - 0.33 * 0.985 ** files})`; }); if (!Game) arriving.observe({ type: 'resource' }); // the bar moves with every file that comes in
+  let files = 0; const arriving = new PerformanceObserver((l) => { for (const e of l.getEntries()) files += 1 + (e.encodedBodySize || 0) / 2e4; if (id === loadNo) $('l-bar').style.transform = `scaleX(${0.45 - 0.33 * 0.985 ** files})`; }); if (!Game) arriving.observe({ type: 'resource' }); // the bar moves with every file that comes in, and further for a big one
   try {
     if (!coming && await outdated() && id === loadNo && renew('new version')) return loading(0.12, 'The game was just updated. Loading the new version'); // the first try was lost, perhaps long ago: today's game does not fit an old page
     let shopNote = ''; // missing store names should never stop the game
@@ -104,7 +104,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     let world; if (bare) world = emptyWorld(here.place); else { const lift = p.id === 'airport' ? liftBridges(osm) : { osm }; world = parseWorld(lift.osm, p.lat, p.lon); world.place = p; world.clear = p.clear; world.bridges = lift.bridges?.map((l) => l.map((q) => world.toLocal(q.lat, q.lon)));
     world.fronts = placeShops(world, mergeShops(world.osmShops, listed, p.lat, p.lon));
     for (const q of world.places) q.front = world.fronts.some((f) => Math.hypot(f.x - q.x, f.z - q.z) < 60 && sameName(f.name, q.name)); // no floating label where a real board hangs
-    } wide?.adopt(world); if (bare) settleIn(world); loading(0.6, 'Fetching stone, glass and sky'); await (bare ? preloadBare : preload)(world); if (id !== loadNo) return; got = performance.now() - from; count('game_downloaded', { ...what, seconds: Math.round(got / 100) / 10 }); // gone after this without game_loaded: too much for the device, not for the connection
+    } wide?.adopt(world); if (bare) settleIn(world); loading(0.6, 'Fetching stone, glass and sky'); await (bare ? preloadBare : preload)(world); if (id !== loadNo) return; if (missing.size && await outdated() && id === loadNo && renew('new version')) return loading(0.6, 'The game was just updated. Loading the new version'); if (id !== loadNo) return; missing.clear(); got = performance.now() - from; count('game_downloaded', { ...what, seconds: Math.round(got / 100) / 10 }); // gone after this without game_loaded: too much for the device, not for the connection
     loading(0.82, 'Raising the buildings'); show('l-cancel', false); await paint(); if (id !== loadNo) return;
     game?.dispose(); atlas.forget(); game = window.game = null; setLight(standoff ? null : here.place.map.light); photos.place(world.place); show('sides', false); show('brief', false);
     // Each world gets a fresh canvas, because a disposed renderer cannot reuse the old one.
@@ -126,7 +126,7 @@ async function load(standoff = null, picked = null, as = null) { // the side to 
     if (!girl) ui.toast((home === first ? 'Your ride is the orange one' : 'Your car is parked nearby') + '. Press N for the map' + (shopNote ? `. ${shopNote}` : ''));
     hintSound(5); if (girl) return void (busy(false), g.city.day.start()); const side = g.city.faction, open = here.place.map.words.open, hello = regular.name() ? `${open}, ${regular.name()}` : open; payday(g); if (!side) ui.moment('begin', hello, here.place.map.words.opened, here.place.map.words.welcome, 6500); else if (as) ui.moment('begin', hello, `You are with ${FACTIONS[side].name.replace('The', 'the')}`, `${FACTIONS[side].boss} has work for you downtown`, 6500); g.city.prize(warNow()?.won);
   } catch (err) { arriving.disconnect(); if (id === loadNo && err?.file === 'heavy.js' && !await outdated() && id === loadNo && await reopen(choice.other ? 'drive' : picked && !picked.board && !picked.linked ? 'again' : 'link', () => id === loadNo)) return count('load_failed', { ...what, ...describe(err), reason: err.message }, true);
-    if (id === loadNo) { loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); count('load_failed', { ...what, ...describe(err), reason: String(err?.message || err?.type || err).slice(0, 160) }); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
+    if (id === loadNo) { loadingDone(true); status(err?.message || 'Something went wrong while loading. Try again.', true); exact(describe(err)).then((d) => count('load_failed', { ...what, ...d, reason: String(err?.message || err?.type || err).slice(0, 160) })); if (await outdated() && renew('new version')) status('The game was just updated. Loading the new version.'); } }
   if (id === loadNo) busy(false);
 }
 

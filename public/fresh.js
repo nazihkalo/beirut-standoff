@@ -24,19 +24,25 @@ export function reopened() { try { const s = box(), how = s?.getItem(HELD); if (
 /** The game has arrived: the next lost file is a new story. */
 export const arrived = () => { try { box()?.removeItem(HELD); } catch {} };
 
-/** The place in our code where an error happened, like "city.js:120". */
-export const spotOf = (stack) => /([\w-]+\.m?js)(?:\?[^:]*)?:(\d+)/.exec(String(stack || ''))?.slice(1).join(':') || '';
+/** The place in our code where an error happened, like "city.js:120". Online the code is packed into a few very long lines, so there the column counts too: "k-ABCD2345.js:1:4567". */
+export const spotOf = (stack) => { const [, f, line, col] = /([\w-]+\.m?js)(?:\?[^:]*)?:(\d+)(?::(\d+))?/.exec(String(stack || '')) || []; return f ? `${f}:${line}${col && PACKED.test(f) ? ':' + col : ''}` : ''; };
+const PACKED = /-[A-Z0-9]{8}\.js/;
+/** Turns such a packed place back into the file and line we wrote, with the list that cloudflare/spots.mjs made. Without the list, or when a newer version has replaced it, the packed place stays. */
+export async function exact(d) {
+  const [f, line, col] = d?.where?.split(':') || []; if (!col || !PACKED.test(f)) return d;
+  try { const r = await fetch('/spots.json', { signal: AbortSignal.timeout?.(8000) }), t = (await r.json())[f], l = t.lines[line - 1]; let at = 0, spot = null; for (let i = 0; i < l.length && (at += l[i]) < +col; i += 3) spot = t.files[l[i + 1]] + ':' + l[i + 2]; return spot ? { ...d, where: spot } : d; } catch { return d; }
+}
 /** Turns an error into something we can count, or null for noise that is not ours. */
-export function describe(e, file = '', line = 0) {
-  const m = String(e?.message || e || ''), where = spotOf(e?.stack) || (file ? `${file.split('/').pop()}:${line}` : ''); if (!m || /^Script error\.?$|ResizeObserver loop/.test(m) || /-extension:\/\//.test(`${e?.stack || ''}${file}`) || ['AbortError', 'NotAllowedError'].includes(e?.name)) return null;
+export function describe(e, file = '', line = 0, col = 1) {
+  const m = String(e?.message || e || ''), where = spotOf(e?.stack) || (file ? spotOf(`${file}:${line}:${col}`) : ''); if (!m || /^Script error\.?$|ResizeObserver loop/.test(m) || /-extension:\/\//.test(`${e?.stack || ''}${file}`) || ['AbortError', 'NotAllowedError'].includes(e?.name)) return null;
   return { message: m.slice(0, 160), where, ...(e?.file && { file: e.file, why: String(e.why).slice(0, 80) }) };
 }
 let ready = false, sent = 0; const seen = new Set(), about = { stage: 'start' };
 /** main.js says how far the visitor got, so that a report tells when it broke. */
 export const reached = (s, more = {}) => { ready = true; Object.assign(about, more, { stage: s }); };
-function report(d) { if (!d || sent >= 5 || seen.has(d.message + d.where)) return; seen.add(d.message + d.where); sent++; count('game_error', { ...d, ...about }); if (!ready) startStats(); }
+function report(d) { if (!d || sent >= 5 || seen.has(d.message + d.where)) return; seen.add(d.message + d.where); sent++; const at = { ...about }; exact(d).then((d) => count('game_error', { ...d, ...at })); if (!ready) startStats(); }
 if (globalThis.document) {
-  addEventListener('error', (e) => { if (e.message || e.error) report(describe(e.error || e.message, e.filename, e.lineno)); }); addEventListener('unhandledrejection', (e) => report(describe(e.reason)));
+  addEventListener('error', (e) => { if (e.message || e.error) report(describe(e.error || e.message, e.filename, e.lineno, e.colno)); }); addEventListener('unhandledrejection', (e) => report(describe(e.reason)));
   try { const s = box(), why = s?.getItem(KEY + ':why'); if (why && s.getItem(KEY) === BUILD && document.documentElement.dataset.build === BUILD) { s.removeItem(KEY + ':why'); count('page_renewed', { why }); } } catch {}
   if (stale(document.documentElement.dataset.build, BUILD, box()?.getItem(KEY)) && renew('old page')) await new Promise(() => {}); // main.js waits here until the page is gone
 }

@@ -28,6 +28,3 @@ export function ago(ms) { const m = Math.floor(ms / 60e3), h = Math.floor(m / 60
 /** Whoever is online comes first, then whoever was here last. */
 export const inOrder = (list) => [...list].sort((a, b) => !!b.on - !!a.on || b.at - a.at || a.c.localeCompare(b.c));
 export const nameOf = (f) => f?.n || 'A friend without a name';
-/** The colour behind a letter, for people without a picture: always the same for the same person. */
-export const tint = (code) => `hsl(${[...String(code)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) % 360, 7)} 45% 38%)`;
-export const initial = (f) => [...(f?.n || '?')][0].toUpperCase();

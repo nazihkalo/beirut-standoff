@@ -1,5 +1,5 @@
 // The start page's background: the standoff first, then one landmark after another, each drifting slowly while it is up.
-// Pictures are fetched one at a time, just before they are needed, and only the one on screen (and the one fading) is kept.
+// Pictures are fetched one at a time, the next one while the last one is up, and only the one on screen (and the one fading) is kept.
 /** x, y: the part of the picture that stays in view when the screen is narrower or flatter than the picture, in percent. */
 export const VIEWS = [
   { id: 'rocks', name: 'Pigeon Rocks, Raouche', x: 72, y: 50 },
@@ -10,7 +10,7 @@ export const VIEWS = [
   { id: 'holiday-inn', name: 'The Holiday Inn', x: 66, y: 40 },
 ];
 export const viewFile = (id) => `/assets/title/${id}.webp`;
-const FIRST = 4500, EACH = 7000, FADE = 1600; // milliseconds
+const FIRST = 1500, EACH = 3000, FADE = 700; // milliseconds. FADE is also in style.css (.view)
 
 /** `on` says whether the start page is really being looked at. Between two rounds the standoff, which is the page's own picture, comes back. */
 export function backdrop(art, on, { begin = Math.floor(Math.random() * VIEWS.length), first = FIRST, each = EACH } = {}) {
@@ -21,7 +21,7 @@ export function backdrop(art, on, { begin = Math.floor(Math.random() * VIEWS.len
     if (!on()) return void setTimeout(next, 1000);
     const v = VIEWS[(begin + k) % VIEWS.length], back = k === VIEWS.length; k = back ? 0 : k + 1; if (back) { swap(null); return void setTimeout(next, each); }
     const pic = new Image(); pic.src = viewFile(v.id); try { await pic.decode(); } catch { return void setTimeout(next, each); } // no connection: the picture that is up stays
-    if (on()) { const el = document.createElement('i'); el.style.cssText = `background-image:url(${pic.src});background-position:${v.x}% ${v.y}%`; el.className = k % 2 ? 'view' : 'view left'; swap(el, v.name); } setTimeout(next, each);
+    if (on()) { const el = document.createElement('i'); el.style.cssText = `background-image:url(${pic.src});background-position:${v.x}% ${v.y}%`; el.className = k % 2 ? 'view' : 'view left'; swap(el, v.name); if (k < VIEWS.length) new Image().src = viewFile(VIEWS[(begin + k) % VIEWS.length].id); } setTimeout(next, each);
   };
   setTimeout(next, first);
 }

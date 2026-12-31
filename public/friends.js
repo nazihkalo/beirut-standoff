@@ -1,14 +1,15 @@
 // Friends in the page: the list, your own name and picture, who is online, and invitations to play. The rules are in friends-rules.js, the server in cloudflare/friends.mjs.
 // Nobody gets a profile just by playing. It is made when somebody shares, opens the list, or comes through a friend's link.
-import { FACE, isCode, readRef, withoutRef, whatText, askText, joinLink, ago, inOrder, nameOf, tint, initial } from './friends-rules.js';
+import { FACE, isCode, readRef, withoutRef, whatText, askText, joinLink, ago, inOrder, nameOf } from './friends-rules.js';
+import { catFile } from './cats.js';
 import { link } from './together-rules.js';
 const $ = (id) => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; }, WAIT = 7e3, HUSH = 10 * 60e3; // HUSH: the same friend is announced once in this time
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
-/** A round picture of somebody, or the first letter of their name. */
+/** A round picture of somebody: their own, or the cat that belongs to their code. */
 export function face(f, dot = false) {
-  const e = make('span', { className: 'face' }), letter = () => { e.replaceChildren(initial(f), ...(dot && f.on ? [make('i')] : [])); }; e.setAttribute('aria-hidden', 'true'); e.style.setProperty('--c', tint(f?.c || '')); letter();
-  if (f?.pic) { const i = make('img', { alt: '', src: '/api/friends/pic/' + f.pic, onerror: letter }); e.replaceChildren(i, ...(dot && f.on ? [make('i')] : [])); } return e;
+  const own = f?.pic && '/api/friends/pic/' + f.pic, plain = catFile(f?.c || ''), i = make('img', { alt: '', src: own || plain }), e = make('span', { className: 'face' }, i, ...(dot && f.on ? [make('i')] : [])); e.setAttribute('aria-hidden', 'true');
+  if (own) i.onerror = () => { i.onerror = null; i.src = plain; }; return e;
 }
 /** Cuts the middle out of a photo and makes it small. Drawing it again also drops the place and time that phones write into photos. */
 async function small(file) {
@@ -91,7 +92,7 @@ export function makeFriends({ on, keep, count, modal, share, playing, say, fresh
     if (document.activeElement !== $('q-name')) $('q-name').value = me.n; $('q-count').textContent = `${all.length ? `${all.length} ${all.length === 1 ? 'friend' : 'friends'}` : 'No friends here yet'}${me.brought ? `, ${me.brought} through your link` : ''}`;
   }
   async function picture(body) {
-    note('Saving…'); try { const r = await fetch('/api/friends/pic', { method: 'POST', headers: { 'X-Friend': id.c, 'X-Friend-Key': id.k }, body }), v = await r.json(); if (!r.ok) throw new Error(v.error); me.pic = v.pic; note(body ? 'Your friends see this picture now.' : 'The picture is gone.'); count('profile_picture', { set: !!body }); draw(); } catch (e) { note(e instanceof TypeError ? 'The picture could not be sent. Try again.' : e.message, true); }
+    note('Saving…'); try { const r = await fetch('/api/friends/pic', { method: 'POST', headers: { 'X-Friend': id.c, 'X-Friend-Key': id.k }, body }), v = await r.json(); if (!r.ok) throw new Error(v.error); me.pic = v.pic; note(body ? 'Your friends see this picture now.' : 'The picture is gone. You have your cat back.'); count('profile_picture', { set: !!body }); draw(); } catch (e) { note(e instanceof TypeError ? 'The picture could not be sent. Try again.' : e.message, true); }
   }
   $('q-pick').addEventListener('click', () => $('q-file').click()); $('q-nopic').addEventListener('click', () => picture(''));
   $('q-file').addEventListener('change', async () => { const f = $('q-file').files[0]; $('q-file').value = ''; if (!f || !id) return; let s; try { s = await small(f); } catch { return note('That file could not be opened as a picture. Try a JPEG or PNG.', true); } picture(s); });

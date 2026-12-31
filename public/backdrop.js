@@ -10,10 +10,10 @@ export const VIEWS = [
   { id: 'holiday-inn', name: 'The Holiday Inn', x: 66, y: 40 },
 ];
 export const viewFile = (id) => `/assets/title/${id}.webp`;
-const FIRST = 1500, EACH = 3000, FADE = 700; // milliseconds. FADE is also in style.css (.view)
+const FIRST = 1800, EACH = 3000, FADE = 700; // milliseconds. FIRST counts from when the page was opened, so slow code does not add to it. FADE is also in style.css (.view)
 
-/** `on` says whether the start page is really being looked at. Between two rounds the standoff, which is the page's own picture, comes back. */
-export function backdrop(art, on, { begin = Math.floor(Math.random() * VIEWS.length), first = FIRST, each = EACH } = {}) {
+/** `begin`: index.html picks the first landmark and already asks for its picture, or it would wait behind the whole game. `on` says whether the start page is really being looked at. Between two rounds the standoff, which is the page's own picture, comes back. */
+export function backdrop(art, on, { begin = globalThis.firstView ?? Math.floor(Math.random() * VIEWS.length), first = Math.max(200, FIRST - performance.now()), each = EACH } = {}) {
   if (navigator.connection?.saveData || matchMedia('(prefers-reduced-motion: reduce)').matches) return; // one still picture for them
   const tag = art.appendChild(Object.assign(document.createElement('span'), { className: 'where' })); let k = 0, now = null;
   const swap = (el, name = '') => { const was = now; now = el; if (el) { tag.before(el); el.getBoundingClientRect(); el.classList.add('on'); } else was?.classList.remove('on'); tag.classList.remove('on'); setTimeout(() => { was?.remove(); tag.textContent = name; tag.classList.toggle('on', !!name); }, FADE); }; // the new picture fades in over the old one

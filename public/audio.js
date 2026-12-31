@@ -2,12 +2,12 @@
 /** Moves a sound setting smoothly. Called at every step of the game: while the sound is not running such calls would queue up for ever and each one takes longer, so they are left out, and so are changes nobody hears. */
 function glide(p, v, t, k) { if (p.was !== undefined && Math.abs(v - p.was) <= Math.abs(v) * 0.002 || t === p.at0) return; p.was = v; p.at0 = t; p.setTargetAtTime(v, t, k); }
 export class Audio {
-  constructor() { this.on = true; this.volume = 0.7; this.radio = false; this.nextBeat = 0; this.beat = 0; this.nextAmb = 0; this.shift = 0; this.vox = new Map(); this.clips = new Map(); }
+  constructor() { this.on = true; this.volume = 0.7; this.radio = false; this.nextBeat = 0; this.beat = 0; this.nextAmb = 0; this.shift = 0; this.vox = new Map(); this.clips = new Map(); this.seen = true; this.playing = false; this.quiet = false; this.asleep = false; this.until = 0; }
   init() {
-    if (this.ctx) return this.ctx.resume();
+    if (this.ctx) return this.settle(true);
     const c = this.ctx = new AudioContext(), G = (v, to) => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; };
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.connect(c.destination);
-    this.out = G(this.on ? this.volume * 0.8 : 0, comp); this.sfx = G(1, this.out); this.amb = G(0.55, this.out); this.music = G(0, this.out); this.muffle = this.filter('lowpass', 20000, 0.5, this.amb);
+    this.out = G(0, comp); this.sfx = G(1, this.out); this.amb = G(this.playing ? 0.55 : 0, this.out); this.music = G(0, this.out); this.muffle = this.filter('lowpass', 20000, 0.5, this.amb);
     // A short impulse of decaying noise gives every sound the same street-canyon echo.
     const L = c.sampleRate * 1.1, ir = c.createBuffer(2, L, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / L) ** 3.5; }
     this.rev = c.createConvolver(); this.rev.buffer = ir; this.rev.connect(G(0.22, this.out)); this.sfx.connect(this.rev);
@@ -18,15 +18,35 @@ export class Audio {
     this.intake = this.loop('bandpass', 700, 0.8, this.sfx); this.road = this.loop('lowpass', 380, 0.6, this.sfx); this.wind = this.loop('highpass', 1500, 0.4, this.sfx); this.skid = this.loop('bandpass', 1150, 5, this.sfx);
     // City bed: far traffic rumble and the sea breeze, both breathing slowly.
     for (const [type, f, q, g, rate, depth] of [['lowpass', 210, 0.6, 0.34, 0.07, 0.1], ['bandpass', 620, 0.4, 0.05, 0.05, 0.02], ['highpass', 2600, 0.3, 0.011, 0.11, 0.007]]) { const l = this.loop(type, f, q, this.muffle); l.gain.value = g; const o = c.createOscillator(); o.frequency.value = rate; const d = c.createGain(); d.gain.value = depth; o.connect(d); d.connect(l.gain); o.start(); }
+    this.settle();
   }
+  /** The one place that decides if the sound engine runs. It costs battery even when it plays silence, so it sleeps while nobody can hear it: sound off, page hidden, or no game and no click to play.
+   * Its clock stands still in its sleep. All that is asked for meanwhile would sound at once on waking, so `quiet` turns it away; what the car and the street should sound like is kept for `wake`. `tap` = a tap or key, or a page that came back: only then may a browser that held the sound back be asked again. */
+  settle(tap = false) {
+    const c = this.ctx; if (!c) return; const was = this.quiet, now = performance.now(); this.quiet = !this.on || !this.seen; clearTimeout(this.timer);
+    this.out.gain.setTargetAtTime(this.quiet ? 0 : this.volume * 0.8, c.currentTime, 0.03);
+    if (this.quiet || !this.playing && now >= this.until) { if (!this.asleep) this.timer = setTimeout(() => { this.asleep = true; c.suspend().catch(() => {}); }, 250); return; } // first the fade, or it would click
+    if (this.asleep || tap && c.state !== 'running') { this.asleep = false; c.resume().catch(() => {}); }
+    if (!this.playing) this.timer = setTimeout(() => this.settle(), this.until - now + 5);
+    if (was) { if (this.car) this.engine(...this.car); if (this.street) this.world(...this.street); }
+  }
+  /** Is the page on screen? */
+  see(on) { this.seen = on; this.settle(on); }
+  /** Is there a game? Without one the city falls silent, and only the clicks in the menu wake the sound. */
+  play(on) {
+    this.playing = on; if (!on) { this.car = this.street = null; for (const k of this.vox.keys()) this.drop(k); this.until = performance.now() + 1200; }
+    if (this.ctx) this.amb.gain.setTargetAtTime(on ? 0.55 : 0, this.ctx.currentTime, 0.15); this.settle();
+  }
+  /** May a sound of `len` seconds be made now? In the menu this wakes the engine for as long as the sound and its echo last. */
+  may(len) { if (!this.ctx || this.quiet) return false; if (!this.playing) { this.until = Math.max(this.until, performance.now() + (len + 1.3) * 1000); this.settle(); } return true; }
   filter(type, f, q, to) { const b = this.ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; }
   loop(type, f, q, to) { const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), b = this.filter(type, f, q, g); g.gain.value = 0; s.buffer = this.noise; s.loop = true; s.connect(b); g.connect(to); s.start(0, Math.random() * 2); g.f = b; return g; }
-  setVolume(v) { this.volume = v; if (this.out) this.out.gain.setTargetAtTime(this.on ? v * 0.8 : 0, this.ctx.currentTime, 0.03); }
+  setVolume(v) { this.volume = v; this.settle(); }
   toggle(on = !this.on) { this.on = on; this.setVolume(this.volume); this.changed?.(on); return on; }
   toggleRadio() { this.radio = !this.radio; this.nextBeat = 0; return this.radio; }
   /** Player's car. speed < 0 means on foot. */
   engine(speed, gas, siren, o = {}) {
-    if (!this.ctx) return; const t = this.ctx.currentTime, on = speed >= 0, set = (p, v, k = 0.06) => glide(p, v, t, k), { rpm = 0.2, gear = 1, slip = 0 } = o;
+    if (!this.ctx) return; this.car = [speed, gas, siren, o]; if (this.quiet) return; const t = this.ctx.currentTime, on = speed >= 0, set = (p, v, k = 0.06) => glide(p, v, t, k), { rpm = 0.2, gear = 1, slip = 0 } = o;
     if (gear !== this.gear) { if (on && gear > this.gear) this.shift = t + 0.13; this.gear = gear; }
     const lift = t < this.shift ? 0.45 : 1, f = 34 + rpm * 118;
     for (const e of this.eng) set(e.o.frequency, f * e.k, 0.045);
@@ -38,10 +58,10 @@ export class Audio {
   }
   /** Moves the listener, keeps voices on nearby cars (`near` = [{ key, x, z, speed, siren }]) and scatters city sounds. */
   world(cam, yaw, near, car) {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, l = c.listener;
+    if (!this.ctx) return; this.street = [cam, yaw, near, car]; if (this.quiet) return; const c = this.ctx, t = c.currentTime, l = c.listener;
     if (l.positionX) { glide(l.positionX, cam.x, t, 0.03); glide(l.positionY, cam.y, t, 0.03); glide(l.positionZ, cam.z, t, 0.03); glide(l.forwardX, Math.sin(yaw), t, 0.03); glide(l.forwardZ, Math.cos(yaw), t, 0.03); l.forwardY.value = 0; }
     const keep = new Set(near.map((n) => n.key));
-    for (const [k, v] of this.vox) if (!keep.has(k)) { glide(v.g.gain, 0, t, 0.1); v.stop(t + 0.6); this.vox.delete(k); }
+    for (const k of this.vox.keys()) if (!keep.has(k)) this.drop(k);
     for (const n of near) {
       let v = this.vox.get(n.key);
       if (!v) { const p = this.panner(n.x, n.z), g = c.createGain(), o = c.createOscillator(), s = c.createBufferSource(), b = this.filter('lowpass', n.siren ? 3000 : 420, 0.7, g); g.gain.value = 0; g.connect(p); o.type = n.siren ? 'triangle' : 'sawtooth'; o.connect(b); s.buffer = this.noise; s.loop = true; if (!n.siren) s.connect(b); o.start(); s.start(0, Math.random()); v = { p, g, o, stop: (at) => { o.stop(at); s.stop(at); } }; this.vox.set(n.key, v); }
@@ -55,9 +75,11 @@ export class Audio {
       else { const p = this.panner(x, z, 12), f = 2600 + Math.random() * 1500, m = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < m; i++) this.tone(f, i * 0.13, 0.09, 'sine', 0.05, p, f * (0.8 + Math.random() * 0.5)); }
     }
   }
-  panner(x, z, y = 1.5) { const p = this.ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 7; p.rolloffFactor = 1.3; p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; p.connect(this.sfx); return p; }
-  tone(f, at, len, type = 'triangle', g = 0.18, to = this.sfx, end = 0) { if (!this.ctx) return; const t = this.ctx.currentTime + at, o = this.ctx.createOscillator(), a = this.ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (end) o.frequency.exponentialRampToValueAtTime(end, t + len); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + Math.min(0.008, len / 4)); a.gain.exponentialRampToValueAtTime(0.0005, t + len); o.connect(a); a.connect(to); o.start(t); o.stop(t + len + 0.02); }
-  hiss(type, f, q, at, len, g, to = this.sfx) { if (!this.ctx) return; const c = this.ctx, t = c.currentTime + at, s = c.createBufferSource(), a = c.createGain(), b = this.filter(type, f, q, a); s.buffer = this.noise; s.connect(b); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0005, t + len); a.connect(to); s.start(t, Math.random() * 2); s.stop(t + len + 0.02); }
+  /** Lets the voice of a car fade out. */
+  drop(k) { const v = this.vox.get(k), t = this.ctx.currentTime; glide(v.g.gain, 0, t, 0.1); v.stop(t + 0.6); this.vox.delete(k); }
+  panner(x, z, y = 1.5) { if (this.quiet) return; const p = this.ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 7; p.rolloffFactor = 1.3; p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; p.connect(this.sfx); return p; }
+  tone(f, at, len, type = 'triangle', g = 0.18, to = this.sfx, end = 0) { if (!this.may(at + len)) return; const t = this.ctx.currentTime + at, o = this.ctx.createOscillator(), a = this.ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (end) o.frequency.exponentialRampToValueAtTime(end, t + len); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + Math.min(0.008, len / 4)); a.gain.exponentialRampToValueAtTime(0.0005, t + len); o.connect(a); a.connect(to); o.start(t); o.stop(t + len + 0.02); }
+  hiss(type, f, q, at, len, g, to = this.sfx) { if (!this.may(at + len)) return; const c = this.ctx, t = c.currentTime + at, s = c.createBufferSource(), a = c.createGain(), b = this.filter(type, f, q, a); s.buffer = this.noise; s.connect(b); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0005, t + len); a.connect(to); s.start(t, Math.random() * 2); s.stop(t + len + 0.02); }
   beep(to, f, at, len, g) { this.tone(f, at, len, 'square', g * 0.5, to); this.tone(f * 1.26, at, len, 'square', g * 0.5, to); }
   /** Original lo-fi loop in D hijaz: soft bass, brushed drums and a plucked lead that varies every bar. */
   playRadio(t) {
@@ -76,12 +98,12 @@ export class Audio {
   step(surface, run) { const v = run ? 0.2 : 0.11, r = 0.9 + Math.random() * 0.2; if (surface === 'grass') this.hiss('bandpass', 900 * r, 0.6, 0, 0.13, v * 0.9); else { this.tone(95 * r, 0, 0.07, 'sine', v * 1.4, this.sfx, 50); this.hiss('bandpass', (surface === 'stone' ? 2300 : 1300) * r, 1.1, 0, surface === 'stone' ? 0.05 : 0.08, v); } }
   /** Background music at `level`, 0 to 1. It fades out by itself when this stops being called, so a pause, a menu or a new game needs no extra care. */
   band(url, level) {
-    if (!this.ctx) return; const t = this.ctx.currentTime, b = this.tune ||= { url, wait: 0, next: 0 }; if (t < b.next) return; b.next = t + 0.2;
+    if (!this.ctx) return; const t = this.ctx.currentTime, b = this.tune ||= { url, wait: 0, next: 0 }; if (t < b.next && !this.quiet) return; b.next = t + 0.2;
     if (!b.src) {
       if (b.loading || t < b.wait || !level) return; b.loading = true; // kept at 22 kHz: at full rate two minutes would take 27 MB of a phone's memory
       fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((d) => new OfflineAudioContext(1, 1, 22050).decodeAudioData(d)).then((d) => { if (this.tune !== b) return; b.g = this.ctx.createGain(); b.g.gain.value = 0; b.g.connect(this.out); b.src = this.ctx.createBufferSource(); b.src.buffer = d; b.src.loop = true; b.src.connect(b.g); b.src.start(); }).catch(() => { b.loading = false; b.wait = this.ctx.currentTime + 10; }); return;
     }
-    const v = b.g.gain; v.cancelScheduledValues(t); v.setTargetAtTime(level, t, 0.8); v.setTargetAtTime(0, t + 0.6, 0.25);
+    if (this.quiet) return; const v = b.g.gain; v.cancelScheduledValues(t); v.setTargetAtTime(level, t, 0.8); v.setTargetAtTime(0, t + 0.6, 0.25);
   }
   /** Ends the music, so the next mission starts it from the top. */
   bandStop() { const b = this.tune; this.tune = null; if (b?.src) { b.src.stop(); b.g.disconnect(); } }
